@@ -2481,8 +2481,10 @@ document.addEventListener('mousedown', (e)=>{
   const m = e.target.closest && e.target.closest('.menu');
   if (!m && typeof closeMenus==='function') closeMenus();
 }, true);
+
 // Delete key
-  window.addEventListener('keydown', (e) => {
+
+window.addEventListener('keydown', (e) => {
   const t = e.target;
   const tag = (t && t.tagName) ? t.tagName.toLowerCase() : '';
   const active = document.activeElement;
@@ -2507,7 +2509,6 @@ document.addEventListener('mousedown', (e)=>{
     clearSelection();
   }
 }, true); // capture is fine; the inEditable early-return keeps things safe
-
 
       window.addEventListener('resize', applyTransform);
     }
@@ -2792,11 +2793,11 @@ const dt = e.dataTransfer;
       return createNode('map', workingMapUrl, size, pos, meta);
     }
 
-    function importFromUrl(url){
+    function importFromUrl(url, atPos){
       console.log('Importing from URL:', url);
       
       const rect = viewport.getBoundingClientRect();
-      const pos = screenToWorld(rect.left + rect.width/2, rect.top + rect.height/2);
+      const pos = atPos || screenToWorld(rect.left + rect.width/2, rect.top + rect.height/2);
       
       // Detect URL type and handle accordingly
       const urlType = detectUrlType(url);
@@ -9738,5 +9739,662 @@ return {
 })();
 </script>
 <!-- === /Templates Modal === -->
+
+<!-- ============================================================
+     DEEPSEEK AI PANEL
+     - #dsKeyPanel   : collapsible API key setup (bottom-left)
+     - #dsPromptPanel: main AI prompt window (bottom-centre)
+============================================================ -->
+<style>
+/* ── Shared shell ── */
+#dsKeyPanel, #dsPromptPanel {
+  position: fixed;
+  z-index: 3000;
+  background: var(--panel);
+  border: 1px solid rgba(255,255,255,.10);
+  border-radius: 16px;
+  box-shadow: 0 16px 48px rgba(0,0,0,.55);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  pointer-events: auto;
+  font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+  transition: box-shadow .2s;
+}
+#dsKeyPanel:hover, #dsPromptPanel:hover {
+  box-shadow: 0 20px 60px rgba(0,0,0,.65);
+}
+
+/* ── Key Panel (bottom-left) ── */
+#dsKeyPanel {
+  bottom: 52px; left: 16px;
+  width: 300px;
+}
+#dsKeyPanel .ds-header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 12px 14px 10px;
+  cursor: pointer;
+  user-select: none;
+  border-bottom: 1px solid rgba(255,255,255,.07);
+}
+#dsKeyPanel .ds-header-left {
+  display: flex; align-items: center; gap: 8px;
+}
+#dsKeyPanel .ds-logo {
+  width: 22px; height: 22px; border-radius: 6px;
+  background: linear-gradient(135deg, #4f46e5, #06b6d4);
+  display: grid; place-items: center; flex-shrink: 0;
+  font-size: 11px; font-weight: 800; color: #fff;
+}
+#dsKeyPanel .ds-header-title {
+  font-size: 13px; font-weight: 600; color: var(--text);
+}
+#dsKeyPanel .ds-header-caret {
+  font-size: 10px; color: var(--muted);
+  transition: transform .2s;
+}
+#dsKeyPanel.ds-collapsed .ds-header-caret { transform: rotate(-90deg); }
+#dsKeyPanel .ds-body { padding: 12px 14px 14px; }
+#dsKeyPanel.ds-collapsed .ds-body { display: none; }
+
+#dsKeyPanel .ds-label {
+  font-size: 11px; color: var(--muted); margin-bottom: 6px; display: block;
+}
+#dsKeyPanel .ds-key-row {
+  display: flex; gap: 6px;
+}
+#dsKeyPanel .ds-key-input {
+  flex: 1; height: 34px;
+  background: rgba(255,255,255,.06);
+  border: 1px solid rgba(255,255,255,.12);
+  border-radius: 8px; padding: 0 10px;
+  color: var(--text); font-size: 13px;
+  outline: none;
+}
+#dsKeyPanel .ds-key-input:focus { border-color: #4f46e5; }
+#dsKeyPanel .ds-key-save {
+  height: 34px; padding: 0 12px;
+  background: linear-gradient(135deg, #4f46e5, #06b6d4);
+  border: none; border-radius: 8px;
+  color: #fff; font-size: 12px; font-weight: 700;
+  cursor: pointer; white-space: nowrap;
+}
+#dsKeyPanel .ds-key-save:hover { filter: brightness(1.12); }
+#dsKeyPanel .ds-key-status {
+  margin-top: 7px; font-size: 11px; color: var(--muted);
+  min-height: 14px;
+}
+#dsKeyPanel .ds-key-status.ok { color: #34d399; }
+#dsKeyPanel .ds-key-status.err { color: #f87171; }
+
+/* open-prompt button inside key panel */
+#dsOpenPromptBtn {
+  display: block; width: 100%; margin-top: 10px;
+  height: 34px; border-radius: 8px;
+  background: rgba(79,70,229,.18);
+  border: 1px solid rgba(79,70,229,.35);
+  color: #a5b4fc; font-size: 12px; font-weight: 600;
+  cursor: pointer; transition: background .15s;
+}
+#dsOpenPromptBtn:hover { background: rgba(79,70,229,.28); }
+
+/* ── Prompt Panel (bottom-centre) ── */
+#dsPromptPanel {
+  bottom: 52px;
+  left: 50%; transform: translateX(-50%);
+  width: min(640px, calc(100vw - 32px));
+  display: none;          /* shown via JS */
+}
+#dsPromptPanel.ds-open { display: block; }
+
+#dsPromptPanel .ds-ph {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 12px 14px 0;
+}
+#dsPromptPanel .ds-ph-title {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 13px; font-weight: 700; color: var(--text);
+}
+#dsPromptPanel .ds-ph-logo {
+  width: 22px; height: 22px; border-radius: 6px;
+  background: linear-gradient(135deg,#4f46e5,#06b6d4);
+  display:grid; place-items:center;
+  font-size:11px; font-weight:800; color:#fff; flex-shrink:0;
+}
+#dsPromptPanel .ds-ph-close {
+  width: 26px; height: 26px; border-radius: 7px;
+  background: rgba(255,255,255,.07); border: none;
+  color: var(--muted); font-size: 15px;
+  cursor: pointer; display: grid; place-items: center;
+  line-height: 1;
+}
+#dsPromptPanel .ds-ph-close:hover { background: rgba(255,255,255,.13); color: var(--text); }
+
+/* mode tabs */
+#dsPromptPanel .ds-tabs {
+  display: flex; gap: 6px;
+  padding: 10px 14px 0;
+}
+.ds-tab {
+  height: 28px; padding: 0 12px;
+  border-radius: 7px; border: 1px solid rgba(255,255,255,.10);
+  background: transparent; color: var(--muted);
+  font-size: 11px; font-weight: 600; cursor: pointer;
+  transition: all .15s;
+}
+.ds-tab.active {
+  background: rgba(79,70,229,.22);
+  border-color: rgba(79,70,229,.45);
+  color: #a5b4fc;
+}
+.ds-tab:hover:not(.active) { background: rgba(255,255,255,.06); color: var(--text); }
+
+/* textarea */
+#dsPromptPanel .ds-input-area {
+  padding: 10px 14px 0;
+}
+#dsPromptTA {
+  width: 100%; height: 86px;
+  background: rgba(255,255,255,.05);
+  border: 1px solid rgba(255,255,255,.11);
+  border-radius: 10px;
+  padding: 10px 12px;
+  color: var(--text); font-size: 13px; line-height: 1.5;
+  resize: none; outline: none;
+  font-family: inherit;
+}
+#dsPromptTA:focus { border-color: #4f46e5; }
+#dsPromptTA::placeholder { color: var(--muted); opacity: .7; }
+
+/* bottom row */
+#dsPromptPanel .ds-bottom-row {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 8px 14px 13px; gap: 8px;
+}
+#dsPromptPanel .ds-status {
+  flex: 1; font-size: 11px; color: var(--muted);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+#dsPromptPanel .ds-status.thinking { color: #818cf8; }
+#dsPromptPanel .ds-status.placing  { color: #34d399; }
+#dsPromptPanel .ds-status.err      { color: #f87171; }
+
+#dsRunBtn {
+  height: 34px; padding: 0 18px;
+  background: linear-gradient(135deg, #4f46e5, #06b6d4);
+  border: none; border-radius: 9px;
+  color: #fff; font-size: 13px; font-weight: 700;
+  cursor: pointer; white-space: nowrap; flex-shrink: 0;
+  transition: filter .15s, transform .1s;
+}
+#dsRunBtn:hover:not(:disabled) { filter: brightness(1.12); }
+#dsRunBtn:active:not(:disabled) { transform: translateY(1px); }
+#dsRunBtn:disabled { opacity: .45; cursor: not-allowed; }
+
+/* log */
+#dsLog {
+  margin: 0 14px 12px;
+  max-height: 120px; overflow-y: auto;
+  background: rgba(0,0,0,.18);
+  border: 1px solid rgba(255,255,255,.07);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 11px; line-height: 1.6;
+  color: var(--muted);
+  display: none;
+}
+#dsLog.has-items { display: block; }
+#dsLog .log-ok   { color: #34d399; }
+#dsLog .log-skip { color: #fbbf24; }
+#dsLog .log-err  { color: #f87171; }
+#dsLog .log-info { color: #818cf8; }
+
+/* drag handle bar */
+#dsPromptPanel .ds-drag-bar {
+  text-align: center; padding: 6px 0 2px;
+  color: rgba(255,255,255,.2); font-size: 14px;
+  cursor: grab; user-select: none;
+  letter-spacing: 3px;
+}
+#dsPromptPanel .ds-drag-bar:active { cursor: grabbing; }
+
+/* retro overrides */
+:root.retro #dsKeyPanel,
+:root.retro #dsPromptPanel {
+  border: 1.5px solid #1B1B1B;
+  box-shadow: 6px 8px 0 #FCC5B3, -2px -2px 0 #61C0BF;
+}
+:root.retro .ds-key-save,
+:root.retro #dsRunBtn {
+  background: #61C0BF; color: #1B1B1B;
+}
+:root.retro .ds-tab.active {
+  background: rgba(97,192,191,.2);
+  border-color: #61C0BF; color: #1B1B1B;
+}
+</style>
+
+<!-- Key panel -->
+<div id="dsKeyPanel">
+  <div class="ds-header" id="dsKeyToggle">
+    <div class="ds-header-left">
+      <div class="ds-logo">DS</div>
+      <span class="ds-header-title">DeepSeek AI</span>
+    </div>
+    <span class="ds-header-caret">▾</span>
+  </div>
+  <div class="ds-body">
+    <span class="ds-label">API Key</span>
+    <div class="ds-key-row">
+      <input id="dsKeyInput" class="ds-key-input" type="password" placeholder="sk-…" autocomplete="off" spellcheck="false"/>
+      <button class="ds-key-save" id="dsKeySave">Save</button>
+    </div>
+    <div class="ds-key-status" id="dsKeyStatus"></div>
+    <button id="dsOpenPromptBtn">✦ Open AI Prompt</button>
+  </div>
+</div>
+
+<!-- Prompt panel -->
+<div id="dsPromptPanel">
+  <div class="ds-drag-bar" id="dsPromptDragBar">• • •</div>
+  <div class="ds-ph">
+    <div class="ds-ph-title">
+      <div class="ds-ph-logo">DS</div>
+      AI Mood Board Generator
+    </div>
+    <button class="ds-ph-close" id="dsPromptClose">✕</button>
+  </div>
+
+  <div class="ds-tabs">
+    <button class="ds-tab active" data-ds-mode="moodboard">🎨 Mood Board</button>
+    <button class="ds-tab" data-ds-mode="research">🔍 Research</button>
+    <button class="ds-tab" data-ds-mode="freeform">⚡ Free Prompt</button>
+  </div>
+
+  <div class="ds-input-area">
+    <textarea id="dsPromptTA" placeholder="Describe a mood board theme, e.g. 'brutalist architecture with raw concrete textures' or 'calm Japanese minimalist interior'…"></textarea>
+  </div>
+
+  <div class="ds-bottom-row">
+    <span class="ds-status" id="dsStatus">Ready — enter a prompt above</span>
+    <button id="dsRunBtn">Generate ✦</button>
+  </div>
+
+  <div id="dsLog"></div>
+</div>
+
+<script>
+/* ============================================================
+   DeepSeek AI Panel — self-contained IIFE
+   Depends on: importFromUrl(url, atPos), createFloatingTextbox(at),
+               screenToWorld(sx, sy), state, viewport
+============================================================ */
+(function(){
+  'use strict';
+
+  /* ── Constants ── */
+  const LS_KEY = 'ds_api_key';
+  const DS_ENDPOINT = 'https://api.deepseek.com/v1/chat/completions';
+  const MODEL = 'deepseek-chat';
+
+  /* ── Mode-specific system prompts ── */
+  const SYSTEM_PROMPTS = {
+    moodboard: `You are an AI assistant for a visual mood board app called BlankSpace.
+When given a mood board theme or concept, respond ONLY with a valid JSON array of node actions to place on the board.
+Each action must be one of these exact shapes:
+  { "type": "image",   "url": "https://...", "title": "short label" }
+  { "type": "website", "url": "https://...", "title": "short label" }
+  { "type": "youtube", "url": "https://youtu.be/VIDEOID", "title": "short label" }
+  { "type": "text",    "content": "paragraph of relevant information", "title": "short label" }
+
+Rules:
+- Return 6–10 items. Mix types for richness (images, websites, text, optionally YouTube).
+- For images: use direct .jpg/.png/.webp URLs from wikimedia.org, unsplash.com, or other reliably public CDNs. Never use Google Images or Pinterest links.
+- For websites: use real, embeddable pages (Wikipedia, Dezeen, ArchDaily, Architectural Digest, museums, etc.).
+- For text: write 2–4 sentences of genuinely useful context or mood notes.
+- For YouTube: only use well-known videos you are confident exist (documentaries, tours, lectures).
+- Return ONLY the raw JSON array. No markdown fences, no prose, no explanation.`,
+
+    research: `You are a research assistant for a visual canvas app called BlankSpace.
+Given a topic, return ONLY a valid JSON array of research resources to place as nodes.
+Each action must be one of:
+  { "type": "website", "url": "https://...", "title": "short label" }
+  { "type": "text",    "content": "key findings or summary", "title": "short label" }
+  { "type": "youtube", "url": "https://youtu.be/VIDEOID", "title": "short label" }
+
+Rules:
+- Return 5–8 items. Prioritise authoritative sources: Wikipedia, official sites, academic pages, major publications.
+- For text nodes: write concise, factual summaries (3–5 sentences).
+- Return ONLY the raw JSON array. No prose, no markdown.`,
+
+    freeform: `You are an AI assistant for a visual infinite canvas app called BlankSpace.
+The user will give you a free-form instruction about what to add to their board.
+Respond ONLY with a valid JSON array of node actions. Each action is one of:
+  { "type": "image",   "url": "https://...", "title": "short label" }
+  { "type": "website", "url": "https://...", "title": "short label" }
+  { "type": "youtube", "url": "https://youtu.be/VIDEOID", "title": "short label" }
+  { "type": "text",    "content": "text content", "title": "short label" }
+
+Follow the user's instructions as literally as possible.
+Return ONLY the raw JSON array. No markdown fences, no prose.`
+  };
+
+  /* ── Element refs ── */
+  const keyPanel    = document.getElementById('dsKeyPanel');
+  const keyToggle   = document.getElementById('dsKeyToggle');
+  const keyInput    = document.getElementById('dsKeyInput');
+  const keySave     = document.getElementById('dsKeySave');
+  const keyStatus   = document.getElementById('dsKeyStatus');
+  const openPrompt  = document.getElementById('dsOpenPromptBtn');
+  const promptPanel = document.getElementById('dsPromptPanel');
+  const promptClose = document.getElementById('dsPromptClose');
+  const promptTA    = document.getElementById('dsPromptTA');
+  const runBtn      = document.getElementById('dsRunBtn');
+  const statusEl    = document.getElementById('dsStatus');
+  const logEl       = document.getElementById('dsLog');
+  const dragBar     = document.getElementById('dsPromptDragBar');
+
+  let currentMode = 'moodboard';
+
+  /* ── Load saved key ── */
+  const savedKey = localStorage.getItem(LS_KEY) || '';
+  if (savedKey) {
+    keyInput.value = savedKey;
+    setKeyStatus('ok', '✓ API key loaded');
+  }
+
+  /* ── Key panel collapse toggle ── */
+  keyToggle.addEventListener('click', () => {
+    keyPanel.classList.toggle('ds-collapsed');
+  });
+
+  /* ── Save key ── */
+  keySave.addEventListener('click', () => {
+    const k = keyInput.value.trim();
+    if (!k) { setKeyStatus('err', '✗ Please enter a key'); return; }
+    if (!k.startsWith('sk-')) { setKeyStatus('err', '✗ Key should start with sk-'); return; }
+    localStorage.setItem(LS_KEY, k);
+    setKeyStatus('ok', '✓ Key saved');
+  });
+
+  function setKeyStatus(type, msg) {
+    keyStatus.textContent = msg;
+    keyStatus.className = 'ds-key-status ' + type;
+  }
+
+  /* ── Open / close prompt panel ── */
+  openPrompt.addEventListener('click', () => {
+    promptPanel.classList.add('ds-open');
+    promptTA.focus();
+  });
+  promptClose.addEventListener('click', () => {
+    promptPanel.classList.remove('ds-open');
+  });
+
+  /* ── Mode tabs ── */
+  document.querySelectorAll('.ds-tab[data-ds-mode]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.ds-tab[data-ds-mode]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      currentMode = btn.dataset.dsMode;
+
+      const placeholders = {
+        moodboard: "Describe a mood board theme, e.g. 'brutalist architecture with raw concrete textures' or 'calm Japanese minimalist interior'…",
+        research:  "Enter a research topic, e.g. 'history of the Bauhaus movement' or 'current state of battery storage technology'…",
+        freeform:  "Give any instruction, e.g. 'Add 3 images of neon-lit Tokyo streets and a text note about wabi-sabi'…"
+      };
+      promptTA.placeholder = placeholders[currentMode] || '';
+    });
+  });
+
+  /* ── Enter to submit (Shift+Enter = newline) ── */
+  promptTA.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      if (!runBtn.disabled) runPipeline();
+    }
+  });
+
+  runBtn.addEventListener('click', runPipeline);
+
+  /* ── Drag the prompt panel ── */
+  let dragState = null;
+  dragBar.addEventListener('mousedown', e => {
+    e.preventDefault();
+    const rect = promptPanel.getBoundingClientRect();
+    dragState = {
+      startX: e.clientX, startY: e.clientY,
+      origLeft: rect.left, origBottom: window.innerHeight - rect.bottom
+    };
+    promptPanel.style.transform = 'none';
+    promptPanel.style.left   = rect.left + 'px';
+    promptPanel.style.bottom = (window.innerHeight - rect.bottom) + 'px';
+  });
+  window.addEventListener('mousemove', e => {
+    if (!dragState) return;
+    const dx = e.clientX - dragState.startX;
+    const dy = e.clientY - dragState.startY;
+    const newLeft   = Math.max(0, Math.min(window.innerWidth  - promptPanel.offsetWidth,  dragState.origLeft   + dx));
+    const newBottom = Math.max(0, Math.min(window.innerHeight - promptPanel.offsetHeight, dragState.origBottom - dy));
+    promptPanel.style.left   = newLeft   + 'px';
+    promptPanel.style.bottom = newBottom + 'px';
+  });
+  window.addEventListener('mouseup', () => { dragState = null; });
+
+  /* ──────────────────────────────────────────
+     CORE: run the AI pipeline
+  ────────────────────────────────────────── */
+  async function runPipeline() {
+    const apiKey = localStorage.getItem(LS_KEY) || keyInput.value.trim();
+    if (!apiKey) {
+      setStatus('err', '✗ No API key — enter one in the DeepSeek panel');
+      return;
+    }
+    const prompt = promptTA.value.trim();
+    if (!prompt) {
+      setStatus('err', '✗ Please enter a prompt');
+      return;
+    }
+
+    setRunning(true);
+    clearLog();
+    setStatus('thinking', '⏳ Asking DeepSeek…');
+
+    let actions;
+    try {
+      actions = await callDeepSeek(apiKey, prompt, currentMode);
+    } catch (err) {
+      setStatus('err', '✗ ' + (err.message || 'API error'));
+      addLog('err', 'API error: ' + err.message);
+      setRunning(false);
+      return;
+    }
+
+    if (!Array.isArray(actions) || actions.length === 0) {
+      setStatus('err', '✗ DeepSeek returned no actions');
+      setRunning(false);
+      return;
+    }
+
+    setStatus('placing', `✦ Placing ${actions.length} nodes…`);
+    addLog('info', `DeepSeek returned ${actions.length} actions`);
+    await placeActions(actions);
+
+    setStatus('', `✓ Done — ${actions.length} nodes added`);
+    statusEl.className = 'ds-status';
+    setRunning(false);
+  }
+
+  /* ── Call DeepSeek API ── */
+  async function callDeepSeek(apiKey, userPrompt, mode) {
+    const systemPrompt = SYSTEM_PROMPTS[mode] || SYSTEM_PROMPTS.freeform;
+
+    const res = await fetch(DS_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${apiKey}`
+      },
+      body: JSON.stringify({
+        model: MODEL,
+        max_tokens: 2048,
+        temperature: 0.7,
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user',   content: userPrompt }
+        ]
+      })
+    });
+
+    if (!res.ok) {
+      const body = await res.text();
+      let msg = `HTTP ${res.status}`;
+      try { msg = JSON.parse(body)?.error?.message || msg; } catch(_) {}
+      throw new Error(msg);
+    }
+
+    const data = await res.json();
+    const raw  = (data?.choices?.[0]?.message?.content || '').trim();
+
+    // Strip optional markdown fences
+    const cleaned = raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+
+    try {
+      return JSON.parse(cleaned);
+    } catch (parseErr) {
+      // Try to extract a JSON array if DeepSeek added preamble
+      const match = cleaned.match(/\[[\s\S]*\]/);
+      if (match) return JSON.parse(match[0]);
+      throw new Error('Could not parse JSON from response: ' + cleaned.slice(0, 120));
+    }
+  }
+
+  /* ── Place actions on the canvas ── */
+  async function placeActions(actions) {
+    // Current viewport centre in world coordinates
+    const vRect   = viewport.getBoundingClientRect();
+    const centre  = screenToWorld(
+      vRect.left + vRect.width  / 2,
+      vRect.top  + vRect.height / 2
+    );
+
+    const positions = spiralLayout(centre, actions.length);
+
+    for (let i = 0; i < actions.length; i++) {
+      const action = actions[i];
+      const at     = positions[i];
+
+      try {
+        await placeOne(action, at);
+        addLog('ok', `✓ [${action.type}] ${action.title || action.url || '(text)'}`);
+      } catch (err) {
+        addLog('err', `✗ [${action.type}] ${action.title || ''} — ${err.message}`);
+      }
+
+      // Small stagger so the board visually populates
+      await sleep(80);
+    }
+  }
+
+  async function placeOne(action, at) {
+    const type = (action.type || '').toLowerCase();
+
+    if (type === 'text') {
+      const tb = createFloatingTextbox(at);
+      const titleHtml = action.title
+        ? `<div style="font-weight:700;margin-bottom:6px;font-size:13px;">${escHtml(action.title)}</div>`
+        : '';
+      tb.element.innerHTML = titleHtml + `<div style="font-size:12px;line-height:1.6;">${escHtml(action.content || '')}</div>`;
+      tb.hasPlaceholder = false;
+      return;
+    }
+
+    if (type === 'image' || type === 'website' || type === 'youtube') {
+      if (!action.url) throw new Error('missing url');
+      importFromUrl(action.url, at);
+
+      // Set a title on the node after a short delay (node may be async for images)
+      if (action.title) {
+        setTimeout(() => {
+          try {
+            const allNodes = state.nodes;
+            const newest = allNodes[allNodes.length - 1];
+            if (newest && newest.el) {
+              const titleEl = newest.el.querySelector('.title');
+              if (titleEl) titleEl.textContent = action.title;
+              newest.title = action.title;
+            }
+          } catch(_) {}
+        }, 400);
+      }
+      return;
+    }
+
+    throw new Error(`Unknown action type: ${type}`);
+  }
+
+  /* ── Spiral layout: distribute N nodes around a centre ── */
+  function spiralLayout(centre, n) {
+    const positions = [];
+    if (n === 0) return positions;
+
+    // First node goes at centre
+    positions.push({ x: centre.x - 200, y: centre.y - 150 });
+
+    if (n === 1) return positions;
+
+    // Remaining nodes in an expanding spiral
+    const baseRadius = 480;
+    const angleStep  = (2 * Math.PI) / Math.min(n - 1, 6); // up to 6 per ring
+    let ring = 0, inRing = 0, maxInRing = 6;
+
+    for (let i = 1; i < n; i++) {
+      if (inRing >= maxInRing) { ring++; inRing = 0; maxInRing = 6 + ring * 3; }
+      const radius = baseRadius + ring * 420;
+      const angle  = inRing * (2 * Math.PI / maxInRing) + ring * 0.4;
+      positions.push({
+        x: centre.x + Math.cos(angle) * radius - 200,
+        y: centre.y + Math.sin(angle) * radius - 150
+      });
+      inRing++;
+    }
+    return positions;
+  }
+
+  /* ── Helpers ── */
+  function setRunning(on) {
+    runBtn.disabled = on;
+    runBtn.textContent = on ? 'Thinking…' : 'Generate ✦';
+  }
+
+  function setStatus(type, msg) {
+    statusEl.textContent = msg;
+    statusEl.className = 'ds-status' + (type ? ' ' + type : '');
+  }
+
+  function clearLog() {
+    logEl.innerHTML = '';
+    logEl.classList.remove('has-items');
+  }
+
+  function addLog(cls, msg) {
+    const line = document.createElement('div');
+    line.className = 'log-' + cls;
+    line.textContent = msg;
+    logEl.appendChild(line);
+    logEl.classList.add('has-items');
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+
+  function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+  function escHtml(str) {
+    return String(str)
+      .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+      .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+  }
+
+})();
+</script>
+<!-- === /DeepSeek AI Panel === -->
 
 </body></html>
