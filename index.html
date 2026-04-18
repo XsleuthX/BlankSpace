@@ -9875,18 +9875,53 @@ return {
   padding: 10px 14px 0;
 }
 .ds-tab {
-  height: 28px; padding: 0 12px;
-  border-radius: 7px; border: 1px solid rgba(255,255,255,.10);
+  height: 30px; padding: 0 13px;
+  border-radius: 8px; border: 1.5px solid rgba(255,255,255,.10);
   background: transparent; color: var(--muted);
   font-size: 11px; font-weight: 600; cursor: pointer;
-  transition: all .15s;
+  transition: all .18s;
+  outline: none;
 }
 .ds-tab.active {
-  background: rgba(79,70,229,.22);
-  border-color: rgba(79,70,229,.45);
-  color: #a5b4fc;
+  background: rgba(79,70,229,.20);
+  border-color: #818cf8;
+  color: #c7d2fe;
+  box-shadow: 0 0 0 2px rgba(129,140,248,.30), inset 0 0 8px rgba(79,70,229,.15);
 }
-.ds-tab:hover:not(.active) { background: rgba(255,255,255,.06); color: var(--text); }
+.ds-tab:hover:not(.active) { background: rgba(255,255,255,.07); color: var(--text); border-color: rgba(255,255,255,.20); }
+
+/* model selector row */
+#dsModelRow {
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 14px 0;
+}
+#dsModelRow label {
+  font-size: 11px; color: var(--muted); white-space: nowrap; flex-shrink: 0;
+}
+#dsModelSel {
+  flex: 1;
+  height: 30px;
+  background: rgba(255,255,255,.06);
+  border: 1.5px solid rgba(255,255,255,.12);
+  border-radius: 8px;
+  padding: 0 10px;
+  color: var(--text);
+  font-size: 12px; font-weight: 600;
+  cursor: pointer; outline: none;
+  appearance: none; -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='rgba(255,255,255,.4)'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  padding-right: 28px;
+}
+#dsModelSel:focus { border-color: #818cf8; }
+#dsModelSel option { background: #1e2130; color: #e8ecff; }
+#dsModelBadge {
+  font-size: 10px; font-weight: 700; padding: 2px 7px;
+  border-radius: 999px; flex-shrink: 0; white-space: nowrap;
+}
+#dsModelBadge.v3  { background: rgba(6,182,212,.18); border: 1px solid rgba(6,182,212,.4); color: #67e8f9; }
+#dsModelBadge.r1  { background: rgba(168,85,247,.18); border: 1px solid rgba(168,85,247,.4); color: #d8b4fe; }
 
 /* textarea */
 #dsPromptPanel .ds-input-area {
@@ -9969,8 +10004,11 @@ return {
 }
 :root.retro .ds-tab.active {
   background: rgba(97,192,191,.2);
-  border-color: #61C0BF; color: #1B1B1B;
+  border-color: #61C0BF;
+  color: #1B1B1B;
+  box-shadow: 0 0 0 2px rgba(97,192,191,.35);
 }
+:root.retro #dsModelSel { background-color: #fff; color: #1B1B1B; border-color: #1B1B1B; }
 </style>
 
 <!-- Key panel -->
@@ -10010,6 +10048,15 @@ return {
     <button class="ds-tab" data-ds-mode="freeform">⚡ Free Prompt</button>
   </div>
 
+  <div id="dsModelRow">
+    <label>Model</label>
+    <select id="dsModelSel">
+      <option value="deepseek-chat">DeepSeek V3</option>
+      <option value="deepseek-reasoner">DeepSeek R1</option>
+    </select>
+    <span id="dsModelBadge" class="v3">V3</span>
+  </div>
+
   <div class="ds-input-area">
     <textarea id="dsPromptTA" placeholder="Describe a mood board theme, e.g. 'brutalist architecture with raw concrete textures' or 'calm Japanese minimalist interior'…"></textarea>
   </div>
@@ -10034,7 +10081,10 @@ return {
   /* ── Constants ── */
   const LS_KEY = 'ds_api_key';
   const DS_ENDPOINT = 'https://api.deepseek.com/v1/chat/completions';
-  const MODEL = 'deepseek-chat';
+  function getModel() {
+    const sel = document.getElementById('dsModelSel');
+    return sel ? sel.value : 'deepseek-chat';
+  }
 
   /* ── Mode-specific system prompts ── */
   const SYSTEM_PROMPTS = {
@@ -10092,8 +10142,23 @@ Return ONLY the raw JSON array. No markdown fences, no prose.`
   const statusEl    = document.getElementById('dsStatus');
   const logEl       = document.getElementById('dsLog');
   const dragBar     = document.getElementById('dsPromptDragBar');
+  const modelSel    = document.getElementById('dsModelSel');
+  const modelBadge  = document.getElementById('dsModelBadge');
 
   let currentMode = 'moodboard';
+
+  /* ── Model selector badge ── */
+  function updateModelBadge() {
+    const v = modelSel.value;
+    if (v === 'deepseek-reasoner') {
+      modelBadge.textContent = 'R1';
+      modelBadge.className = 'r1';
+    } else {
+      modelBadge.textContent = 'V3';
+      modelBadge.className = 'v3';
+    }
+  }
+  modelSel.addEventListener('change', updateModelBadge);
 
   /* ── Load saved key ── */
   const savedKey = localStorage.getItem(LS_KEY) || '';
@@ -10235,7 +10300,7 @@ Return ONLY the raw JSON array. No markdown fences, no prose.`
         'Authorization': `Bearer ${apiKey}`
       },
       body: JSON.stringify({
-        model: MODEL,
+        model: getModel(),
         max_tokens: 2048,
         temperature: 0.7,
         messages: [
