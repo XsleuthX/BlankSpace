@@ -104,7 +104,12 @@ export function fitFrame(cards: Card[], id: string, shrink = false, locks = grou
     }
   })
 }
-export function fitAncestors(cards: Card[], ids: string[], locks = groupLocks(cards)) {
+export function fitAncestors(
+  cards: Card[],
+  ids: string[],
+  locks = groupLocks(cards),
+  preserveBounds?: ReadonlySet<string>,
+) {
   const index = new Map(cards.map((c) => [c.id, c]))
   const distances = new Map<string, number>()
   for (const id of ids) {
@@ -118,7 +123,8 @@ export function fitAncestors(cards: Card[], ids: string[], locks = groupLocks(ca
       n = index.get(n.groupId)
     }
   }
-  for (const [key] of [...distances].sort((a, b) => a[1] - b[1])) cards = fitFrame(cards, key, false, locks)
+  for (const [key] of [...distances].sort((a, b) => a[1] - b[1]))
+    if (!preserveBounds?.has(key)) cards = fitFrame(cards, key, false, locks)
   return cards
 }
 export function reassign(cards: Card[], ids: string[], destination: string) {
@@ -221,20 +227,41 @@ export function dropTarget(cards: Card[], c: Card, excluded: Set<string>, locks 
 }
 type Patches = Map<string, Partial<Card>>
 
+// Use the actual visible extent of a collapsed subgroup, and count even a
+// shared edge or corner. Capture and release must agree on that boundary.
+function displayedFrame(c: Card) {
+  return c.meta?.folded ? { ...c, w: Math.min(c.w, 286), h: 70 } : c
+}
+export function touchesFrame(c: Card, frame: Card) {
+  const n = isFrame(c) ? displayedFrame(c) : c
+  return (
+    n.x <= frame.x + frame.w && n.x + n.w >= frame.x && n.y <= frame.y + frame.h && n.y + n.h >= frame.y
+  )
+}
+
+function shrinks(frame: Card, patch: Partial<Card>) {
+  return (patch.w ?? frame.w) < frame.w || (patch.h ?? frame.h) < frame.h
+}
+
+// Only a resize can leave an existing stationary member behind. A normal
+// translation moves descendants together. Detach a subgroup as one unit.
+// Inspect the complete board even when a workflow hides some members.
+export function releaseTargets(
+  cards: Card[],
+  frame: Card,
+  patch: Partial<Card>,
+  locks = groupLocks(cards),
+) {
+  if (!isFrame(frame) || isLocked(frame, locks) || frame.meta?.folded || !shrinks(frame, patch)) return []
+  const next = { ...frame, ...patch }
+  return cards.filter((c) => c.groupId === frame.id && !isLocked(c, locks) && !touchesFrame(c, next))
+}
+
 // A dragged card uses its centre. A frame moved over a stationary card only needs
 // to touch its bounds, including contact along an edge, in canvas coordinates.
 export function captureTargets(cards: Card[], frame: Card, locks = groupLocks(cards)) {
   if (!isFrame(frame) || isLocked(frame, locks) || frame.meta?.folded) return []
-  return cards.filter(
-    (c) =>
-      !c.groupId &&
-      !isLocked(c, locks) &&
-      !isFrame(c) &&
-      c.x <= frame.x + frame.w &&
-      c.x + c.w >= frame.x &&
-      c.y <= frame.y + frame.h &&
-      c.y + c.h >= frame.y,
-  )
+  return cards.filter((c) => !c.groupId && !isLocked(c, locks) && !isFrame(c) && touchesFrame(c, frame))
 }
 
 // Use the same proposed rectangles for live highlights and the final transaction.
@@ -291,7 +318,7 @@ export function canvasPatch(b: Board, changes: Patches, resize = false, scope: C
   const editable = new Map(
     [...changes].filter(([id]) => {
       const c = byId.get(id)
-      return c && !isLocked(c, locks)
+      return c && !isLocked(c, locks) && !(resize && isFrame(c) && c.meta?.folded)
     }),
   )
   if (!editable.size) return b
@@ -299,7 +326,19 @@ export function canvasPatch(b: Board, changes: Patches, resize = false, scope: C
   const moved = new Set(patches.keys())
   let cards = b.cards.map((c) => (patches.has(c.id) ? { ...c, ...patches.get(c.id) } : c))
   const coupled = captureAssignments(scope, editable, locks)
-  if (!resize) {
+  const preserveBounds = new Set<string>()
+  if (resize) {
+    for (const [id, patch] of editable) {
+      const frame = byId.get(id)!
+      if (!isFrame(frame) || !shrinks(frame, patch)) continue
+      preserveBounds.add(id)
+      for (const member of releaseTargets(b.cards, frame, patch, locks)) {
+        // An explicit empty id also prevents legacy parent links from
+        // recreating the membership when the board is opened again.
+        coupled.set(member.id, '')
+      }
+    }
+  } else {
     const excluded = members(b.cards, [...moved])
     const visible = canvasLayout(scope, []).cards.filter(isFrame)
     for (const c of cards) {
@@ -316,8 +355,14 @@ export function canvasPatch(b: Board, changes: Patches, resize = false, scope: C
     }
   }
   if (coupled.size) cards = cards.map((c) => (coupled.has(c.id) ? { ...c, groupId: coupled.get(c.id) } : c))
-  if (resize) for (const id of moved) if (isFrame(byId.get(id)!)) cards = fitFrame(cards, id, false, locks)
-  cards = fitAncestors(cards, [...moved, ...coupled.keys()], locks)
+  // Padding a partially overlapping member would immediately undo the
+  // user's shrink. Only fit when a member moves independently, grows or
+  // joins. Moving the entire frame preserves its chosen dimensions.
+  const independent = [...moved].filter((id) => {
+    const owner = byId.get(id)?.groupId
+    return !owner || !moved.has(owner)
+  })
+  cards = fitAncestors(cards, [...independent, ...coupled.keys()], locks, preserveBounds)
   const edges = b.edges.map((e) => {
     if (!e.c1 && !e.c2) return e
     const shift = (pt: Edge['c1'], id: string) => {
@@ -363,7 +408,7 @@ export function canvasLayout(cards: Card[], edges: Edge[]) {
     }
     if (isFrame(c)) {
       depth.set(c.id, d)
-      frames.push(c.meta?.folded ? { ...c, w: Math.min(c.w, 286), h: 70 } : c)
+      frames.push(displayedFrame(c))
     } else visible.push(c)
   }
   frames.sort((a, b) => depth.get(a.id)! - depth.get(b.id)!)

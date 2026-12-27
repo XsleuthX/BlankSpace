@@ -1,3 +1,4 @@
+import { appearanceProps } from './cardStyle'
 import {
   useEffect,
   useLayoutEffect,
@@ -539,15 +540,14 @@ function CollectionView({
         </button>
       )
     const Icon = icons[c.kind]
-    const tint = c.color ? { backgroundColor: c.color + '55' } : undefined
     if (!mood)
       return (
-        <span className="bc-chip" style={tint}>
+        <span className="bc-chip">
           <Icon size={17} />
         </span>
       )
     return (
-      <div className="bc-placeholder" style={tint}>
+      <div className="bc-placeholder">
         {c.body.trim() ? <p dir="auto">{c.body}</p> : <Icon size={28} strokeWidth={1.5} />}
         {row.host && <span>{row.host}</span>}
       </div>
@@ -598,7 +598,13 @@ function CollectionView({
     const { c, title, group, summary, file } = row
     const caption = bilingual ? row.host : summary
     return (
-      <tr key={c.id} className={stateClass(c)} onClick={(e) => pick(row, e)} {...targetProps(c)}>
+      <tr
+        key={c.id}
+        {...appearanceProps(c)}
+        className={stateClass(c)}
+        onClick={(e) => pick(row, e)}
+        {...targetProps(c)}
+      >
         <td className="bc-checkcol">
           <div>
             {grip(row)}
@@ -676,6 +682,7 @@ function CollectionView({
       <article
         key={c.id}
         className={'bc-tile' + stateClass(c)}
+        {...appearanceProps(c)}
         onClick={(e) => pick(row, e, true)}
         {...targetProps(c)}
       >

@@ -5,9 +5,7 @@ import { childPosition } from './placement'
 import React, { useEffect, useRef, useState, useMemo, useCallback } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
-  ArrowUp,
-  Sparkles,
-  Check,
+  Palette,
   MousePointer2,
   Hand,
   ChevronDown,
@@ -41,8 +39,6 @@ import {
   FileUp,
   FileDown,
   GalleryVerticalEnd,
-  SlidersHorizontal,
-  GitBranch,
   ChevronLeft,
   Focus,
   Sun,
@@ -102,10 +98,13 @@ import {
 import {
   type Parsed,
   readBoard,
-  lastBoard,
-  listBoards,
+  loadLibrary,
+  writeChanges,
+  useTemporaryStorage,
+  transientStorage,
+  download,
+  portable,
   writeBoard,
-  removeBoard,
   send,
   parse,
   combine,
@@ -123,7 +122,8 @@ import {
   analysisCards,
   applyAnalysis,
 } from './workflow'
-import { FlowPanel, examples } from './Flow'
+import { ResearchDock } from './ResearchDock'
+import { FlowPanel } from './Flow'
 import { Surface, type Camera, type Tool } from './Surface'
 import { Inspector } from './Inspector'
 import { MediaPreview, label } from './Cards'
@@ -134,6 +134,29 @@ import oldOutline from '../templates/Project/video-outline.json'
 import oldSub from '../templates/Project/Demo_DualSubMapper.json'
 import './app.css'
 import './studio.css'
+import { Appearance } from './Appearance'
+import { ProjectLibrary } from './ProjectLibrary'
+import { Pages, PageStrip } from './Pages'
+import {
+  currentProject,
+  currentPage,
+  emptyLibrary,
+  plan as planWorkspace,
+  remember,
+  type Library,
+  type LibraryAction,
+  type WorkspaceAction,
+} from './workspace'
+import {
+  applySettings,
+  cloneSettings,
+  exportProject,
+  parseProject,
+  restoreFiles,
+  type Package,
+} from './projectFile'
+import './pages.css'
+import './research.css'
 const templates = [
   ['Video Outline', oldOutline],
   ['Mood Board', oldMood],
@@ -161,8 +184,10 @@ type Modal =
   | 'help'
   | 'confirmAI'
   | 'analyze'
-  | 'removeBoard'
-  | 'new'
+  | 'appearance'
+  | 'pages'
+  | 'newPage'
+  | 'myTemplates'
 const toolIcons = {
   select: MousePointer2,
   pan: Hand,
@@ -200,9 +225,14 @@ function App() {
     [source, setSource] = useState(''),
     [media, lightbox] = useState(''),
     [line, setLine] = useState<Edge>(),
-    [form, setForm] = useState(''),
-    [target, setTarget] = useState('')
-  const [boards, setBoards] = useState<Awaited<ReturnType<typeof listBoards>>>([]),
+    [form, setForm] = useState('')
+  const [library, setLibrary] = useState(emptyLibrary),
+    live = useRef(library),
+    liveView = useRef<View>('canvas'),
+    mutating = useRef(false),
+    [switching, navigating] = useState(false),
+    [bundle, stageProject] = useState<Package>(),
+    [asPage, setAsPage] = useState(false),
     [parsed, stage] = useState<Parsed>(),
     [iv, setIv] = useState<View>('canvas'),
     [append, setAppend] = useState(false)
@@ -211,6 +241,7 @@ function App() {
     [isStep, pendingStep] = useState(false)
   const [prompt, compose] = useState(''),
     [promptOpen, expand] = useState(false),
+    [mode, setMode] = useState<'chat' | 'workflow'>('chat'),
     [ai, setAI] = useState(''),
     [model, setModelEnabled] = useState(false),
     [busy, working] = useState(false)
@@ -223,18 +254,18 @@ function App() {
       }
     }),
     [focus, setFocus] = useState<string[] | null>(null)
-  const [rename, renaming] = useState(false),
-    [dragging, hover] = useState(false),
+  const [dragging, hover] = useState(false),
     [fileBusy, loading] = useState(false)
   const cam = useRef<Camera>(null),
     input = useRef<HTMLInputElement>(null),
-    command = useRef<HTMLInputElement>(null),
+    command = useRef<HTMLTextAreaElement>(null),
     notice = useRef(0),
     generation = useRef(0),
     attach = useRef(''),
     importStep = useRef(false)
   const [playlist, setPlaylist] = useState<string[]>([])
   const [pdfRequest, requestPage] = useState<JumpRequest>()
+  const project = library.activeProject ? currentProject(library) : undefined
   const pendingSave = useRef(0)
   const index = useMemo(() => new Map(board.cards.map((c) => [c.id, c])), [board.cards])
   const active = index.get(inspect),
@@ -283,7 +314,7 @@ function App() {
     if (!old) return
     dst.current.push(bref.current)
     coalesce.current.key = ''
-    update({ ...old, updated: Date.now() })
+    update({ ...old, title: bref.current.title, updated: Date.now() })
     clearUI()
     setFocus(null)
   }
@@ -294,13 +325,13 @@ function App() {
     setSource('')
     setTool('select')
     expand(false)
-    renaming(false)
   }
   function switchView(v: View, filter: string[] | null = null) {
     if (v !== view || filter !== focus) select([])
     edit('')
     show(null)
     viewTo(v)
+    liveView.current = v
     setSource('')
     setTool('select')
     setFocus(filter)
@@ -308,41 +339,176 @@ function App() {
   }
   async function save(b: Board) {
     const seq = ++generation.current
+    const catalog = live.current
+    if (!catalog.activeProject || currentProject(catalog).activePage !== b.id) return
     try {
-      await writeBoard(b)
-      if (seq === generation.current) saveStatus(temporary(b.cards) ? 'Media unsaved' : 'Saved locally')
-    } catch {
-      if (seq === generation.current) saveStatus('Export to save')
+      await writeBoard(b, catalog, liveView.current)
+      if (seq === generation.current)
+        saveStatus(
+          transientStorage() ? 'Export to save' : temporary(b.cards) ? 'Media unsaved' : 'Saved locally',
+        )
+    } catch (e) {
+      if (seq === generation.current) {
+        saveStatus('Export to save')
+        fail(e)
+      }
     }
   }
-  function switchBoard(b: Board, next: View = 'canvas') {
+  function activate(b: Board, next: View) {
     clearTimeout(pendingSave.current)
-    if (ready && b.id !== bref.current.id) {
-      if (temporary(bref.current.cards) || status === 'Export to save')
-        toast('This board is in memory only. Export a backup before closing the app.')
-      void save(bref.current)
-    }
     history.current = []
     future.current = []
+    coalesce.current.key = ''
     update({ ...b, cards: migrateGroups(b.cards) })
     setFocus(null)
     clearUI()
     viewTo(next)
+    liveView.current = next
+    requestPage(undefined)
+    setPlaylist([])
+    lightbox('')
     compose('')
+    setMode('chat')
   }
+  function install(lib: Library) {
+    live.current = lib
+    setLibrary(lib)
+  }
+  const reading = (id: string) => (id === bref.current.id ? Promise.resolve(bref.current) : readBoard(id))
+  async function transact(a: WorkspaceAction, settings?: Package['pages']) {
+    if (mutating.current) throw Error('Wait for the previous change to finish.')
+    const start = bref.current
+    const l = structuredClone(live.current)
+    remember(l, start, liveView.current)
+    clearTimeout(pendingSave.current)
+    pendingSave.current = 0
+    ++generation.current
+    mutating.current = true
+    navigating(true)
+    try {
+      const changes = await planWorkspace(l, a, reading)
+      const next = currentPage(currentProject(changes.library))
+      if (!changes.removed.includes(start.id) && !changes.writes.some((w) => w.id === start.id))
+        changes.writes.push(start)
+      const incoming = changes.writes.find((w) => w.id === next.id) || (await reading(next.id))
+      if (!incoming) throw Error('The saved page is unavailable.')
+      if (bref.current !== start) throw Error('The page changed. Please try again.')
+      await writeChanges(changes)
+      let ok = true
+      for (const b of changes.writes) {
+        const origin = changes.copies.get(b.id)
+        if (origin && !cloneSettings(origin, b.id, b.cards)) ok = false
+      }
+      for (const item of settings || []) if (!applySettings(item.board.id, item.settings)) ok = false
+      for (const id of changes.removed) applySettings(id)
+      if (!ok) toast('Page saved. View settings could not be copied in this browser.')
+      install(changes.library)
+      if (incoming.id !== start.id) {
+        activate(incoming, next.view)
+      } else {
+        if (start !== incoming) update(incoming)
+        if (a.type === 'open') clearUI()
+      }
+      saveStatus(
+        transientStorage()
+          ? 'Export to save'
+          : temporary(incoming.cards)
+            ? 'Media unsaved'
+            : 'Saved locally',
+      )
+    } catch (e) {
+      void save(start)
+      throw e
+    } finally {
+      mutating.current = false
+      navigating(false)
+    }
+  }
+  async function runLibrary(action: LibraryAction) {
+    switch (action.type) {
+      case 'import':
+      case 'export':
+        goModal(action.type)
+        return
+      case 'builtins':
+        goModal('templates')
+        return
+      default:
+        await transact(action)
+    }
+  }
+  async function addProject(b: Board, next: View = 'canvas') {
+    await transact({
+      type: 'importProject',
+      name: b.title,
+      pages: [{ board: { ...b, title: 'Page 1' }, view: next }],
+      active: 0,
+    })
+  }
+  const switchBoard = (b: Board) => void addProject(b).catch(fail)
   useEffect(() => {
-    lastBoard()
-      .then((b) => switchBoard(b || sample()))
-      .catch(() => switchBoard(sample()))
-      .finally(() => setReady(true))
+    async function boot() {
+      try {
+        const catalog = await loadLibrary()
+        if (!catalog.activeProject) {
+          const b = sample()
+          const changes = await planWorkspace(
+            catalog,
+            {
+              type: 'importProject',
+              name: b.title,
+              pages: [{ board: { ...b, title: 'Page 1' }, view: 'canvas' }],
+              active: 0,
+            },
+            readBoard,
+          )
+          await writeChanges(changes)
+          install(changes.library)
+          activate(changes.writes[0], 'canvas')
+        } else {
+          const page = currentPage(currentProject(catalog))
+          const saved = await readBoard(page.id)
+          if (!saved) throw Error('Saved page unavailable.')
+          if (catalog.revision === 0) {
+            const result = await planWorkspace(
+              catalog,
+              { type: 'open', id: catalog.activeProject },
+              readBoard,
+            )
+            await writeChanges(result)
+            install(result.library)
+          } else install(catalog)
+          activate(saved, page.view)
+        }
+      } catch (e) {
+        useTemporaryStorage()
+        const b = sample()
+        const result = await planWorkspace(
+          emptyLibrary(),
+          {
+            type: 'importProject',
+            name: b.title,
+            pages: [{ board: { ...b, title: 'Page 1' }, view: 'canvas' }],
+            active: 0,
+          },
+          readBoard,
+        )
+        await writeChanges(result)
+        install(result.library)
+        activate(result.writes[0], 'canvas')
+        toast('Local storage unavailable. Using a temporary library. Export your work before closing.')
+      }
+      setReady(true)
+    }
+    void boot()
   }, [])
   useEffect(() => {
     if (!ready) return
-    document.title = board.title + ' · BlankSpace'
+    document.title = project!.name + ' · ' + currentPage(project!).name + ' · BlankSpace'
     saveStatus('Saving…')
     pendingSave.current = window.setTimeout(() => {
       pendingSave.current = 0
-      void save(board)
+      void save(bref.current)
     }, 180)
     const flush = () => {
       if (!pendingSave.current) return
@@ -355,7 +521,8 @@ function App() {
       clearTimeout(pendingSave.current)
       window.removeEventListener('pagehide', flush)
     }
-  }, [board, ready])
+  }, [board, ready, view, project])
+
   function patch(m: Map<string, Partial<Card>>, key = '') {
     const b = bref.current
     commit({ ...b, cards: b.cards.map((c) => (m.has(c.id) ? { ...c, ...m.get(c.id) } : c)) }, key)
@@ -592,6 +759,11 @@ function App() {
     })
   }
   function action(k: string, id: string) {
+    if (k === 'Style') {
+      select([id])
+      goModal('appearance')
+      return
+    }
     const current = index.get(id)
     if (
       current &&
@@ -714,11 +886,11 @@ function App() {
     }
   }
   function openBoards() {
-    show('boards')
-    void save(board)
-      .then(() => listBoards())
-      .then(setBoards)
-      .catch(fail)
+    if (busy || fileBusy || mutating.current) return
+    const next = structuredClone(live.current)
+    remember(next, bref.current, liveView.current)
+    setLibrary(next)
+    goModal('boards')
   }
   function picker(mode: 'json' | 'media' | 'one' | 'step', id = '') {
     const el = input.current!
@@ -738,6 +910,15 @@ function App() {
     el.click()
   }
   function preview(raw: any, name: string) {
+    const pack = parseProject(raw)
+    stageProject(pack)
+    setAsPage(false)
+    if (pack) {
+      if (importStep.current) throw Error('Choose the requested workflow input file.')
+      stage(undefined)
+      show('import')
+      return
+    }
     const r = parse(raw, name)
     if (importStep.current) {
       const app = board.flow?.input
@@ -849,7 +1030,8 @@ function App() {
           switchView(iv)
           if (iv === 'canvas' || iv === 'map') focusCards(incoming.map((c) => c.id))
         }
-      } else switchBoard(next, iv)
+      } else if (asPage) await transact({ type: 'newPage', name: r.title, view: iv, seed: next })
+      else await addProject(next, iv)
       toast(r.cards.length + ' cards imported from ' + r.source)
       stage(undefined)
     } catch (e) {
@@ -868,10 +1050,46 @@ function App() {
     pendingStep(step)
     show('handoff')
   }
+  async function fullProject() {
+    if (!project) return
+    const catalog = structuredClone(live.current)
+    remember(catalog, bref.current, liveView.current)
+    loading(true)
+    try {
+      const backup = await exportProject(currentProject(catalog), reading, portable)
+      download(project.name + '.blankspace.json', JSON.stringify(backup))
+      show(null)
+      toast('Project download requested')
+    } catch (e) {
+      fail(e)
+    } finally {
+      loading(false)
+    }
+  }
+  async function openBackup() {
+    if (!bundle) return
+    loading(true)
+    try {
+      const pages = await restoreFiles(bundle, importAssets)
+      await transact({ type: 'importProject', name: bundle.title, pages, active: bundle.active }, pages)
+      stageProject(undefined)
+      toast(
+        'Restored ' + pages.length + ' ' + (pages.length === 1 ? 'page' : 'pages') + ' as a new project',
+      )
+    } catch (e) {
+      fail(e)
+    } finally {
+      loading(false)
+    }
+  }
   async function finishExport(k: Output | 'project', ids: string[] = [], step = false) {
     loading(true)
     try {
-      await send(board, k, ids.map((id) => index.get(id)!).filter(Boolean))
+      await send(
+        { ...board, title: project ? project.name + ' - ' + currentPage(project).name : board.title },
+        k,
+        ids.map((id) => index.get(id)!).filter(Boolean),
+      )
       if (step) commit(advance(board))
       toast('Download requested')
       show(null)
@@ -882,6 +1100,7 @@ function App() {
     }
   }
   function choose(s: string) {
+    setMode('workflow')
     compose(s)
     expand(true)
     requestAnimationFrame(() => command.current?.focus())
@@ -1000,6 +1219,8 @@ function App() {
     expand(false)
     setForm('')
     if (k === 'import') {
+      stageProject(undefined)
+      setAsPage(false)
       stage(undefined)
       importStep.current = false
     }
@@ -1007,7 +1228,7 @@ function App() {
   }
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.defaultPrevented) return
+      if (e.defaultPrevented || mutating.current || fileBusy) return
       if (e.key === 'Escape') {
         if (modal) show(null)
         else if (inspect) edit('')
@@ -1060,7 +1281,8 @@ function App() {
       }
       if (mod && k === 'k') {
         e.preventDefault()
-        choose('')
+        expand(true)
+        requestAnimationFrame(() => command.current?.focus())
         return
       }
       if (mod) return
@@ -1114,7 +1336,7 @@ function App() {
     if (src) add('quote', undefined, id, documentQuote(src, body, page), true)
   }
   const handoffCards = handoffIds.map((id) => index.get(id)).filter(Boolean) as Card[]
-  if (!ready) return <div className="loader">Opening BlankSpace…</div>
+  if (!ready || !project) return <div className="loader">Opening BlankSpace…</div>
   return (
     <main
       className={dark ? 'night' : ''}
@@ -1153,7 +1375,7 @@ function App() {
         onChange={(e) => void files(Array.from(e.target.files || []))}
       />
       <header className="top">
-        <button className="brand" title="My boards" onClick={openBoards}>
+        <button className="brand" title="Project library" onClick={openBoards}>
           <span className="brandIcon">
             <i />
             <i />
@@ -1161,26 +1383,11 @@ function App() {
           <strong>BlankSpace</strong>
         </button>
         <i className="divider" />
-        {rename ? (
-          <input
-            autoFocus
-            onFocus={(e) => e.target.select()}
-            className="rename"
-            defaultValue={board.title}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') e.currentTarget.blur()
-            }}
-            onBlur={(e) => {
-              renaming(false)
-              if (e.target.value.trim()) commit({ ...board, title: e.target.value.trim() })
-            }}
-          />
-        ) : (
-          <button className="boardName" onClick={openBoards}>
-            <span>{board.title}</span>
-            <ChevronDown size={16} />
-          </button>
-        )}
+        <button className="boardName" onClick={openBoards} title="Browse projects and templates">
+          <Folder size={17} />
+          <span>{project.name}</span>
+          <ChevronDown size={15} />
+        </button>
         <div className="inline toolsHist">
           <i className="divider" />
           <button title="Undo (Ctrl Z)" disabled={!history.current.length} onClick={() => undo()}>
@@ -1207,6 +1414,18 @@ function App() {
           <span>Export</span>
         </button>
       </header>
+      <PageStrip
+        project={project}
+        view={view}
+        disabled={fileBusy || busy || switching}
+        open={(id) => void transact({ type: 'selectPage', id }).catch(fail)}
+        newPage={() => goModal('newPage')}
+        manage={() => goModal('pages')}
+        settings={() => goModal('settings')}
+      />
+      {transientStorage() && (
+        <div className="sessionWarning">Temporary library · Export before closing</div>
+      )}
       <div
         className="stage"
         onPointerDown={(e) => {
@@ -1232,6 +1451,7 @@ function App() {
               ref={cam}
               key={board.id + view + (focus ? 'scope' : 'all')}
               cards={shown}
+              allCards={board.cards}
               cameraKey={surfaceKey}
               locks={locks}
               mapLayout={mapData}
@@ -1355,6 +1575,9 @@ function App() {
             ) : (
               <>
                 <span>{picked.length} selected</span>
+                <button title="Style selection" onClick={() => goModal('appearance')}>
+                  <Palette />
+                </button>
                 <button title="Group selection" onClick={() => makeGroup()}>
                   <Layers /> Group
                 </button>
@@ -1374,7 +1597,7 @@ function App() {
         <aside className="bottomLeft">
           {activeView ? (
             <>
-              <button className="dock" title="My boards" onClick={openBoards}>
+              <button className="dock" title="Project library" onClick={openBoards}>
                 <PanelLeft />
               </button>
               <button title="Keyboard shortcuts" onClick={() => show('help')}>
@@ -1383,70 +1606,29 @@ function App() {
             </>
           ) : null}
         </aside>
-        <div
-          className={'ask dock ' + (promptOpen ? 'expanded' : '')}
-          onPointerDown={(e) => e.stopPropagation()}
-        >
-          {promptOpen && (
-            <div className="suggest">
-              <div className="inline">
-                <strong>{model ? ai : 'Local rules'}</strong>
-                {model && (
-                  <button title="Include this board" onClick={() => select(board.cards.map((c) => c.id))}>
-                    All cards
-                  </button>
-                )}
-                {model && picked.length > 0 && <button onClick={() => select([])}>Clear</button>}
-                <small>
-                  {model
-                    ? picked.length + ' cards included'
-                    : picked.length
-                      ? picked.length + ' selected'
-                      : 'Current board'}
-                </small>
-                <div className="stretch" />
-                <button onClick={() => goModal('settings')} title="Planner settings">
-                  <SlidersHorizontal />
-                </button>
-              </div>
-              {examples.slice(0, 3).map((s) => (
-                <button key={s} onClick={() => choose(s)}>
-                  <GitBranch />
-                  {s}
-                </button>
-              ))}
-            </div>
-          )}
-          <form
-            onSubmit={(e) => {
-              e.preventDefault()
-              void plan()
-            }}
-          >
-            <button
-              type="button"
-              className="spark"
-              title="Workflow examples"
-              onClick={() => choose(prompt)}
-            >
-              <Sparkles />
-            </button>
-            <input
-              ref={command}
-              value={prompt}
-              maxLength={4000}
-              onFocus={() => expand(true)}
-              onChange={(e) => compose(e.target.value)}
-              placeholder={
-                busy ? 'Planning…' : model ? 'Ask AI to build a workflow…' : 'Describe a workflow…'
-              }
-              aria-label="Workflow prompt"
-            />
-            <button type="submit" title="Build workflow" disabled={busy} className="submit">
-              <ArrowUp />
-            </button>
-          </form>
-        </div>
+        <ResearchDock
+          key={project.id}
+          project={project}
+          board={board}
+          chosen={chosen}
+          ai={ai}
+          expanded={promptOpen}
+          expand={expand}
+          command={command}
+          mode={mode}
+          setMode={setMode}
+          prompt={prompt}
+          compose={compose}
+          choose={choose}
+          select={select}
+          read={reading}
+          plan={() => void plan()}
+          busy={busy}
+          settings={() => show('settings')}
+          saveNote={(title, body) =>
+            add('note', undefined, undefined, { title, body, w: 345, h: 280 }, true)
+          }
+        />
         {active && (
           <Inspector
             key={active.id}
@@ -1464,7 +1646,22 @@ function App() {
         )}
       </div>
 
-      {modal && (
+      {(modal === 'boards' || modal === 'myTemplates') && (
+        <div
+          className="shade"
+          onMouseDown={(e) => {
+            if (!mutating.current && e.target === e.currentTarget) show(null)
+          }}
+        >
+          <ProjectLibrary
+            library={library}
+            run={runLibrary}
+            close={() => show(null)}
+            initialTemplates={modal === 'myTemplates'}
+          />
+        </div>
+      )}
+      {modal && modal !== 'boards' && modal !== 'myTemplates' && (
         <div
           className="shade"
           onMouseDown={(e) => {
@@ -1476,12 +1673,14 @@ function App() {
               <h2>
                 {
                   {
-                    boards: 'My boards',
+                    pages: 'Pages',
+                    newPage: 'New page',
+                    appearance: 'Card style',
                     import: 'Import project',
                     export: 'Export',
                     settings: 'Workspace settings',
                     media: full ? titleOf(full) : 'Media',
-                    clear: 'Clear this board?',
+                    clear: 'Clear this page?',
                     edge: 'Connection',
                     add: view === 'canvas' ? 'Add to canvas' : 'Add to ' + viewName[view].toLowerCase(),
                     templates: 'Templates',
@@ -1489,8 +1688,6 @@ function App() {
                     help: 'Canvas shortcuts',
                     confirmAI: 'Send to ' + ai + '?',
                     analyze: 'Send to ' + ai + '?',
-                    removeBoard: 'Delete saved board?',
-                    new: 'New board',
                   }[modal]
                 }
               </h2>
@@ -1499,106 +1696,27 @@ function App() {
               </button>
             </div>
             <div className="dialogBody">
-              {modal === 'boards' && (
-                <>
-                  <div className="wrap">
-                    <button className="control" onClick={() => goModal('new')}>
-                      <Plus />
-                      New board
-                    </button>
-                    <button className="control" onClick={() => goModal('templates')}>
-                      <LayoutGrid />
-                      Templates
-                    </button>
-                    <button
-                      className="control"
-                      onClick={() => {
-                        show(null)
-                        renaming(true)
-                      }}
-                    >
-                      <Pencil />
-                      Rename
-                    </button>
-                  </div>
-                  <small>Stored in this browser · {status}</small>
-                  {boards.map((b) => (
-                    <div className="boardRow" key={b.id}>
-                      <button
-                        onClick={async () => {
-                          try {
-                            const saved = await readBoard(b.id)
-                            if (!saved) throw Error('This board is unavailable.')
-                            if (b.id !== board.id) switchBoard(saved)
-                            else show(null)
-                          } catch (e) {
-                            fail(e)
-                          }
-                        }}
-                      >
-                        <Folder />
-                        <span>
-                          {b.title}
-                          <small>
-                            {b.count} cards · {new Date(b.updated).toLocaleDateString()}
-                          </small>
-                        </span>
-                        {b.id === board.id && <Check />}
-                      </button>
-                      {b.id !== board.id && (
-                        <button
-                          title="Remove saved board"
-                          onClick={() => {
-                            setTarget(b.id)
-                            show('removeBoard')
-                          }}
-                        >
-                          <Trash2 />
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                  <div className="wrap">
-                    <button onClick={() => goModal('import')}>
-                      <Upload />
-                      Import
-                    </button>
-                    <button onClick={() => goModal('export')}>
-                      <Download />
-                      Export
-                    </button>
-                    <button onClick={() => goModal('settings')}>
-                      <Settings2 />
-                      Settings
-                    </button>
-                    <button className="dangerText" onClick={() => goModal('clear')}>
-                      Clear board
-                    </button>
-                  </div>
-                </>
+              {modal === 'appearance' && (
+                <Appearance cards={chosen} close={() => show(null)} apply={(changes) => patch(changes)} />
               )}
-              {modal === 'removeBoard' && (
-                <>
-                  <p>
-                    Delete “{boards.find((b) => b.id === target)?.title}” from this browser? This action
-                    cannot be undone.
-                  </p>
-                  <div className="end">
-                    <button onClick={openBoards}>Cancel</button>
-                    <button
-                      className="danger"
-                      onClick={() => removeBoard(target).then(openBoards).catch(fail)}
-                    >
-                      Delete
-                    </button>
-                  </div>
-                </>
+              {(modal === 'pages' || modal === 'newPage') && (
+                <Pages
+                  library={library}
+                  board={board}
+                  selected={picked}
+                  view={view}
+                  initial={modal === 'newPage' ? 'add' : 'list'}
+                  run={transact}
+                  close={() => show(null)}
+                  projects={openBoards}
+                  clear={() => goModal('clear')}
+                />
               )}
               {modal === 'clear' && (
                 <>
                   <p>
                     Remove every card, connection and workflow from “{board.title}”? You can undo this while
-                    the board stays open.
+                    the page stays open.
                   </p>
                   <div className="end">
                     <button onClick={() => show(null)}>Cancel</button>
@@ -1610,34 +1728,17 @@ function App() {
                         switchView('canvas')
                       }}
                     >
-                      Clear board
+                      Clear page
                     </button>
                   </div>
                 </>
               )}
-              {modal === 'new' && (
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault()
-                    switchBoard(fresh(form.trim() || 'Untitled board'))
-                  }}
-                >
-                  <label>
-                    Board name
-                    <input
-                      autoFocus
-                      value={form}
-                      placeholder="Untitled board"
-                      onChange={(e) => setForm(e.target.value)}
-                    />
-                  </label>
-                  <div className="end">
-                    <button className="primary">Create board</button>
-                  </div>
-                </form>
-              )}
               {modal === 'templates' && (
                 <>
+                  <button className="control" onClick={() => goModal('myTemplates')}>
+                    <Folder />
+                    My templates
+                  </button>
                   <button className="option" onClick={() => switchBoard(newsroom())}>
                     <LayoutGrid />
                     <span>
@@ -1678,7 +1779,33 @@ function App() {
                   ))}
                 </>
               )}
-              {modal === 'import' && !parsed && (
+              {modal === 'import' && bundle && (
+                <>
+                  <strong>{bundle.title}</strong>
+                  <p>
+                    Import {bundle.pages.length} {bundle.pages.length === 1 ? 'page' : 'pages'} as a new
+                    project. Existing projects stay in your library. Remote links remain external.
+                  </p>
+                  <div className="pg-list">
+                    {bundle.pages.map(({ board: b, view: v }) => (
+                      <div key={b.id}>
+                        {b.title} · {viewName[v]} · {b.cards.length}{' '}
+                        {b.cards.length === 1 ? 'card' : 'cards'}
+                      </div>
+                    ))}
+                  </div>
+                  {bundle.warnings.length > 0 && (
+                    <small>Imported workflows will require a new review.</small>
+                  )}
+                  <div className="end">
+                    <button onClick={() => show(null)}>Cancel</button>
+                    <button className="primary" disabled={fileBusy} onClick={openBackup}>
+                      Import project
+                    </button>
+                  </div>
+                </>
+              )}
+              {modal === 'import' && !parsed && !bundle && (
                 <>
                   <button className="dropzone" onClick={() => picker('json')}>
                     <FileUp size={32} />
@@ -1695,7 +1822,7 @@ function App() {
                     <b>First Cut</b>
                     <span>Scenes, ordered shots and embedded images</span>
                     <b>BlankSpace</b>
-                    <span>Original 4.x boards and V2 snapshots</span>
+                    <span>Multi-page projects, V2 pages and original 4.x boards</span>
                   </div>
                   <button className="control" onClick={() => picker('media')}>
                     <Paperclip />
@@ -1731,7 +1858,9 @@ function App() {
                     <div>
                       <strong>{parsed.title}</strong>
                       <small>
-                        {parsed.source} · {parsed.cards.length} cards · {parsed.edges.length} connections
+                        {parsed.source} · {parsed.cards.length}{' '}
+                        {parsed.cards.length === 1 ? 'card' : 'cards'} · {parsed.edges.length}{' '}
+                        {parsed.edges.length === 1 ? 'connection' : 'connections'}
                       </small>
                     </div>
                   </div>
@@ -1761,30 +1890,47 @@ function App() {
                           </button>
                         ))}
                       </div>
-                      <label className="check">
-                        <input
-                          type="checkbox"
-                          checked={append}
-                          onChange={(e) => setAppend(e.target.checked)}
-                        />
-                        Add to the current board
+                      <label>
+                        Destination
+                        <select
+                          value={append ? 'append' : asPage ? 'page' : 'project'}
+                          onChange={(e) => {
+                            setAppend(e.target.value === 'append')
+                            setAsPage(e.target.value === 'page')
+                          }}
+                        >
+                          <option value="project">New project</option>
+                          <option value="page">New page in this project</option>
+                          <option value="append">Add cards to this page</option>
+                        </select>
                       </label>
                     </>
                   )}
                   <div className="end">
                     <button onClick={() => show(null)}>Cancel</button>
                     <button className="primary" onClick={doImport} disabled={fileBusy}>
-                      {append ? 'Add cards' : 'Open as new board'}
+                      {append ? 'Add cards' : asPage ? 'Create page' : 'Open as new project'}
                     </button>
                   </div>
                 </>
               )}
               {modal === 'export' && (
                 <>
-                  <button className="option" onClick={() => finishExport('project')}>
+                  <button className="option" disabled={fileBusy} onClick={fullProject}>
+                    <Folder />
+                    <span>
+                      BlankSpace project
+                      <small>
+                        All {project.pages.length} {project.pages.length === 1 ? 'page' : 'pages'}, layouts,
+                        workflows and local media
+                      </small>
+                    </span>
+                    <Download />
+                  </button>
+                  <button className="option" disabled={fileBusy} onClick={() => finishExport('project')}>
                     <FileJson />
                     <span>
-                      BlankSpace project<small>Entire board, connections, workflow and local media</small>
+                      Current page only<small>BlankSpace V2 file with cards, connections and media</small>
                     </span>
                     <Download />
                   </button>
@@ -2015,7 +2161,7 @@ function App() {
                     <ChevronRight />
                   </button>
                   <small>
-                    BlankSpace 2.1.2 · {status}. Download a project backup before changing browsers or
+                    BlankSpace 2.2.0 · {status}. Download a project backup before changing browsers or
                     clearing site data.
                   </small>
                 </>
@@ -2074,7 +2220,7 @@ function App() {
                       ['Ctrl / ⌘ + G', 'Group selection · add Shift to ungroup'],
                       ['Ctrl / ⌘ + D', 'Duplicate selection'],
                       ['Ctrl / ⌘ + Z', 'Undo · add Shift to redo'],
-                      ['Ctrl / ⌘ + K', 'Open workflow prompt'],
+                      ['Ctrl / ⌘ + K', 'Open AI assistant'],
                     ].map(([a, b]) => (
                       <React.Fragment key={a}>
                         <b>{a}</b>
@@ -2092,6 +2238,7 @@ function App() {
           </section>
         </div>
       )}
+      {switching && <div className="pg-wait" />}
       {dragging && (
         <div className="dropScreen">
           <FileUp />

@@ -1,0 +1,423 @@
+/* Card appearance is scoped to authored content. Give the swatch and the
+   preview the same variables as the board, without recolouring PDF pages,
+   playback controls, editor buttons or the selection outline. */
+.dialog.appearance {
+  width: min(466px, 100%);
+}
+.appearance .paintPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+  min-width: 0;
+}
+.paintPanel .paintSample {
+  min-width: 0;
+  min-height: 90px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 12px;
+  padding: 16px;
+  background: var(--node-fill, var(--paper));
+  color: var(--node-ink, var(--ink));
+  border: 1px solid var(--line);
+  border-left: 5px solid var(--node-accent, var(--accent));
+  font-family: var(--node-face, inherit);
+  font-size: min(var(--node-size, 16px), 48px);
+  font-weight: var(--node-weight, 430);
+  font-style: var(--node-slant, normal);
+  font-synthesis: weight style;
+}
+.paintSample > * {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  letter-spacing: normal;
+  line-height: 1.28;
+}
+.paintSample b {
+  font-weight: var(--node-weight, 680);
+  font-size: min(var(--node-size, 18px), 48px);
+}
+.paintLabel,
+.paintPanel .ap-colour > span {
+  font-size: 14px;
+  font-weight: 560;
+}
+.paintLabel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: -7px;
+}
+.paintLabel span {
+  font-size: 13px;
+  color: var(--muted);
+  font-weight: 460;
+}
+.paintSchemes {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 8px;
+}
+.paintSchemes button {
+  height: 42px;
+  font-size: 15px;
+  line-height: 1;
+  font-weight: 610;
+  border: 1px solid #78798730;
+  border-bottom-width: 4px;
+  padding: 4px;
+}
+.paintSchemes button:hover:not(:disabled) {
+  outline: 1px solid var(--muted);
+}
+.paintSchemes button[aria-pressed='true'] {
+  outline: 2px solid var(--accent);
+}
+.paintColours {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.ap-colour > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  margin-top: 7px;
+  min-height: 42px;
+  padding: 3px 8px;
+  border-radius: 9px;
+}
+.ap-colour > div:focus-within {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.ap-colour > div:has(input[aria-invalid='true']) {
+  box-shadow: 0 0 0 2px #cd6363;
+}
+.paintPanel .ap-colour input:not([type='checkbox']) {
+  border: none;
+  outline: none;
+  padding: 0;
+  min-height: 0;
+  text-transform: uppercase;
+  font-size: 13px;
+  letter-spacing: -0.15px;
+  font-variant-numeric: tabular-nums;
+}
+.paintPanel .ap-colour input[type='color'] {
+  flex: none;
+  height: 25px;
+  width: 25px;
+  border: 1px solid #87848e66;
+  border-radius: 50%;
+  padding: 0;
+  overflow: hidden;
+  cursor: pointer;
+}
+.ap-colour input::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+.ap-colour input::-webkit-color-swatch {
+  border: none;
+  border-radius: 50%;
+}
+.ap-colour input::-moz-color-swatch {
+  border: none;
+  border-radius: 50%;
+}
+.paintWarning {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  color: var(--ink);
+  margin: -8px 0;
+}
+.paintWarning > svg {
+  color: #c98611;
+}
+.paintWarning button {
+  margin-left: auto;
+  color: var(--accent);
+  font-size: inherit;
+}
+.paintType {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(95px, 0.56fr) auto;
+  align-items: end;
+  gap: 10px;
+}
+.paintType select {
+  height: 41px;
+  appearance: none;
+  padding-right: 26px;
+}
+.paintFormat {
+  display: flex;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  gap: 3px;
+  padding: 3px;
+}
+.paintFormat button {
+  height: 33px;
+  width: 36px;
+  border-radius: 6px;
+}
+.paintFormat button[aria-pressed='true'] {
+  background: var(--tint);
+  color: var(--accent);
+}
+.paintFoot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-top: 13px;
+  margin-top: 5px;
+  border-top: 1px solid var(--line);
+}
+.paintFoot button:first-child {
+  margin-right: auto;
+  color: var(--muted);
+}
+@media (max-width: 455px) {
+  .paintPanel .paintSchemes {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .paintPanel .paintColours {
+    gap: 6px;
+  }
+  .ap-colour > div {
+    padding: 3px 4px;
+    gap: 3px;
+  }
+  .paintPanel .ap-colour input[type='text'] {
+    font-size: 12px;
+  }
+  .paintPanel .ap-colour input[type='color'] {
+    width: 21px;
+    height: 21px;
+  }
+  .paintPanel .paintType {
+    grid-template-columns: minmax(0, 1fr) 88px auto;
+    gap: 6px;
+  }
+  .paintPanel .paintType select {
+    padding-left: 7px;
+    padding-right: 23px;
+  }
+  .paintFormat button {
+    width: 31px;
+  }
+  .paintFoot button {
+    padding: 6px;
+  }
+}
+@media (max-width: 365px) {
+  .ap-colour > div {
+    flex-direction: column;
+    padding: 5px 3px;
+  }
+  .ap-colour input[type='text'] {
+    text-align: center;
+  }
+  .paintFoot {
+    gap: 3px;
+  }
+  .appearance .paintFoot button.primary {
+    padding: 0 8px;
+  }
+  .surface .tileTools > button {
+    min-width: min(35px, calc((100vw - 24px) / 8));
+    padding: 6px;
+  }
+}
+
+/* Keep a frame's transparent body and accent border separate from its header. */
+.surface .tile.frame {
+  border-color: var(--node-accent, #8265db);
+  background-color: color-mix(in srgb, var(--node-fill, var(--node-accent, #8265db)) 9%, transparent);
+}
+.surface .tile.frame[data-card-style~='fill'] .groupTitle {
+  background-color: var(--node-fill);
+  border-radius: 16px 16px 0 0;
+}
+.surface .tile.frame[data-card-style~='ink'] .groupTitle b {
+  color: var(--node-ink);
+}
+.surface .tile.frame[data-card-style~='fill'] .groupTitle > :is(svg, button) {
+  color: var(--node-label);
+}
+.surface .tile.frame[data-card-style~='fill'] .groupTitle button:hover {
+  background: color-mix(in srgb, var(--node-ink) 10%, transparent);
+}
+.surface .tile[data-card-style~='fill']:not(.frame, .axisCard) {
+  background-color: var(--node-fill);
+}
+.surface .tile[data-card-style~='accent']:not(.frame, .axisCard)::after {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  top: 14px;
+  bottom: 14px;
+  left: 0;
+  width: 4px;
+  border-radius: 0 4px 4px 0;
+  background-color: var(--node-accent);
+  pointer-events: none;
+}
+.surface .tile[data-card-style~='ink']:not(.frame) > .face {
+  color: var(--node-ink);
+}
+.surface .tile[data-card-style~='ink'] :is(.mf-copy span, .kindline, .bs-document svg, .headline svg) {
+  color: var(--node-label);
+}
+.surface
+  .tile[data-card-style~='ink']
+  :is(.mf-copy small, .caption p, .kindline span, .tasks .checked span) {
+  color: var(--node-ink);
+  opacity: 0.86;
+}
+.surface .tile[data-card-style~='ink'] .tasks button:hover {
+  color: var(--node-ink);
+}
+.surface .tile[data-card-style~='ink'] :is(.tlCompact, .tlFace) {
+  --tl-muted: color-mix(in srgb, var(--node-ink) 85%, var(--node-fill, var(--paper)));
+  --tl-line: color-mix(in srgb, var(--node-ink) 18%, transparent);
+  --tl-accent: var(--node-label);
+  color: var(--node-ink);
+}
+.surface .tile[data-card-style~='fill'] :is(.tlHead, .tlFoot) button:hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--node-ink) 10%, transparent);
+}
+.surface .tile[data-card-style~='fill'] .bs-toolbar {
+  background: var(--paper);
+  color: var(--ink);
+}
+.surface .tile[data-card-style~='fill'] .bs-message {
+  background-color: var(--paper);
+  color: var(--ink);
+}
+
+/* Large authored text is allowed on the canvas. Limit type in tight headers
+   and the two collection views so controls and thumbnails remain usable. */
+.surface
+  .tile[data-card-style]
+  :is(
+    .headline,
+    .cardContent p,
+    .mdNote,
+    .tasks button,
+    .palette b,
+    .caption b,
+    .caption p,
+    .pb-heading b,
+    .pb-empty > b,
+    .pb-caption p,
+    .bs-document b,
+    .groupTitle b,
+    .tlHead b,
+    .tlCompact b,
+    .tlLabel strong,
+    .mf-copy strong,
+    .mf-copy small
+  ),
+.bc-collection [data-card-style] :is(.bc-cardname, .bc-placeholder p) {
+  font-family: var(--node-face, inherit);
+  font-style: var(--node-slant, inherit);
+  font-synthesis: weight style;
+}
+.surface
+  .tile[data-card-style~='weight']
+  :is(
+    .headline,
+    .cardContent p,
+    .mdNote,
+    .tasks button,
+    .palette b,
+    .caption b,
+    .caption p,
+    .pb-heading b,
+    .pb-empty > b,
+    .pb-caption p,
+    .bs-document b,
+    .groupTitle b,
+    .tlHead b,
+    .tlCompact b,
+    .tlLabel strong,
+    .mf-copy strong,
+    .mf-copy small
+  ),
+.bc-collection [data-card-style~='weight'] :is(.bc-cardname, .bc-placeholder p) {
+  font-weight: var(--node-weight);
+}
+.surface .tile[data-card-style~='size'] :is(.headline, .cardContent p, .mdNote, .tasks button, .palette b) {
+  font-size: var(--node-size);
+}
+.surface
+  .tile[data-card-style~='size']
+  :is(.pb-heading b, .pb-empty > b, .bs-document b, .groupTitle b, .tlHead b, .tlCompact b, .caption b) {
+  font-size: min(var(--node-size), 24px);
+}
+.surface .tile[data-card-style~='size'] :is(.mf-copy strong, .caption p, .pb-caption p) {
+  font-size: min(var(--node-size), 19px);
+}
+.surface .tile[data-card-style~='size'] :is(.tlLabel strong, .mf-copy small) {
+  font-size: min(var(--node-size), 15px);
+}
+.bc-collection [data-card-style~='size'] :is(.bc-cardname, .bc-placeholder p) {
+  font-size: clamp(13px, var(--node-size), 17px);
+}
+main .bc-collection tr[data-card-style~='fill'] .bc-chip,
+.bc-collection [data-card-style~='fill'] .bc-tilefoot,
+main .bc-collection [data-card-style~='fill'] .bc-placeholder {
+  color: var(--node-ink);
+  background-color: var(--node-fill);
+}
+.bc-collection
+  [data-card-style~='fill']
+  :is(.bc-placeholder p, .bc-tilefoot .bc-cardname, .bc-tilefoot .bc-copy > span),
+.bc-collection .bc-tile[data-card-style~='ink'] .bc-cardname {
+  color: var(--node-ink);
+}
+.bc-collection .bc-tile[data-card-style~='fill'] .bc-actions {
+  background-color: var(--paper);
+  border-radius: 7px;
+}
+.bc-collection [data-card-style~='accent'] .bc-tilefoot,
+.bc-collection [data-card-style~='accent'] .bc-cell {
+  box-shadow: inset 4px 0 var(--node-accent);
+}
+.bc-collection [data-card-style~='accent'] .bc-cell {
+  padding-left: 10px;
+}
+.bc-collection [data-card-style~='fill']:not([data-card-style~='accent']) .bc-cell {
+  padding-left: 10px;
+  box-shadow: inset 4px 0 var(--node-fill);
+}
+
+.bc-collection tr[data-card-style~='ink'] .bc-cardname {
+  color: var(--node-ink);
+  background: var(--node-fill, transparent);
+  width: fit-content;
+  max-width: 100%;
+}
+.bc-collection tr[data-card-style~='fill'] .bc-cardname {
+  padding-inline: 5px;
+}
+.bc-collection tr[data-card-style~='ink'] .bc-cardname:hover {
+  text-decoration: underline;
+}
+.paintSample .mdNote,
+.paintSample .mdNote div {
+  font: inherit;
+  color: inherit;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin: 0;
+}

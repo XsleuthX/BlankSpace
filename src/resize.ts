@@ -1,5 +1,5 @@
-import { bounds, clip, isAxis, tree, type Card, type Edge } from './model'
-import { isFrame, isLocked } from './groups'
+import { clip, isAxis, tree, type Card, type Edge } from './model'
+import { isFrame, isLocked, touchesFrame } from './groups'
 
 export type Size = Pick<Card, 'w' | 'h'>
 export const sizeLimit = 1_000_000
@@ -11,13 +11,15 @@ export function canResize(c: Card, map: boolean, locks?: ReadonlyMap<string, Car
 export function minimumSize(c: Card, map: boolean, cards: Card[] = []): Size {
   if (map) return { w: 150, h: c.mediaType === 'image' ? 108 : 76 }
   if (isFrame(c)) {
-    const members = cards.filter((n) => n.groupId === c.id)
-    if (!members.length) return { w: 240, h: 108 }
-    const a = bounds(members)
-    return {
-      w: Math.max(240, Math.ceil(a.x - c.x - 24 + Math.max(255, a.w + 48))),
-      h: Math.max(108, Math.ceil(a.y - c.y - 59 + Math.max(116, a.h + 83))),
+    // Normal members can leave the frame. An individually locked member
+    // must stay attached, so allow shrinking only as far as its near edge.
+    const size = { w: 240, h: 108 }
+    for (const n of cards) {
+      if (!n.locked || n.groupId !== c.id || !touchesFrame(n, c)) continue
+      size.w = Math.max(size.w, Math.ceil(n.x - c.x))
+      size.h = Math.max(size.h, Math.ceil(n.y - c.y))
     }
+    return size
   }
   if (isAxis(c)) return c.meta?.direction === 'v' ? { w: 2, h: 64 } : { w: 64, h: 2 }
   if (c.kind === 'timeline') return { w: 320, h: 220 }

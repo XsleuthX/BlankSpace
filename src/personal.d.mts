@@ -1,0 +1,20 @@
+import type { Card, Plan } from './model'
+export type PersonalProvider = 'openai' | 'anthropic' | 'deepseek'
+export type Personal = { id: PersonalProvider; key: string; model: string }
+export type ChatInput = {
+  prompt: string
+  context: string
+  history: { role: 'user' | 'assistant'; content: string }[]
+}
+type Reviewed = Pick<Card, 'id' | 'kind' | 'body' | 'title'>
+type Wire = { headers: Record<string, string>; payload: Record<string, unknown> }
+export const defaults: Readonly<Record<PersonalProvider, string>>
+export const endpoints: Readonly<Record<PersonalProvider, string>>
+export function validPersonal(id: unknown, value: unknown): boolean
+export function wantsNotes(prompt: string): boolean
+export function validateBrowserPlan(value: unknown, context: Reviewed[], allowDraft: boolean): Plan
+export function chatRequest(config: Personal, input: ChatInput, browser?: boolean): Wire
+export function readAnswer(id: string, data: unknown): string
+export function planRequest(config: Personal, input: { prompt: string; context: Reviewed[] }): Wire
+
+export function instructions(allowDraft: boolean): string

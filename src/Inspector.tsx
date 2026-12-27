@@ -15,6 +15,7 @@ import {
   Plus,
   ExternalLink,
   Paperclip,
+  Palette,
   Maximize2,
 } from 'lucide-react'
 import { branch, kinds, titleOf, web, time, type Card, type Board, type Kind, type Edge } from './model'
@@ -154,7 +155,6 @@ function Assets({
   )
 }
 
-export const tones = ['#ffffff', '#fff3bb', '#ffdeda', '#eae4ff', '#dceefa', '#ddf5df', '#f2ede5']
 export function Inspector({
   c,
   owner,
@@ -203,6 +203,15 @@ export function Inspector({
         <Icon size={18} />
         <b>{label(c.kind)}</b>
         <div className="stretch" />
+        <button
+          type="button"
+          title="Card style"
+          aria-label="Card style"
+          disabled={c.locked}
+          onClick={() => action('Style', c.id)}
+        >
+          <Palette size={18} />
+        </button>
         {!owner && (
           <button
             onClick={() => action(c.locked ? 'Unlock' : 'Lock', c.id)}
@@ -284,7 +293,7 @@ export function Inspector({
           {!primaryAsset && <Assets c={c} b={b} change={change} action={action} attach={attach} />}
           <Membership c={c} b={b} action={action} />
           <details className="cardOptions">
-            <summary>Tags, colour and card settings</summary>
+            <summary>Tags and card settings</summary>
             <div>
               {!primaryURL && !isMedia(c.kind) && <Address c={c} change={change} />}
               <div className="fields">
@@ -336,17 +345,6 @@ export function Inspector({
                   }
                 />
               </label>
-              <div className="tones">
-                {tones.map((t) => (
-                  <button
-                    style={{ background: t }}
-                    key={t}
-                    aria-label={'Colour ' + t}
-                    className={c.color === t ? 'on' : ''}
-                    onClick={() => change({ color: t, meta: { ...meta, textColor: '#252532' } })}
-                  />
-                ))}
-              </div>
             </div>
           </details>
         </fieldset>

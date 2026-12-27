@@ -46,7 +46,7 @@ export function GroupFields({
           ? lockedByGroup(owner)
           : c.locked
             ? 'Unlock this group to move it or its members. Cards that were individually locked will stay locked.'
-            : 'Move or resize this frame over free cards. Release to add highlighted cards. Locking the group also locks its members in place.'}
+            : 'Touch a free card to add it. Shrink the frame to release cards fully outside it. Cards marked − stay on the canvas. Individually locked members must stay in contact.'}
       </small>
       <div className="wrap">
         <button className="control" onClick={() => action('Fold', c.id)}>

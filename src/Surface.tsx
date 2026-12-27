@@ -1,3 +1,4 @@
+import { appearanceProps } from './cardStyle'
 import { MapFace } from './MapTools'
 import type { ViewEdge } from './mapView'
 import React, {
@@ -12,6 +13,7 @@ import React, {
 } from 'react'
 import {
   Pencil,
+  Palette,
   Copy,
   Link2,
   Plus,
@@ -31,6 +33,7 @@ import { type Edge, type Card, type Point, bounds, clip, isAxis } from './model'
 import {
   canvasLayout,
   captureAssignments,
+  releaseTargets,
   isFrame,
   moving,
   dropTarget,
@@ -60,6 +63,7 @@ export interface Camera {
 }
 type Args = {
   cards: Card[]
+  allCards?: Card[]
   edges: Edge[]
   map: boolean
   locks: Map<string, Card>
@@ -191,6 +195,7 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
     () => (p.map ? (p.mapLayout ?? sizedTree(p.cards, p.edges)) : canvasLayout(p.cards, p.edges)),
     [p.cards, p.edges, p.map, p.mapLayout],
   )
+  const allCards = p.allCards ?? p.cards
   const raw = useMemo(() => new Map(p.cards.map((c) => [c.id, c])), [p.cards])
   const base = useMemo(() => new Map(all.cards.map((c) => [c.id, c])), [all.cards])
   const visible = useMemo(() => all.cards.filter((c) => listRect(c, clipRect)), [all.cards, clipRect])
@@ -429,7 +434,7 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
         else if ((!p.map || resize) && ids.includes(c.id)) {
           d.op = resize ? 'resize' : 'move'
           d.target = c
-          if (resize) d.min = minimumSize(c, p.map, p.cards)
+          if (resize) d.min = minimumSize(c, p.map, allCards)
           d.ids = resize ? new Set(ids) : moving(p.cards, ids, p.locks)
         } else if (p.map && !add) p.select([c.id])
       }
@@ -526,7 +531,7 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
       w: c.w + (e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0),
       h: c.h + (e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0),
     }
-    const patch = resizePatch(origin, desired, minimumSize(origin, p.map, p.cards), p.map, p.locks)
+    const patch = resizePatch(origin, desired, minimumSize(origin, p.map, allCards), p.map, p.locks)
     keyDraft.current = { id: c.id, patch }
     preview(patch.w == null ? new Map() : new Map([[c.id, patch]]))
   }
@@ -572,6 +577,17 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
     () => (p.map ? new Map<string, string>() : captureAssignments(p.cards, changes, p.locks)),
     [p.cards, changes, p.map, p.locks],
   )
+  const releases = useMemo(() => {
+    const ids = new Set<string>()
+    if (!p.map) {
+      for (const [id, patch] of changes) {
+        const c = raw.get(id)
+        if (!c || (patch.w == null && patch.h == null)) continue
+        for (const n of releaseTargets(allCards, c, patch, p.locks)) ids.add(n.id)
+      }
+    }
+    return ids
+  }, [allCards, raw, changes, p.map, p.locks])
   const capturing = new Set(captures.values())
   const currentDrag = drag.current
   const target = currentDrag?.op === 'move' && currentDrag.target && lookup(currentDrag.target.id)
@@ -640,11 +656,13 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
               inherited = p.locks.get(c.id),
               sel = selected.has(c.id),
               group = isFrame(c) && !p.map,
-              axis = isAxis(c) && !p.map
+              axis = isAxis(c) && !p.map,
+              paint = appearanceProps(c)
             return (
               <article
                 key={c.id}
                 data-kind={c.kind}
+                data-card-style={paint['data-card-style']}
                 aria-label={titleOfCard(c)}
                 className={
                   'tile ' +
@@ -656,6 +674,7 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
                     : '') +
                   (capturing.has(c.id) ? ' capturing' : '') +
                   (captures.has(c.id) ? ' captureTarget' : '') +
+                  (releases.has(c.id) ? ' releaseTarget' : '') +
                   (axis ? ' axisCard' : '') +
                   (p.map
                     ? ' mapCard' + (p.mapLayout && !p.mapLayout.matches.has(c.id) ? ' mapContext' : '')
@@ -665,21 +684,13 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
                   (c.meta?.legacyText ? ' legacyText' : '')
                 }
                 style={{
+                  ...paint.style,
                   width: c.w,
                   height: c.h,
-                  transform: 'translate(' + c.x + 'px,' + c.y + 'px)',
-                  backgroundColor: p.map
-                    ? undefined
-                    : group
-                      ? (c.color || '#8265db') + '10'
-                      : axis
-                        ? 'transparent'
-                        : c.color,
-                  color:
-                    !p.map && !group && typeof c.meta?.textColor === 'string'
-                      ? c.meta.textColor
-                      : undefined,
-                  borderColor: group ? c.color : undefined,
+                  ...(group && sel
+                    ? { left: c.x, top: c.y }
+                    : { transform: 'translate(' + c.x + 'px,' + c.y + 'px)' }),
+                  backgroundColor: axis ? 'transparent' : undefined,
                 }}
                 onPointerDown={(ev) => start(ev, c)}
                 onContextMenu={(ev) => {
@@ -713,6 +724,11 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
                 {captures.has(c.id) && (
                   <span className="capturePlus" aria-hidden="true">
                     <Plus size={16} />
+                  </span>
+                )}
+                {releases.has(c.id) && (
+                  <span className="capturePlus releaseMinus" aria-hidden="true">
+                    <Minus size={16} />
                   </span>
                 )}
                 {inherited ? (
@@ -794,7 +810,12 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
             {entry === selectedCard.id && canResize(selectedCard, p.map, p.locks) ? (
               <SizeEntry
                 c={selectedCard}
-                minimum={minimumSize(selectedCard, p.map, p.cards)}
+                minimum={minimumSize(selectedCard, p.map, allCards)}
+                releasing={
+                  !p.map && isFrame(selectedCard)
+                    ? (size) => releaseTargets(allCards, selectedCard, size, p.locks).length
+                    : undefined
+                }
                 apply={(size) => {
                   if (size)
                     commitSize(
@@ -802,7 +823,7 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
                       resizePatch(
                         selectedCard,
                         size,
-                        minimumSize(selectedCard, p.map, p.cards),
+                        minimumSize(selectedCard, p.map, allCards),
                         p.map,
                         p.locks,
                       ),
@@ -810,6 +831,17 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
                   setEntry(undefined)
                 }}
               />
+            ) : releases.size > 0 ? (
+              <span role="status" className="captureStatus releaseStatus">
+                <Minus size={16} />
+                {releases.size} {releases.size === 1 ? 'card leaves' : 'cards leave'} group
+                {captures.size > 0 && (
+                  <>
+                    {' '}
+                    · {captures.size} {captures.size === 1 ? 'joins' : 'join'}
+                  </>
+                )}
+              </span>
             ) : captures.size > 0 ? (
               <span role="status" className="captureStatus">
                 <Plus size={16} /> Release to add {captures.size} {captures.size === 1 ? 'card' : 'cards'}
@@ -829,6 +861,7 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
                 {(
                   [
                     ['Edit', Pencil],
+                    ['Style', Palette],
                     ['Add child', Plus],
                     ['Connect', Link2],
                     ['Duplicate', Copy],
@@ -842,7 +875,11 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
                   <button
                     key={k}
                     title={k === 'Reveal' && lockOwner ? lockedByGroup(lockOwner) + ' Show group.' : k}
-                    disabled={isLocked(selectedCard, p.locks) && (k === 'Delete' || k === 'Add child')}
+                    disabled={
+                      k === 'Style'
+                        ? raw.get(selectedCard.id)?.locked
+                        : isLocked(selectedCard, p.locks) && (k === 'Delete' || k === 'Add child')
+                    }
                     onClick={(e) => {
                       e.stopPropagation()
                       p.action(k, k === 'Reveal' && lockOwner ? lockOwner.id : selectedCard.id)
@@ -876,11 +913,35 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
 })
 const titleOfCard = (c: Card) => c.title || c.body.slice(0, 35) || c.kind
 
-function SizeEntry({ c, minimum, apply }: { c: Card; minimum: Size; apply: (size?: Size) => void }) {
+function SizeEntry({
+  c,
+  minimum,
+  apply,
+  releasing,
+}: {
+  c: Card
+  minimum: Size
+  apply: (size?: Size) => void
+  releasing?: (size: Size) => number
+}) {
+  const [leaving, setLeaving] = useState(0)
+  function readSize(form: HTMLFormElement) {
+    const values = new FormData(form)
+    // Do not round an untouched fractional edge past a member on a legacy board.
+    const read = (k: keyof Size) => {
+      const n = Number(values.get(k))
+      return n === Math.round(c[k]) ? c[k] : n
+    }
+    return { w: read('w'), h: read('h') }
+  }
   return (
     <form
       className="sizeEntry"
       aria-label="Card dimensions"
+      onInput={(e) => {
+        if (releasing)
+          setLeaving(e.currentTarget.matches(':valid') ? releasing(readSize(e.currentTarget)) : 0)
+      }}
       onKeyDown={(e) => {
         e.stopPropagation()
         if (e.key === 'Escape') {
@@ -890,8 +951,7 @@ function SizeEntry({ c, minimum, apply }: { c: Card; minimum: Size; apply: (size
       }}
       onSubmit={(e) => {
         e.preventDefault()
-        const form = new FormData(e.currentTarget)
-        apply({ w: Number(form.get('w')), h: Number(form.get('h')) })
+        apply(readSize(e.currentTarget))
       }}
     >
       {(['w', 'h'] as const).map((k) => (
@@ -912,6 +972,12 @@ function SizeEntry({ c, minimum, apply }: { c: Card; minimum: Size; apply: (size
           />
         </label>
       ))}
+      {leaving > 0 && (
+        <span className="captureStatus releaseStatus" role="status">
+          <Minus size={16} />
+          {leaving} {leaving === 1 ? 'card leaves' : 'cards leave'} group
+        </span>
+      )}
       <button type="submit" title="Apply size" aria-label="Apply size">
         <Check size={17} />
       </button>

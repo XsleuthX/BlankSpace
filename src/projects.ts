@@ -1,81 +1,11 @@
 import { exportCSV } from './csv'
-import { createStore, get, set, setMany, delMany, keys, getMany } from 'idb-keyval'
-import { uid, web, type Board, type Card, type Output } from './model'
+import { web, type Board, type Card, type Output } from './model'
 import { exportFirstCut } from './firstcut'
 import { exportTranscriber } from './transcriber'
 import { frames } from './sample'
 export { parse, combine, type Parsed } from './schema'
-let db: ReturnType<typeof createStore>
-const store = () => (db ??= createStore('blankspace-v2', 'studio'))
-const volatile = new Map<string, Blob>()
-const memoryBoards = new Map<string, Board>()
-export const readBoard = async (id: string) => memoryBoards.get(id) || get<Board>('board/' + id, store())
-export async function listBoards() {
-  type Info = Pick<Board, 'id' | 'title' | 'updated'> & { count: number }
-  const info = new Map<string, Info>()
-  try {
-    const ids = (await keys<string>(store())).filter((key) => key.startsWith('info/'))
-    const list = await getMany<Info>(ids, store())
-    for (const data of list) if (data) info.set(data.id, data)
-  } catch {
-    /* Boards opened during a storage failure remain accessible for export. */
-  }
-  for (const { id, title, updated, cards } of memoryBoards.values())
-    info.set(id, { id, title, updated, count: cards.length })
-  return [...info.values()].sort((a, b) => b.updated - a.updated)
-}
-export async function writeBoard(b: Board) {
-  const { title, id, updated } = b
-  if (temporary(b.cards)) {
-    memoryBoards.set(id, b)
-    return
-  }
-  try {
-    await setMany(
-      [
-        ['info/' + id, { title, id, updated, count: b.cards.length }],
-        ['board/' + id, b],
-        ['active', id],
-      ],
-      store(),
-    )
-    memoryBoards.delete(id)
-  } catch (e) {
-    memoryBoards.set(id, b)
-    throw e
-  }
-}
-export async function lastBoard() {
-  const id = await get<string>('active', store())
-  return id ? readBoard(id) : undefined
-}
-export async function removeBoard(id: string) {
-  try {
-    await delMany(['board/' + id, 'info/' + id], store())
-  } catch (e) {
-    if (!memoryBoards.has(id)) throw e
-  }
-  memoryBoards.delete(id)
-}
-export const toURI = (file: Blob) =>
-  new Promise<string>((res, rej) => {
-    const reader = new FileReader()
-    reader.onload = () => res(String(reader.result))
-    reader.onerror = () => rej(new Error('Unable to read media'))
-    reader.readAsDataURL(file)
-  })
-export const getBlob = async (id: string) =>
-  volatile.get(id) || (await get<Blob>('file/' + id, store()).catch(() => undefined))
-export async function stash(file: Blob) {
-  const id = uid()
-  try {
-    await set('file/' + id, file, store())
-  } catch {
-    volatile.set(id, file)
-  }
-  return id
-}
-export const temporary = (cards: Card[]) => cards.some((c) => c.assetId && volatile.has(c.assetId))
+export * from './studioStore'
+import { stash, getBlob, toURI } from './studioStore'
 export async function importAssets(cards: Card[]) {
   const assigned = new Map<string, string>(),
     result: Card[] = []

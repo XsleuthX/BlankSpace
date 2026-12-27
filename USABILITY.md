@@ -1,6 +1,36 @@
-# BlankSpace 2.1.2 · A newsroom field test
+# BlankSpace 2.2 · A newsroom field test
 
 Open **+ → Newsroom demo**. The board follows a fictional night-shift story from the last train to a nearby shop. Everything on the board is a demonstration, including the interview, the animated eight-second video and the three-page field log. The separate audio file is a test signal. No accounts or AI requests are needed.
+
+## Results from the 2.2 walkthrough
+
+I used a browser profile containing earlier BlankSpace boards, the fictional Newsroom demo and a 393 × 806 phone-sized Chrome frame. The map, source log and lookbook were created as separate pages during the test.
+
+| Test | Observed result |
+| --- | --- |
+| Open an existing board | The previous demo and its locked group opened as a one-page project. Older saved boards appeared in the library. |
+| Unlock **Opening sequence** and shrink its right edge past **Room tone** | The count changed from three to two. All three media cards retained their exact positions. Undo restored three, Redo restored two. Reload and project import both preserved two. |
+| Style the opening note | A Lilac fill, custom text colour, Serif and 18 px italic type appeared on the card. Copying the selection to a new map preserved the style. |
+| Apply Mint to a note and a task | Both changed colour. The note kept its italic style and the task stayed upright. One undo restored their separate colours. |
+| Build a four-page project | Canvas, Mind map, Table and Mood board each reopened in the expected view after a reload. Only the selected note was copied to the new map. |
+| Turn the project into a template | Created a folder and subfolder, saved the four-page template there and used it to create an episode. The copy could be renamed and reordered independently. |
+| Export and reimport | The downloaded project JSON contained four pages and five distinct media attachments. After changing the note to Ink, I reopened the file as a new project. The saved Lilac styling returned, the video played and the PDF pages rendered. |
+| Check a phone-sized screen | Measured the page controls, library, new-page form and style dialog. The font and colour controls fit. I applied a dark scheme and bold text and checked the resulting card again in the desktop layout. |
+
+### Research assistant
+
+In a separate browser test, an isolated test service checked the request bodies. I connected the Claude option using a synthetic value, submitted a question about the Story structure page and matched its cited source to *The night shift*. A short follow-up sent the preceding question and answer. **Memory off** with **No cards** sent neither history nor project context.
+
+I turned the first reply into an editable note and undid it. **Use in workflow** opened an editable prompt. A reload kept all three replies and cleared the connection. The Tokyo interview project showed an empty thread, and reopening the first project restored its three exchanges. **Clear chat → Erase** removed the test messages.
+
+Automated tests simulate the different provider formats, errors and account switching. They do not establish live model quality, browser CORS support or access for a specific API account. No test service or key is part of the published application.
+
+### What to watch for
+
+- Each page has independent content. Copying selected cards or duplicating a page gives you a separate version. To see the same edits across layouts, change views on one page.
+- The folder tree and custom templates stay in this browser. Whole-project backups transfer all pages in one project. Keep a separate backup of any reusable template by creating and exporting a project from it.
+- A hidden card remains in the project file. Review the whole project before sharing it.
+- Large embedded recordings can use substantial memory during JSON export. This walkthrough used small fictional assets. It did not test physical iPhones, concurrent editing or live AI services.
 
 ## Results from the 2.1.2 walkthrough
 
@@ -19,7 +49,7 @@ A previously folded map branch could hide a file during filtering. In this build
 
 ### Where the views have limits
 
-- The collection order, hidden items and search settings belong to the board in this browser. They do not sync or travel with a project export. Edits to credits, captions or source links change the underlying card in all views.
+- In 2.2 the whole-project backup includes collection order and hidden items. Searches remain local. Edits to credits, captions or source links change the underlying card in all views.
 - **Manual order** enables drag handles. Sorting by credit, title or another field determines the order until you return to Manual order. A locked card cannot be dragged. The automatic mind map places its branches for you.
 - A clip gets its own preview and duration even when it shares a file with a source card. A missing attachment, a watch-page link or a script-only shot may have no playable preview. Use **All** to find a text-only card and attach the file. Remote PDF permissions and unsupported codecs can still block playback or page rendering.
 - Group lock is a layout control. It does not secure private information or restrict access to the file. Read-only sharing and real-time multi-user sync are outside this build.

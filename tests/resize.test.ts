@@ -59,19 +59,24 @@ test('Resizing a classic timeline scales marker positions along its axis only', 
   }
 })
 
-test('A group can grow to capture a free card in one patch and cannot shrink over its children', () => {
+test('A group can grow to capture a free card and shrink to release it without moving any card', () => {
   const frame = card({ id: 'g', kind: 'group', w: 430, h: 325, meta: { frame: true } })
   const member = card({ groupId: 'g', x: 35, y: 75 })
   const outside = card({ x: 480, y: 90 })
   const original = { ...fresh(), cards: [frame, member, outside] }
   const min = minimumSize(frame, false, original.cards)
-  assert.equal(min.w, member.x + member.w + 24)
-  assert.equal(min.h, member.y + member.h + 24)
+  assert.deepEqual(min, { w: 240, h: 108 })
   const result = canvasPatch(original, new Map([['g', dragSize(frame, 51, 0, 1, min, false)]]), true)
   assert.equal(result.cards[2].groupId, 'g')
   assert.equal(result.cards[1].groupId, 'g')
   assert.equal(original.cards[2].groupId, undefined)
   assert.equal(original.cards[0].w, 430)
+  const shrink = dragSize(result.cards[0], -999, -999, 0.5, min, false)
+  const smaller = canvasPatch(result, new Map([['g', shrink]]), true)
+  assert.deepEqual(smaller.cards[0], { ...frame, ...min })
+  assert.equal(smaller.cards[1], member)
+  assert.deepEqual(smaller.cards[2], { ...outside, groupId: '' })
+  assert.equal(result.cards[2].groupId, 'g')
 })
 
 test('Mind-map sizes persist through JSON, keep freeform dimensions and avoid overlapping the next nodes', () => {

@@ -1,0 +1,253 @@
+.pageBar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 42px;
+  padding: 0 22px;
+  background: var(--paper);
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+}
+.pageBar button {
+  flex: none;
+  font-size: 14px;
+  border-radius: 7px;
+  min-height: 32px;
+  font-weight: 530;
+  white-space: nowrap;
+}
+.pageBar button:hover:not(:disabled) {
+  color: var(--ink);
+}
+.pageBar small {
+  background: var(--hover);
+  color: var(--muted);
+  padding: 1px 5px;
+  border-radius: 5px;
+  font-size: 12px;
+}
+.pg-scroll {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  border-left: 1px solid var(--line);
+  padding-left: 8px;
+}
+.pg-scroll button {
+  max-width: 204px;
+  padding: 7px 11px;
+}
+.pg-scroll button span,
+.pg-name span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.pg-scroll [aria-current],
+.pg-scroll [aria-current]:hover:not(:disabled) {
+  background: var(--tint);
+  color: var(--accent);
+  font-weight: 640;
+}
+.pg-settings {
+  display: none;
+}
+.pg-manager {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.pg-manager form,
+.pg-manager label {
+  display: grid;
+  gap: 16px;
+}
+.pg-manager form label {
+  gap: 7px;
+}
+.pg-manager button {
+  font-size: 14px;
+}
+.pg-row,
+.pg-actions,
+.pg-options,
+.pg-source {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.pg-row button {
+  min-width: 34px;
+  min-height: 34px;
+}
+.pg-row .pg-name {
+  justify-content: flex-start;
+  flex: 1 1 0;
+  min-width: 0;
+}
+.pg-actions {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.pg-list {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.pg-list > div {
+  border: 1px solid var(--line);
+  padding: 6px;
+  border-radius: 12px;
+  min-width: 0;
+}
+.pg-list .pg-current {
+  border-color: color-mix(in srgb, var(--violet) 38%, var(--line));
+}
+.pg-current .pg-name {
+  font-weight: 640;
+  color: var(--accent);
+}
+.pg-opts {
+  flex-wrap: wrap;
+  padding: 5px 0 0;
+  margin-top: 3px;
+  border-top: 1px solid var(--line);
+}
+.pg-opts button {
+  gap: 5px;
+  padding: 5px 8px;
+  font-size: 14px;
+}
+.pg-opts button svg {
+  width: 15px;
+  height: 15px;
+}
+.pg-options,
+.pg-source {
+  gap: 7px;
+  margin-top: 8px;
+}
+.pg-options button,
+.pg-source button {
+  flex: 1;
+  min-height: 58px;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  white-space: nowrap;
+  border-radius: 10px;
+}
+.pg-source button {
+  flex-direction: row;
+  min-height: 40px;
+}
+.pg-manager [aria-pressed='true'],
+.pg-manager [aria-pressed='true']:hover:not(:disabled) {
+  background: var(--tint);
+  border-color: var(--violet);
+  color: var(--accent);
+}
+.pg-manager form select {
+  max-width: 100%;
+}
+.pg-manager [role='alert'] {
+  color: #d44737;
+}
+.projectDoc .option span {
+  min-width: 0;
+}
+@media (max-width: 1000px) {
+  .top .brand strong {
+    display: none;
+  }
+  .pageBar {
+    padding: 0 12px;
+  }
+}
+@media (max-width: 760px) {
+  .pg-settings {
+    display: flex;
+    margin-left: auto;
+  }
+  .pg-add span,
+  .pageBar > button:first-child small {
+    display: none;
+  }
+  .pageBar {
+    padding: 0 8px;
+    gap: 4px;
+    height: 41px;
+  }
+  .pg-scroll {
+    padding-left: 5px;
+    scrollbar-width: none;
+  }
+  .pg-scroll button {
+    max-width: 146px;
+  }
+  .top .boardName {
+    max-width: none;
+    flex: 1;
+    justify-content: flex-start;
+  }
+  .top .boardName svg:first-child {
+    display: none;
+  }
+}
+@media (max-width: 480px) {
+  .pg-options {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .pg-options button {
+    flex-direction: row;
+    min-height: 45px;
+  }
+  .pg-opts {
+    gap: 0;
+  }
+  .pg-manager .pg-actions .control,
+  .pg-manager .pg-actions .primary {
+    padding: 0 10px;
+  }
+}
+@media (max-width: 365px) {
+  .pageBar > button:first-child span {
+    display: none;
+  }
+  .pg-actions button {
+    width: 100%;
+  }
+}
+@media (max-height: 520px) {
+  .pageBar {
+    height: 34px;
+  }
+  .pageBar button {
+    min-height: 28px;
+    padding-block: 4px;
+  }
+  .top {
+    height: 44px;
+  }
+}
+
+.pg-wait {
+  position: absolute;
+  inset: 0;
+  cursor: progress;
+  z-index: 90;
+}
+.sessionWarning {
+  font-size: 13px;
+  color: var(--ink);
+  background: var(--tint);
+  padding: 4px 10px;
+  text-align: center;
+}

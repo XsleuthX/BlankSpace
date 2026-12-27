@@ -14,6 +14,7 @@ if not exist "dist\index.html" (
  echo Building BlankSpace before starting the planner...
  setlocal
  set "OPENAI_API_KEY="
+ set "ANTHROPIC_API_KEY="
  set "DEEPSEEK_API_KEY="
  set "BLANKSPACE_API_KEY="
  call npm ci

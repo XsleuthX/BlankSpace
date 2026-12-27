@@ -1,30 +1,46 @@
 import { useEffect, useRef, useState } from 'react'
-import { Check, GitBranch, LoaderCircle, RefreshCw, ShieldCheck, Sparkles } from 'lucide-react'
+import { KeyRound, LoaderCircle, RefreshCw, Server, ShieldCheck, Sparkles, Unplug } from 'lucide-react'
 import {
   connectAI,
+  connectPersonal,
   currentAI,
   disconnectAI,
   listProviders,
   localServerAvailable,
   providerNames,
+  testPersonal,
   type Model,
   type Provider,
 } from './ai'
+import { defaults, type PersonalProvider } from './personal.mjs'
 import './ai-settings.css'
+
+const names = { openai: 'OpenAI (ChatGPT)', anthropic: 'Anthropic (Claude)', deepseek: 'DeepSeek' }
+type Mode = 'personal' | 'server'
+type Action = 'list' | 'test' | 'connect' | 'verify' | 'retest'
 
 export function AISettings({ onChange }: { onChange: (label: string) => void }) {
   const local = localServerAvailable()
   const [active, select] = useState(currentAI)
+  const serverActive = active && !active.personal
   const hosted = typeof location !== 'undefined' && location.protocol === 'https:'
+  const direct = hosted || (typeof location !== 'undefined' && location.protocol === 'file:')
+  const [mode, setMode] = useState<Mode>(serverActive ? 'server' : 'personal')
+  const initial = active?.personal ? (active.id as PersonalProvider) : 'openai'
+  const [provider, setProvider] = useState<PersonalProvider>(initial)
+  const [model, setModel] = useState(active?.personal ? active.model : defaults[initial])
+  const [key, setKey] = useState('')
   const [url, setUrl] = useState(active?.base || '')
   const [token, setToken] = useState('')
   const [choices, update] = useState<Model[]>([])
   const [id, pick] = useState<Provider>(active?.id || 'openai')
-  const [busy, setBusy] = useState<'' | 'list' | 'test'>('')
+  const [busy, setBusy] = useState<Action | ''>('')
   const [message, tell] = useState('')
   const [failure, setFailure] = useState(false)
   const task = useRef<AbortController | null>(null)
   const choice = choices.find((p) => p.id === id)
+  const reusing = active?.personal && !key && active.id === provider && active.model === model.trim()
+  const disabled = !!busy || !model.trim() || !key.trim()
 
   function clear() {
     task.current?.abort()
@@ -34,11 +50,29 @@ export function AISettings({ onChange }: { onChange: (label: string) => void }) 
     setFailure(false)
   }
 
-  async function check(action: 'test' | 'list') {
+  function disconnect() {
+    clear()
+    disconnectAI()
+    select(undefined)
+    setToken('')
+    setKey('')
+    onChange('')
+    tell('Disconnected. Local rules are active.')
+  }
+
+  function toggle(next: Mode) {
+    if (mode === next) return
+    clear()
+    setKey('')
+    setToken('')
+    setMode(next)
+  }
+
+  async function check(action: Action) {
     task.current?.abort()
     const controller = new AbortController()
     task.current = controller
-    const server = hosted ? (active ? null : { base: url, token }) : { base: '', token: '' }
+    const server = hosted ? (serverActive ? null : { base: url, token }) : { base: '', token: '' }
     setBusy(action)
     setFailure(false)
     tell('')
@@ -48,15 +82,31 @@ export function AISettings({ onChange }: { onChange: (label: string) => void }) 
         if (controller.signal.aborted) return
         update(list)
         pick(list.find((p) => p.id === id)?.id || list[0]?.id || 'openai')
-        if (!list.length) tell('No providers configured. Restart with an API key or a local model.')
-      } else if (choice) {
-        const label = await connectAI(server, choice, controller.signal)
+        if (!list.length)
+          tell('No server models configured. Choose Use my API key or configure the launcher.')
+        return
+      }
+      if (action === 'retest') {
+        await testPersonal(controller.signal)
         if (controller.signal.aborted) return
         select(currentAI())
-        onChange(label)
-        tell('Connected. You will review the selected text before sending a prompt.')
-        if (hosted) setToken('')
+        tell('Test passed. No project text was sent.')
+        return
       }
+      const label =
+        action === 'test' && choice
+          ? await connectAI(server, choice, controller.signal)
+          : await connectPersonal({ id: provider, key, model }, action === 'verify', controller.signal)
+      if (controller.signal.aborted) return
+      select(currentAI())
+      onChange(label)
+      setKey('')
+      setToken('')
+      tell(
+        action === 'connect'
+          ? 'Key ready in this tab. No model request was made.'
+          : 'Test passed. No project text was sent.',
+      )
     } catch (error) {
       if (controller.signal.aborted) return
       setFailure(true)
@@ -67,136 +117,250 @@ export function AISettings({ onChange }: { onChange: (label: string) => void }) 
   }
 
   useEffect(() => {
-    if (local || (hosted && active)) void check('list')
+    if (mode === 'server' && (local || (hosted && serverActive))) void check('list')
     return () => task.current?.abort()
-  }, [hosted])
+  }, [mode])
 
   return (
-    <section className="ai-settings" aria-label="Workflow planner">
-      <h3>Workflow planner</h3>
-      <button
-        className={'option' + (!active ? ' active' : '')}
-        aria-pressed={!active}
-        onClick={() => {
-          clear()
-          disconnectAI()
-          select(undefined)
-          setToken('')
-          onChange('')
-          if (local) void check('list')
-        }}
-      >
-        <GitBranch />
-        <span>
-          Local rules<small>Offline layouts, outlines and exports</small>
-        </span>
-        {!active && <Check />}
-      </button>
-      {active && (
-        <div className="ai-enabled">
-          <ShieldCheck size={18} />
-          <span>
-            {providerNames[active.id]} · {active.model}
-            <small>{active.base || 'This computer'} · Select Local rules to disconnect</small>
-          </span>
-        </div>
-      )}
-      <div className="ai-panel">
-        <div className="ai-row">
-          <strong>
-            <Sparkles size={16} /> AI connection
-          </strong>
-        </div>
-        {hosted && !active && (
-          <>
-            {!local && (
-              <small>
-                Connect to your own BlankSpace server. For a local setup on Windows, open
-                Start-with-OpenAI.cmd from the project folder.
-              </small>
-            )}
-            <label>
-              Server address
-              <input
-                type="url"
-                disabled={!!busy}
-                value={url}
-                placeholder="https://your-server.example"
-                autoComplete="off"
-                spellCheck={false}
-                onChange={(e) => {
-                  clear()
-                  setUrl(e.target.value)
-                  setToken('')
-                }}
-              />
-            </label>
-            <label>
-              BlankSpace access token
-              <input
-                type="password"
-                disabled={!!busy}
-                autoComplete="off"
-                value={token}
-                maxLength={256}
-                placeholder="Server access token"
-                onChange={(e) => {
-                  clear()
-                  setToken(e.target.value)
-                }}
-              />
-            </label>
-            <small>
-              Use only a server you trust. Your access token stays in this tab until you disconnect or
-              reload. Never paste an OpenAI or DeepSeek key here.
-            </small>
-          </>
-        )}
-        {(local || hosted) && (!choices.length || (hosted && !active)) && (
-          <button
-            className="control"
-            disabled={!!busy || (hosted && !active && (!url.trim() || !token.trim()))}
-            onClick={() => void check('list')}
-          >
-            {busy === 'list' ? <LoaderCircle className="ai-spin" /> : <RefreshCw />}
-            {busy === 'list' ? 'Checking server…' : 'Find providers'}
+    <section className="ai-settings" aria-label="AI assistant and workflow planner">
+      <div className="ai-row">
+        <strong>
+          <Sparkles size={17} /> AI assistant & workflow planner
+        </strong>
+        {active && (
+          <button type="button" onClick={disconnect}>
+            <Unplug size={16} />
+            Disconnect
           </button>
         )}
-        {!hosted && !choices.length && !busy && (
-          <small>
-            {local
-              ? 'Launch Start-with-OpenAI.cmd or Start-with-Ollama.cmd.'
-              : 'Open the project with Start-with-OpenAI.cmd or Start-with-Ollama.cmd on Windows, or use the HTTPS app for hosted AI.'}{' '}
-            See AI.md for DeepSeek and other providers.
-          </small>
-        )}
-        {!!choices.length && (
-          <>
-            <label>
-              Provider and model
-              <select
-                value={id}
-                disabled={!!busy}
-                onChange={(e) => {
-                  pick(e.target.value as Provider)
-                  tell('')
-                }}
-              >
-                {choices.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {providerNames[p.id]} · {p.model}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button className="primary" disabled={!!busy || !choice} onClick={() => void check('test')}>
-              {busy === 'test' ? <LoaderCircle className="ai-spin" /> : <ShieldCheck />}
-              {busy === 'test' ? 'Testing connection…' : 'Test & use model'}
-            </button>
+      </div>
+      {active ? (
+        <div className="ai-enabled">
+          {active.personal && !active.tested ? <KeyRound size={18} /> : <ShieldCheck size={18} />}
+          <span>
+            {providerNames[active.id]} · {active.model}
             <small>
-              The test sends a short sample without board data. Your provider may charge for it.
+              {active.personal
+                ? (active.local ? 'This computer' : 'Direct provider access') +
+                  ' · ' +
+                  (active.tested ? 'Tested' : 'Key untested')
+                : active.base || 'This computer'}
             </small>
+          </span>
+        </div>
+      ) : (
+        <small>Local rules are active for offline workflows. Connect a model for chat and research.</small>
+      )}
+      <div className="ai-methods" role="group" aria-label="Connection type">
+        <button type="button" aria-pressed={mode === 'personal'} onClick={() => toggle('personal')}>
+          <KeyRound size={16} />
+          Use my API key
+        </button>
+        <button type="button" aria-pressed={mode === 'server'} onClick={() => toggle('server')}>
+          <Server size={16} />
+          BlankSpace server
+        </button>
+      </div>
+      <div className="ai-panel">
+        {mode === 'personal' ? (
+          local || direct ? (
+            <>
+              <div className="ai-choice">
+                <label>
+                  Provider
+                  <select
+                    value={provider}
+                    disabled={!!busy}
+                    onChange={(e) => {
+                      const next = e.currentTarget.value as PersonalProvider
+                      clear()
+                      setProvider(next)
+                      setModel(active?.personal && active.id === next ? active.model : defaults[next])
+                      setKey('')
+                    }}
+                  >
+                    {Object.entries(names).map(([name, label]) => (
+                      <option key={name} value={name}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Model
+                  <input
+                    type="text"
+                    value={model}
+                    spellCheck={false}
+                    autoCapitalize="off"
+                    autoComplete="off"
+                    disabled={!!busy}
+                    maxLength={160}
+                    placeholder={defaults[provider]}
+                    onChange={(e) => {
+                      tell('')
+                      setModel(e.currentTarget.value)
+                    }}
+                  />
+                </label>
+              </div>
+              <label>
+                API key
+                <input
+                  type="password"
+                  value={key}
+                  disabled={!!busy}
+                  spellCheck={false}
+                  autoComplete="off"
+                  autoCapitalize="off"
+                  data-1p-ignore
+                  data-lpignore="true"
+                  maxLength={512}
+                  placeholder={
+                    reusing
+                      ? 'Key in use · Enter a replacement'
+                      : 'Enter your ' + providerNames[provider] + ' API key'
+                  }
+                  onChange={(e) => {
+                    tell('')
+                    setKey(e.currentTarget.value)
+                  }}
+                />
+              </label>
+              <small>
+                The key stays in memory until disconnect or reload.{' '}
+                {local
+                  ? 'The launcher on this computer forwards requests to the selected provider.'
+                  : 'This tab sends requests directly to the provider. Browser extensions can read keys and some providers block browser requests. For better key protection, use the local launcher with a server key.'}
+              </small>
+              <small>
+                Connecting is free. Tests and prompts may incur API charges. The optional test sends a short
+                message with no project data.
+              </small>
+              <div className="ai-commands">
+                {reusing ? (
+                  <button className="control" disabled={!!busy} onClick={() => void check('retest')}>
+                    Test connection
+                  </button>
+                ) : (
+                  <>
+                    <button className="control" disabled={disabled} onClick={() => void check('verify')}>
+                      Test &amp; connect
+                    </button>
+                    <button className="primary" disabled={disabled} onClick={() => void check('connect')}>
+                      Connect
+                    </button>
+                  </>
+                )}
+              </div>
+            </>
+          ) : (
+            <small>
+              Use the local BlankSpace launcher, standalone HTML file or an HTTPS site to connect an API
+              key.
+            </small>
+          )
+        ) : (
+          <>
+            {hosted && !serverActive && (
+              <>
+                <label>
+                  Server address
+                  <input
+                    type="url"
+                    disabled={!!busy}
+                    value={url}
+                    placeholder="https://your-server.example"
+                    autoComplete="off"
+                    spellCheck={false}
+                    onChange={(e) => {
+                      clear()
+                      setUrl(e.target.value)
+                      setToken('')
+                    }}
+                  />
+                </label>
+                <label>
+                  BlankSpace access token
+                  <input
+                    type="password"
+                    disabled={!!busy}
+                    autoComplete="off"
+                    value={token}
+                    maxLength={256}
+                    placeholder="Server access token"
+                    onChange={(e) => {
+                      clear()
+                      setToken(e.target.value)
+                    }}
+                  />
+                </label>
+                <small>
+                  Use only a server you trust. The token stays in this tab until you disconnect or reload.
+                  Never paste a provider API key in this field.
+                </small>
+              </>
+            )}
+            {(local || hosted) && (!choices.length || (hosted && !serverActive)) && (
+              <button
+                className="control"
+                disabled={!!busy || (hosted && !serverActive && (!url.trim() || !token.trim()))}
+                onClick={() => void check('list')}
+              >
+                <RefreshCw />
+                Find providers
+              </button>
+            )}
+            {!hosted && !choices.length && !busy && (
+              <small>
+                {local
+                  ? 'Start the launcher with a configured provider to use a server model.'
+                  : 'Open the project with a local launcher or use the HTTPS app to connect a hosted server.'}{' '}
+                See AI.md for setup.
+              </small>
+            )}
+            {!!choices.length && (
+              <>
+                <label>
+                  Provider and model
+                  <select
+                    value={id}
+                    disabled={!!busy}
+                    onChange={(e) => {
+                      pick(e.target.value as Provider)
+                      tell('')
+                    }}
+                  >
+                    {choices.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {providerNames[p.id]} · {p.model}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button className="primary" disabled={!!busy || !choice} onClick={() => void check('test')}>
+                  <ShieldCheck />
+                  Test &amp; use model
+                </button>
+                <small>
+                  The test sends a short sample without project data. Your provider may charge for it.
+                </small>
+              </>
+            )}
           </>
+        )}
+        {busy && (
+          <div className="ai-row">
+            <strong role="status">
+              <LoaderCircle size={16} className="ai-spin" />
+              {busy === 'list'
+                ? 'Checking server…'
+                : busy === 'connect'
+                  ? 'Connecting…'
+                  : 'Testing connection…'}
+            </strong>
+            <button onClick={clear}>Cancel</button>
+          </div>
         )}
         {message && (
           <small className={failure ? 'ai-error' : 'ai-feedback'} role={failure ? 'alert' : 'status'}>

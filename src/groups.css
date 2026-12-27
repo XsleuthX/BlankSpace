@@ -175,3 +175,33 @@
   background: var(--tint);
   border-color: var(--accent);
 }
+
+/* A smaller frame can end over a member. Put its grip above the cards
+   without placing the entire frame in front of their interactive content. */
+.surface .tile.frame.selected {
+  z-index: auto;
+  isolation: auto;
+}
+.surface .tile.releaseTarget {
+  outline: 3px dashed #d66425;
+  outline-offset: 3px;
+  transition: none;
+}
+.surface .tile .capturePlus.releaseMinus {
+  background: #b84410;
+}
+.tileTools .captureStatus.releaseStatus {
+  background: #fff0e6;
+  color: #973909;
+}
+.night .tileTools .captureStatus.releaseStatus {
+  background: #482817;
+  color: #ffcaab;
+}
+.tileTools .sizeEntry .releaseStatus {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  box-shadow: var(--shadow);
+}

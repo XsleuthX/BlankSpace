@@ -68,3 +68,77 @@
     animation: none;
   }
 }
+
+.ai-settings .ai-methods,
+.ai-settings .ai-choice {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: stretch;
+  gap: 9px;
+}
+.ai-settings .ai-choice label {
+  min-width: 0;
+}
+.ai-settings .ai-methods {
+  padding: 4px;
+  gap: 3px;
+  border-radius: 12px;
+  background: var(--hover);
+}
+.ai-settings .ai-methods button {
+  min-height: 40px;
+  padding: 8px;
+  color: var(--muted);
+  font-size: 14px;
+  text-align: center;
+  line-height: 1.35;
+}
+.ai-settings .ai-methods button[aria-pressed='true'] {
+  color: var(--accent);
+  background-color: var(--paper);
+  box-shadow: 0 1px 4px #21114f20;
+  font-weight: 620;
+}
+.ai-settings .ai-methods button[aria-pressed='false']:hover {
+  background: var(--tint);
+  color: var(--accent);
+}
+.ai-settings .ai-row > button {
+  font-size: 14px;
+  padding: 5px;
+}
+.ai-settings .ai-commands {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ai-settings .ai-commands button {
+  flex: 1 1 auto;
+  min-height: 40px;
+}
+.ai-settings .ai-panel small {
+  font-size: 13px;
+  line-height: 1.5;
+}
+.ai-settings .ai-commands button:disabled {
+  cursor: not-allowed;
+}
+@media (max-width: 530px) {
+  .ai-settings .ai-choice {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ai-settings .ai-methods button {
+    padding: 6px;
+    gap: 4px;
+  }
+  .ai-settings .ai-panel input,
+  .ai-settings .ai-panel select {
+    font-size: 16px;
+  }
+  .ai-settings .ai-panel {
+    padding: 12px;
+  }
+  .ai-settings .ai-commands button {
+    padding: 0 10px;
+  }
+}

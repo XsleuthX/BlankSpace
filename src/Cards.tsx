@@ -262,13 +262,7 @@ export const Face = memo(function Face({
       ) : c.kind === 'task' && !map ? (
         <Tasks c={c} change={change} />
       ) : (
-        c.body && (
-          <p
-            style={typeof c.meta?.fontSize === 'number' && !map ? { fontSize: c.meta.fontSize } : undefined}
-          >
-            {c.body}
-          </p>
-        )
+        c.body && <p>{c.body}</p>
       )}
       {c.translation && !map && <p className="translation">{c.translation}</p>}
       {!c.body && c.url && !map && (

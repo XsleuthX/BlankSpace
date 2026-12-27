@@ -11,10 +11,16 @@ if errorlevel 1 (
 )
 if not exist "dist\index.html" (
  echo Building the browser app once from source...
+ setlocal
+ set "OPENAI_API_KEY="
+ set "ANTHROPIC_API_KEY="
+ set "DEEPSEEK_API_KEY="
+ set "BLANKSPACE_API_KEY="
  call npm ci
  if errorlevel 1 goto :failed
  call npm run build
  if errorlevel 1 goto :failed
+ endlocal
 )
 set "PORT=4177"
 echo Keep this window open. Press Ctrl+C to stop BlankSpace.

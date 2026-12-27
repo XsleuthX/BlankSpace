@@ -1,4 +1,4 @@
-# BlankSpace 2.1.2
+# BlankSpace 2.2
 
 BlankSpace is a local-first research canvas for video teams. Arrange interviews, questions, sources and visual references on one board. Switch between Canvas, Mind map, Table, Mood board and Workflow to work with the same cards.
 
@@ -6,12 +6,29 @@ BlankSpace is a local-first research canvas for video teams. Arrange interviews,
 
 ## Open BlankSpace
 
-- **Windows with OpenAI** — Extract the release ZIP, install Node.js 22.18 or newer and double-click `Start-with-OpenAI.cmd`. Enter the API key at the hidden prompt. In **Settings → Workflow planner**, select **OpenAI → Test & use model**. The test makes a small billable request. [AI setup](AI.md) covers the server, other providers and privacy.
-- **Local without AI** — On Windows with Node.js 22.18 or newer, run `Start-BlankSpace.cmd`. It opens [BlankSpace on this computer](http://127.0.0.1:4177/). Alternatively, open `dist/index.html` in the release ZIP after extracting it. The single-file version includes fonts, sample media and the local planner. Export a backup before closing, especially when using a file URL.
-- **GitHub Pages** — The `blankspace-v2.1.2` branch includes the compiled frontend in `docs/`. See the [publishing guide](PAGES.md) for the branch settings, rebuild command and hosted API option.
-- **From source** — Use `npm ci`, `npm test`, `npm run build` and `npm start`. Use `npm run dev` while editing the frontend. Start the Node server with the built app to exercise local AI.
+- **Local launcher** — Extract the release ZIP on Windows, install Node.js 22.18 or newer and run `Start-BlankSpace.cmd`. Open [BlankSpace on this computer](http://127.0.0.1:4177/). Use **Settings → Use my API key** for OpenAI, Anthropic (Claude) or DeepSeek. Choose **Connect** to avoid a test request. Tests and prompts may incur API charges.
+- **Server credentials** — Run `Start-with-OpenAI.cmd` for a hidden key prompt, or configure an environment key and use the local launcher. In Settings select **BlankSpace server**, the model and **Test & use model**. See [AI setup and privacy](AI.md) for Claude, DeepSeek, Ollama, compatible providers and hosted access.
+- **Standalone HTML** — Open `dist/index.html` in the extracted ZIP. Capture, media previews and basic workflow planning use no key. Direct AI requests depend on browser and provider permissions. Only enter keys in a trusted copy. Export a backup before closing, especially when using a file URL.
+- **GitHub Pages** — The `blankspace-v2.2` branch includes the compiled frontend in `docs/`. See the [publishing guide](PAGES.md) for the branch settings, rebuild command and hosted API option.
+- **From source** — Use `npm ci`, `npm test`, `npm run build` and `npm start`. Use `npm run dev` while editing the frontend. The local AI relay requires the Node launcher.
 
-Choose the board title to create a blank board, rename it, switch boards or browse templates. The Tokyo projects use fictional interviews and AI-generated reference images.
+## Projects, pages and templates
+
+Click the project name or BlankSpace logo to open **Project library**. Your existing boards appear as single-page projects under **Unfiled** when you open the new version in the same browser at the same site.
+
+1. Choose **New folder**, name it and select a parent. A new folder becomes the destination for **New project**. Use the menu next to a project or folder to rename or move it. Search by project, page or folder name.
+2. Use **New page** in the strip below the title. Pick a starting view and name the page. Select cards first to offer **Copy selected** alongside **Blank page**. The copy keeps relationships within the selection, including members of selected groups. Subsequent edits are independent.
+3. Switch pages by clicking their tabs. On a phone, swipe the strip or tap **Pages**. Use **Pages** to reorder, rename or duplicate pages. With another project available, you can move a page there. A project retains at least one page. Confirm carefully when deleting. Undo applies to edits on the open page, and its history clears on a page change.
+4. Choose **Save as template** in the library to capture the current project, including every page, style, attachment and link. Start the next episode by choosing the saved template in **Templates** and naming the new project. Workflow approvals reset in template copies. To create a clean production template, remove private sources from a duplicate first. The built-in templates and fictional demos remain available.
+5. Choose **Export → BlankSpace project** to back up all pages and their layouts in one JSON file. **Import** restores the file as a separate project. Repeated imports receive a number. Choose **Current page only** for an older V2-compatible file. Import a single page or a supported Transcriber or First Cut project as a new project, a new page or additional cards on the current page.
+
+A useful episode setup is **Fieldwork** on Canvas, **Story structure** in Mind map, **Source log** in Table and **Lookbook** in Mood board. Create more pages of any kind. Each page remembers its most recent view. Switching views on the same page keeps the same cards. For a second arrangement you can edit independently, duplicate the page.
+
+### Colour and type
+
+Select a card and choose the palette icon **Style**, or Shift-select several and use **Style selection**. The preview shows the first editable card. Pick one of eight coordinated schemes, or adjust fill, accent and text individually using the swatches or hex values. The editor warns about low contrast and can choose a readable text colour. Choose a font, 12–48 px size, bold or italic. Apply updates only the changed settings. **Reset** followed by **Apply** restores defaults.
+
+Fonts include Inter, Serif, Mono, Rounded, Kai (楷体) and Song (宋体). Availability depends on installed fonts. Compact views limit very large type to keep controls readable. Styles affect authored text and card presentation. Original documents, media and playback controls retain their appearance.
 
 ## Capture and arrange material
 
@@ -33,7 +50,7 @@ Each card has one title, attachment, caption, credit and set of links. Update th
 
 Choose a thumbnail to zoom an image, page through a document or play a recording. Previous and next follow the visible results. **Details** edits the shared card, **Connections** opens its local map and **Canvas** locates the original. Add a file directly from Table or Mood board with **Upload**. Filters use each card’s attachment, so a Shot with an image appears in Images. A shot description with no file is available under **All** or by card type.
 
-Table and Mood board remember separate filters, searches, sort orders, manual arrangements, hidden cards, density and pages for each board in this browser. Mind map remembers its content filter and Links setting. Pan and zoom are temporary. A BlankSpace project export includes board content, links, map node sizes and locks. It omits these personal browser preferences. To undo a view-only change, move the card back, restore it or change the filter. Undo and redo apply to board edits.
+Table and Mood board remember separate filters, searches, sort orders, manual arrangements, hidden cards, density and pages for each board in this browser. Mind map remembers its content filter and Links setting. Pan and zoom are temporary. A full project export preserves content, locks, sizes, media, filters, sort settings, manual order, visibility and tile density. Search queries, current result offsets and viewport positions stay out of the file. Hidden cards are still included. To undo a view-only change, move the card back, restore it or change the filter. Undo and redo apply to board edits.
 
 ## Work with recordings and documents
 
@@ -63,6 +80,7 @@ Open **+ → Timeline demo** to create a separate board. Drag the **Interview** 
 - Shift-click cards or Shift-drag a selection box. Choose **Group** or press **Ctrl/Cmd + G**. With nothing selected, choose **+ → Group** for an empty frame.
 - Move or resize an expanded frame until it touches free cards. Release to capture the highlighted cards. Even edge contact counts. Locked cards and cards already in another group stay put. When dragging a card into or out of a frame, move its centre across the frame boundary.
 - Double-click the group header to manage members, **Fit to contents**, collapse the frame, add a note or **Ask about group**. Use **Canvas group** to nest groups explicitly. Group membership preserves mind-map parents, evidence links and scene relationships.
+- Shrink an unlocked frame using its resize handle or exact dimensions. Orange minus markers identify members that will leave. On release, a fully excluded member leaves the group without moving or losing research links. A card touching the edge stays grouped. An excluded subgroup keeps its children. A separately locked member limits shrinking at its near edge. Undo restores the frame and memberships together.
 - Select the group and choose **Lock**. Members stay in place during individual drags, multi-selection, resizing and collection reordering. They can still be previewed. Select an inherited padlock to find the responsible group. **Unlock** removes that group’s protection while preserving individual locks and locked subgroups. Only group membership passes on a lock. A research link alone does not.
 - Choose **Ungroup and keep cards** or press **Ctrl/Cmd + Shift + G** to release a selected group. On touch screens use the **+** menu and inspector controls.
 
@@ -84,38 +102,50 @@ Open **+ → Timeline demo** to create a separate board. Drag the **Interview** 
 
 ## Try an interview-to-storyboard workflow
 
-1. Choose **Import → Try sample project files → Transcriber demo → Open as new board**. The same example is in the examples folder. A real Transcriber project export works through **Choose a project JSON file**.
-2. In the prompt bar, enter “Show only quotes in a table, export to First Cut”. Use the arrow to build the workflow. Open **Configure** to change the source, types, layout or destination.
+1. Choose **Import → Try sample project files → Transcriber demo → Open as new project**. The same example is in the examples folder. A real Transcriber project export works through **Choose a project JSON file**.
+2. Open the assistant at the bottom and choose **Workflow**. Enter “Show only quotes in a table, export to First Cut”. Choose **Build workflow**. Open **Configure** to change the source, types, layout or destination.
 3. Run the input, filter and view steps. The demo contains 19 cards, including three bilingual quotes. Review each excerpt, speaker and time range. Read the original and translation side by side in Table. Edit the text or add visual instructions for a shot prompt.
 4. Choose **Back to workflow → Approve → Review export**. Reorder or exclude shots, then choose **Download JSON**. Save your current First Cut project before loading the new file. First Cut gets an idle storyboard draft. Image generation stays off.
 5. Try the First Cut demo in **Mood board**. Choose **All** to include both scenes and all four shots, including any missing visuals. Open **Mind map** to see the scene branches. Use **Export → Transcriber** to create a new Story draft.
 
-You can also start with a file input using “Import Transcriber, show only quotes in a table, export to First Cut”. Pick a JSON file when the first step requests it. During an import step the imported cards are added to the open board. To avoid mixing projects, begin with a blank board. Step changes can be undone within this session.
+You can also start with a file input using “Import Transcriber, show only quotes in a table, export to First Cut”. Pick a JSON file when the first step requests it. During an import step the imported cards are added to the open board. To avoid mixing projects, begin with a blank page. Step changes can be undone within this session.
+
+## Ask the AI assistant
+
+Open the assistant at the bottom and choose **Research** for a conversation about your material. Choose **Connect API** if you have yet to connect a model. For example, select a passage from a PDF and a translated interview quote. Ask “Where do the two sources agree? What still needs verification?” With **Memory** on, follow up with “Turn those gaps into five interview questions in Chinese.”
+
+- Choose **Selected**, **This page**, **Whole project** or **No cards**. Type a question and press Enter. Review **Card text** and **Conversation history** when present, then choose **Send to** for your provider. The page and project choices can include cards hidden by a filter. Chat uses card text and metadata. Add transcript excerpts or PDF quotes to supply the underlying evidence. The assistant cannot browse the live web.
+- **Add note** saves a reply to the current page. **Use in workflow** takes it to the planner for review. Check source references and approve workflow steps separately.
+- Up to 40 recent exchanges are saved locally per project. **Memory** includes up to eight recent exchanges in the next request. Turn it off to exclude earlier messages, including when changing providers. Choose **Clear chat → Erase** to remove the local conversation. Conversations stay out of exports and templates. Replies copied to notes or saved workflows travel with other page content.
+- Disconnect or reload to forget the model connection. [AI setup](AI.md) explains browser key risks, provider limits and how to keep credentials on the server.
 
 ## Research and mind mapping
 
 - Press **N** for a note, **C** to connect cards and **F** to fit. Double-click a card to edit it. Click a line to describe how two sources relate. Use the plus menu to add claims, questions, quotes, scenes and groups.
 - Shift-click to select more cards. Shift-drag draws a selection box. Pan with Space and drag. Zoom with a wheel or pinch. Press **Ctrl/Cmd + Z** to undo and add Shift to redo.
 - In Mind map, select a card and use **Tab** to add a child or **Enter** to add a sibling. Collapse branches with the arrows. The automatic layout keeps freeform positions intact.
-- With local rules, try “Show only quotes in a mind map” or “只看镜头，生成表格并导出 CSV”. The offline planner recognises specific instructions and outlines. For synthesis, enable a model and select the source cards.
+- In **Workflow** with local rules, try “Show only quotes in a mind map” or “只看镜头，生成表格并导出 CSV”. The offline planner recognises specific instructions and outlines. For synthesis, enable a model and select the source cards.
 - To analyse an imported project with a model, try “Import Transcriber, use only quotes, summarise the evidence in a mind map and export to First Cut”. Check the imported text in the AI step before requesting the plan. Verify cited material and translations.
 
 ## Project formats and limits
 
 | Format | What travels |
 | --- | --- |
-| BlankSpace V2 | Board, links, attached files and workflow definition. Remote media remain links. Reopening a saved board in the same browser preserves progress. Importing a JSON backup resets approvals and starts its workflow at step one. |
+| BlankSpace 2.2 project | All pages, view settings, styles, attachments and links. Repeated files share one embedded entry. Imported workflows start again at review. |
+| BlankSpace V2 page | Board, links, attached files and workflow definition. Remote media remain links. Reopening a saved board in the same browser preserves progress. Importing a JSON backup resets approvals and starts its workflow at step one. |
 | BlankSpace 4.x | Reads original templates and saved boards. Rich text becomes plain text and website embeds become links. Keep an original copy for precise formatting and legacy features. |
 | Transcriber | Reads Transcriber project version 1 and supported older snapshots. Shows sources, cues grouped into passages, clips and Story rows. Exports new offline Story drafts. Relink the original media. Edited text can become a planned Story card. |
 | First Cut | Reads portable version 3 and earlier shot lists, including supported inline images. The importer warns when browser-only files need relinking. Exports new version 3 storyboards with scene headings, prompts and image references. Generation history and settings stay in First Cut. |
 | CSV | Exports UTF-8 text with source links, group names, time ranges, speakers, tags and translations. Timeline events get their own rows with source links and frame rates. |
 
-**Save a backup with Export → BlankSpace project.** IndexedDB is local to a browser profile and origin. Hosted, file and localhost copies have different storage. Switching devices, clearing site data or changing ports requires a backup to transfer work. Use one editing tab per board. Large media can exhaust browser storage or memory when exporting JSON. If a save warning appears, export before closing. Displaying remote images, playing linked recordings and opening external documents can contact their hosts.
+**Save a backup with Export → BlankSpace project.** This saves one project. Folder structure, the template library and conversation history are local. To transfer a template, make a project from it, export the project and save it as a template after import. IndexedDB is local to a browser profile and origin. Hosted, file and localhost copies have different storage. Switching devices, clearing site data or changing ports requires a backup to transfer work. Use one editing tab per board. Large media can exhaust browser storage or memory when exporting JSON. If a save warning appears, export before closing. Displaying remote images, playing linked recordings and opening external documents can contact their hosts.
 
 First Cut and Transcriber exchange project files with BlankSpace. Back up your work and open the export as a new project in the receiving app. Real-time co-editing, automatic updates to the source apps, remote job execution and web search are outside this release.
 
 ## Code layout
 
+- `src/workspace.ts` manages projects, folders, templates and pages. `src/projects.ts` commits library changes and related page records together in IndexedDB. `src/projectFile.ts` handles multi-page JSON and media deduplication.
+- `src/Pages.tsx` and `src/ProjectLibrary.tsx` provide navigation. `src/Appearance.tsx` and `src/cardStyle.ts` control card colours and typography.
 - `src/model.ts` defines the versioned card graph, layout helpers and workflow types.
 - `src/schema.ts`, `src/legacy.ts`, `src/firstcut.ts` and `src/transcriber.ts` parse project data separately from UI and browser storage.
 - `src/projects.ts` handles IndexedDB, media and downloads. `src/main.tsx` coordinates history, selection, views and input.
@@ -124,7 +154,8 @@ First Cut and Transcriber exchange project files with BlankSpace. Back up your w
 - `src/PdfReader.tsx` renders PDF pages and captures selected passages. `src/resize.ts` manages Canvas and Mind map dimensions.
 - `src/mapView.ts` builds a temporary map of the selected cards. `src/collectionState.ts` keeps collection filtering and ordering separate from the board. `src/AssetPreview.tsx` prepares thumbnails as they approach the viewport.
 - `src/Surface.tsx` handles pointer gestures, viewport culling and SVG connections. Cards, inspector, collections and the workflow panel have dedicated components.
-- `src/workflow.ts` constructs and advances reviewable steps. `server.mjs` is the optional local or hosted AI service.
+- `src/workflow.ts` constructs and advances reviewable steps. `src/ResearchDock.tsx` provides the assistant. `src/researchContext.ts` prepares text from the selected sources. `src/conversation.ts` selects recent exchanges. `src/ai.ts` manages the active connection and requests.
+- `server.mjs` and `src/personal.mjs` together run the optional local or hosted AI service. Keep both files with their original relative paths on the server.
 - `tests/` covers migrations, native file exchange, layouts, approval steps and model response validation. Provider tests use mock responses.
 
 The branch keeps the previous interface as `classic.html`. The original is also available on the [main branch](https://github.com/XsleuthX/BlankSpace/tree/main). Runtime dependency notices are in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).

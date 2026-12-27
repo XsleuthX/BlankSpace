@@ -45,7 +45,7 @@ test('Dropping a card into the frame attaches it. Crossing back out detaches it 
   assert.equal(get(leave.cards, 'a').groupId, '')
   assert.equal(b.cards[1].x, 920)
 })
-test('Nested groups prevent cycles and membership survives collapse, expanding and resizing', () => {
+test('Nested groups prevent cycles, preserve collapsed members and release only cards outside a resize', () => {
   const i = frameSelection(notes(), ['a', 'b']),
     o = frameSelection(i.cards, [i.group.id, 'c'])
   const c = o.cards
@@ -63,8 +63,11 @@ test('Nested groups prevent cycles and membership survives collapse, expanding a
   assert.equal(get(moved.cards, 'a').x, -285)
   assert.equal(get(moved.cards, 'b').groupId, i.group.id)
   assert.equal(canvasLayout(c, []).cards.length, 5)
-  const smaller = canvasPatch({ ...fresh(), cards: c }, new Map([[i.group.id, { w: 80, h: 50 }]]), true)
-  assert.ok(get(smaller.cards, i.group.id).w >= i.group.w)
+  const smaller = canvasPatch({ ...fresh(), cards: c }, new Map([[i.group.id, { w: 240, h: 108 }]]), true)
+  assert.equal(get(smaller.cards, i.group.id).w, 240)
+  assert.equal(get(smaller.cards, 'a').groupId, i.group.id)
+  assert.equal(get(smaller.cards, 'b').groupId, '')
+  assert.equal(get(smaller.cards, i.group.id).groupId, o.group.id)
   const release = erase({ ...fresh(), cards: c }, [i.group.id])
   assert.equal(get(release.cards, 'a').groupId, o.group.id)
 })
