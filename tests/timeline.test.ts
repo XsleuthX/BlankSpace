@@ -11,6 +11,12 @@ import {
   chronological,
   displayAt,
   moveEvent,
+  spacingOf,
+  setSpacing,
+  quickEvent,
+  trackFraction,
+  localTrackX,
+  orderEvents,
   position,
   switchMode,
   timelineDefaults,
@@ -96,8 +102,8 @@ test('Chronology is stable for tied dates, leaves invalid dates at the end and k
   assert.equal(inserted.timeline.events[0].id, inserted.event.id)
   assert.equal(t.events.length, 6)
 })
-test('Proportional positions follow elapsed time, snapping dragged and inserted markers to frames', () => {
-  const t = { ...make('media', '0', '10', '30'), proportional: true }
+test('Explicit retiming uses proportional positions and snaps moved or inserted events to frames', () => {
+  const t = { ...make('media', '0', '10', '30'), proportional: true, retime: true }
   const axis = timelineScale(t)
   const [a, b, c] = axis.points.map((p) => p.fraction)
   assert.ok(Math.abs((c - b) / (b - a) - 2) < 1e-9)
@@ -289,4 +295,150 @@ test('Switching frame rate keeps real times and raw seconds, leaving invalid dra
   )
   assert.equal(changeRate(r, 25).events[0].when, '00:00:14:10')
   assert.equal(changeRate(r, 23.976), r)
+})
+
+const locations = (t: ReturnType<typeof timelineOf>) =>
+  Object.fromEntries(timelineScale(t).points.map(({ event, fraction }) => [event.id, fraction]))
+test('Dragging the same event by tiny fractions keeps continuous positions in fresh and existing layouts', () => {
+  const freshTimeline = timelineOf(card(timelineDefaults()))
+  const fixture = make('media', '00:00:00:00', '00:00:14:10', '00:00:27:00')
+  assert.equal(spacingOf(freshTimeline), 'free')
+  for (const t of [freshTimeline, setSpacing(fixture, 'equal'), setSpacing(fixture, 'proportional')]) {
+    const original = structuredClone(t)
+    const [a, b, c] = t.events
+    const before = locations(t)
+    let moved = t
+    for (const x of [0.234567, 0.234569, 0.04, 0, 0.975, 1, 0.534]) {
+      moved = moveEvent(moved, b.id, x)
+      assert.equal(spacingOf(moved), 'free')
+      assert.deepEqual(locations(moved), { [a.id]: before[a.id], [b.id]: x, [c.id]: before[c.id] })
+      assert.equal(moved.events.find((e) => e.id === b.id)!.when, b.when)
+      assert.deepEqual(moved.events.find((e) => e.id === b.id)!.cardIds, b.cardIds)
+    }
+    assert.deepEqual(original, t)
+  }
+})
+test('Crossings, touching endpoints, and tied positions preserve all IDs, raw times and source notes', () => {
+  const t = make('history', '44 BCE', '0047', '2008')
+  t.events[0].detail = 'Original notes'
+  const moved = moveEvent(moveEvent(t, 'e0', 1.25), 'e1', -200)
+  assert.deepEqual(
+    moved.events.map((e) => e.id),
+    ['e1', 'e2', 'e0'],
+  )
+  assert.deepEqual(
+    moved.events.map((e) => e.when),
+    ['0047', '2008', '44 BCE'],
+  )
+  assert.equal(moved.events.at(-1)?.detail, 'Original notes')
+  assert.equal(locations(moved).e0, 1)
+  assert.equal(locations(moved).e1, 0)
+  const tied = moveEvent(moved, 'e2', 1)
+  assert.equal(locations(tied).e0, locations(tied).e2)
+  assert.equal(tied.events.length, 3)
+  assert.equal(moveEvent(tied, 'e1', NaN), tied)
+})
+test('Manual positions survive JSON save/reload, resizing and editing a timestamp without losing the undo snapshot', () => {
+  const original = card(timelineDefaults())
+  const t = timelineOf(original)
+  const before = locations(t)
+  const event = t.events[1]
+  const moved = moveEvent(t, event.id, 0.692337)
+  const saved = { ...original, ...timelinePatch(original, moved), w: 1200 }
+  const restored = timelineOf(JSON.parse(JSON.stringify(saved)))
+  assert.equal(saved.meta?.spacing, 'free')
+  assert.equal(locations(restored)[event.id], 0.692337)
+  restored.events[1].when = '1965-08-09'
+  assert.deepEqual(locations(restored), locations(moved))
+  assert.deepEqual(locations(timelineOf(original)), before)
+  assert.equal(timedSelection(restored, [card({ kind: 'quote', start: 0 })]).replace, false)
+})
+test('Adding a blank marker at a click, appending, removing, or changing mode leaves hand-placed neighbors fixed', () => {
+  const t = moveEvent(make('project', '2026-01-01', '2027-01-01'), 'e0', 0.103)
+  const { timeline, event } = quickEvent(t, 0.6912)
+  assert.equal(event.when, '')
+  assert.equal(event.title, '')
+  assert.equal(locations(timeline)[event.id], 0.6912)
+  const next = quickEvent(timeline).timeline
+  const appended = addTimedCards(next, [card({ id: 'clip', kind: 'clip', start: 0 })]).timeline
+  for (const [id, offset] of Object.entries(locations(timeline)))
+    assert.equal(locations(appended)[id], offset)
+  const removed = { ...appended, events: appended.events.filter((e) => e.id !== event.id) }
+  assert.equal(locations(removed).e0, 0.103)
+  assert.equal(switchMode(removed, 'project').events.find((e) => e.id === 'e0')?.when, '2026-01-01')
+})
+test('Zoom and scrolled rail geometry retain pointer grab offset for off-centre label drags', () => {
+  const width = 804
+  for (const zoom of [0.2, 0.75, 1, 2.5]) {
+    const rect = { width: width * zoom, left: -112.5 }
+    const original = 24 + 0.314 * (width - 48)
+    const grab = localTrackX(rect.left + (original - 33) * zoom, rect, width) - original
+    const x = localTrackX(rect.left + (original - 33 + 70) * zoom, rect, width)
+    assert.ok(Math.abs(trackFraction(x, width, grab) - (0.314 + 70 / (width - 48))) < 1e-10)
+    const moved = { ...rect, left: rect.left - 50 * zoom }
+    const at = localTrackX(rect.left + (original - 33 + 70) * zoom, moved, width)
+    assert.ok(Math.abs(trackFraction(at, width, grab) - (0.314 + 120 / (width - 48))) < 1e-10)
+  }
+})
+test('Retiming must be deliberate. An endpoint retime holds the original scale for all other events', () => {
+  const t = setSpacing(make('media', '0', '10', '30'), 'proportional')
+  const before = locations(t)
+  const ordinary = moveEvent(t, 'e2', 0.51)
+  assert.equal(ordinary.events.find((e) => e.id === 'e2')!.when, '30')
+  const adjusted = moveEvent({ ...t, retime: true }, 'e2', 0.51)
+  assert.notEqual(adjusted.events[2].when, '30')
+  assert.equal(locations(adjusted).e1, before.e1)
+  assert.ok(Math.abs(locations(adjusted).e2 - 0.51) < 0.001)
+  const even = setSpacing(ordinary, 'equal')
+  assert.deepEqual(
+    timelineScale(even).points.map((p) => p.fraction),
+    [1 / 6, 0.5, 5 / 6],
+  )
+  assert.deepEqual(locations(setSpacing(t, 'free')), before)
+  const sorted = orderEvents(ordinary, [...ordinary.events].reverse())
+  assert.deepEqual(Object.values(locations(sorted)), Object.values(locations(ordinary)))
+  assert.equal(switchMode(adjusted, 'history').retime, false)
+})
+
+test('Label lanes follow their own marker across neighbors and reload without changing adjacent lanes', () => {
+  const c = card(timelineDefaults())
+  const t = timelineOf(c)
+  const first = moveEvent(t, t.events[0].id, 0.7)
+  const saved = JSON.parse(JSON.stringify({ ...c, ...timelinePatch(c, first) }))
+  const second = moveEvent(timelineOf(saved), t.events[1].id, 1)
+  for (const [i, e] of t.events.entries()) {
+    assert.equal(second.events.find((x) => x.id === e.id)?.lane, i % 2 === 0 ? 'above' : 'below')
+  }
+  assert.deepEqual(
+    second.events.map((e) => e.offset),
+    [0.7, 5 / 6, 1],
+  )
+  const reset = setSpacing(second, 'equal')
+  assert.ok(reset.events.every((e) => e.offset == null && !e.lane))
+})
+
+test('Older proportional demo and malformed offsets read safely without enabling automatic retiming', () => {
+  const input = card({
+    kind: 'timeline',
+    meta: {
+      timelineMode: 'media',
+      spacing: 'proportional',
+      fps: 25,
+      events: [
+        { id: 'train', when: '00:00:00:00', offset: '50%' },
+        { id: 'quote', when: '00:00:14:10', offset: NaN },
+        { id: 'shop', when: '00:00:27:00', offset: Infinity },
+      ],
+    },
+  })
+  const t = timelineOf(input)
+  assert.equal(t.retime, false)
+  assert.ok(t.events.every((e) => e.offset == null))
+  const { timeline, event } = quickEvent(t, 0.1375)
+  assert.equal(event.when, '')
+  assert.equal(locations(timeline)[event.id], 0.1375)
+  for (const [id, off] of Object.entries(locations(t))) assert.equal(locations(timeline)[id], off)
+  const drag = moveEvent(timeline, 'quote', 0.00004)
+  assert.equal(drag.events.find((e) => e.id === 'quote')?.when, '00:00:14:10')
+  assert.equal(locations(drag).quote, 0.00004)
 })

@@ -193,8 +193,8 @@
   top: 50%;
   transform: translate(-50%, -50%);
   z-index: 2;
-  width: 30px;
-  height: 30px;
+  width: 34px;
+  height: 34px;
 }
 .tlDot i {
   border: 2px solid var(--paper);
@@ -260,25 +260,82 @@
 .tlMark.chosen .tlLabel {
   background: color-mix(in srgb, var(--tl-accent) 7%, transparent);
 }
+.tlMark button {
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+}
+.tlMark.moving .tlDot {
+  cursor: grabbing;
+  z-index: 8;
+}
+.tlMark.moving .tlDot i {
+  width: 18px;
+  height: 18px;
+  box-shadow: 0 0 0 5px color-mix(in srgb, currentColor 18%, transparent);
+}
+.tlScroll .tlMark.moving .tlLabel {
+  z-index: 7;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow:
+    0 6px 19px #27274828,
+    0 0 0 1px var(--tl-accent);
+  cursor: grabbing;
+  transition: none;
+}
+.tlScroll .tlMark.moving .tlLabel small {
+  color: var(--accent);
+}
 .tlPreview {
   position: absolute;
-  top: 8px;
-  bottom: 8px;
-  border-left: 2px dashed var(--tl-accent);
+  top: 10%;
+  bottom: 10%;
   z-index: 4;
   pointer-events: none;
+  border-left: 1.5px dashed var(--tl-accent);
+  opacity: 0.6;
 }
-.tlPreview span {
-  position: absolute;
-  top: 50%;
-  padding: 6px 11px;
-  transform: translate(-50%, -50%);
-  background: var(--violet);
-  border-radius: 7px;
-  color: #fff;
-  white-space: nowrap;
+.tlFoot .tlDragHint {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 5px;
   font-size: 12px;
   font-weight: 600;
+  color: var(--tl-accent);
+}
+.tlFoot button {
+  margin-left: auto;
+}
+.tlEditor .tlRetime {
+  flex-direction: row;
+  align-items: center;
+  font-size: 13px;
+  gap: 6px;
+  cursor: pointer;
+}
+.tlRetime input[type='checkbox'] {
+  margin: 0;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--violet);
+}
+.tlHelp {
+  display: block;
+  color: var(--muted);
+  line-height: 1.4;
+  font-size: 12px;
+}
+@media (pointer: coarse) {
+  .tlScroll .tlDot {
+    width: 42px;
+    height: 42px;
+  }
+  .tlDot i {
+    width: 18px;
+    height: 18px;
+  }
 }
 .tlEditor,
 .tlEvents {

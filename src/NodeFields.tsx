@@ -1,3 +1,4 @@
+import { checkItems, excerpt } from './capture'
 import { useRef, useState } from 'react'
 import {
   ArrowUpRight,
@@ -119,6 +120,14 @@ function TaskFields({ c, change }: Props) {
             <textarea
               aria-label={'Task ' + (i + 1)}
               rows={row.text.length > 40 || row.text.includes('\n') ? 2 : 1}
+              autoFocus={i === 0 && rows.length === 1 && !row.text}
+              onPaste={(e) => {
+                const raw = e.clipboardData.getData('text/plain').trim()
+                if (!raw.includes('\n') || row.text) return
+                e.preventDefault()
+                const imported = taskRows({ ...c, body: checkItems(raw) })
+                save([...rows.slice(0, i), ...imported, ...rows.slice(i + 1)], i + imported.length - 1)
+              }}
               placeholder="New task"
               value={row.text}
               onChange={(e) =>
@@ -129,7 +138,7 @@ function TaskFields({ c, change }: Props) {
                 )
               }
               onKeyDown={(e) => {
-                if (e.nativeEvent.isComposing) return
+                if (e.nativeEvent.isComposing || e.ctrlKey || e.metaKey) return
                 if (e.key === 'Enter' && !e.shiftKey) {
                   e.preventDefault()
                   add(i + 1)
@@ -571,7 +580,22 @@ export function NodeFields(props: Props) {
   const body = (label: string, rows = 4) => (
     <label>
       {label}
-      <textarea rows={rows} value={c.body} onChange={(e) => change({ body: e.target.value }, 'body')} />
+      <textarea
+        rows={rows}
+        value={c.body}
+        autoFocus={!c.title && !c.body && ['question', 'quote', 'claim', 'story', 'clip'].includes(c.kind)}
+        placeholder={
+          c.kind === 'quote' || c.kind === 'clip' ? 'Paste text or a single timed subtitle cue…' : undefined
+        }
+        onPaste={(e) => {
+          if (c.body || !['quote', 'clip'].includes(c.kind)) return
+          const data = excerpt(e.clipboardData.getData('text/plain'))
+          if (data.start == null) return
+          e.preventDefault()
+          change(data)
+        }}
+        onChange={(e) => change({ body: e.target.value }, 'body')}
+      />
     </label>
   )
   const date = (label: string, key: string) => input(label, key, '', 'date')

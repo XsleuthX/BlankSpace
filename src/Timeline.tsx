@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent } from 'react'
 import {
   ArrowDown,
+  MoveHorizontal,
   ArrowUp,
   CalendarDays,
   Check,
@@ -28,6 +29,14 @@ import {
   colors,
   modes,
   moveEvent,
+  quickEvent,
+  localTrackX,
+  trackFraction,
+  railInset,
+  orderEvents,
+  spacingOf,
+  setSpacing,
+  type Spacing,
   position,
   rates,
   sourceTimecode,
@@ -90,38 +99,66 @@ function useTimeline(c: Card, change: Base['change'], cards?: Card[]) {
 function anchors(points: ReturnType<typeof timelineScale>['points'], width: number) {
   const placed = points.map(({ event, fraction }, i) => ({
     event,
-    dot: 24 + fraction * (width - 48),
+    dot: railInset + fraction * (width - 2 * railInset),
     label: 0,
-    top: i % 2 === 0,
+    top: event.lane ? event.lane === 'above' : i % 2 === 0,
   }))
-  for (let i = 0; i < placed.length; i++) {
-    const m = placed[i]
-    m.label = Math.max(i < 2 ? 74 : placed[i - 2].label + 145, m.dot)
+  for (const top of [true, false]) {
+    const row = placed.filter((m) => m.top === top)
+    for (let i = 0; i < row.length; i++) {
+      const m = row[i]
+      m.label = Math.max(i === 0 ? 74 : row[i - 1].label + 145, m.dot)
+    }
+    for (let i = row.length - 1; i >= 0; i--)
+      row[i].label = Math.min(row[i].label, i === row.length - 1 ? width - 74 : row[i + 1].label - 145)
   }
-  for (let i = placed.length - 1; i >= 0; i--)
-    placed[i].label = Math.min(
-      placed[i].label,
-      i + 2 >= placed.length ? width - 74 : placed[i + 2].label - 145,
-    )
   return placed
 }
 
+type Drag = {
+  id: string
+  pointer: number
+  button: HTMLButtonElement
+  downX: number
+  clientX: number
+  grab: number
+  moved: boolean
+  tolerance: number
+}
 export function TimelineFace({ c, change, edit }: Base & { edit: () => void }) {
-  const { t, active, save, add } = useTimeline(c, change)
+  const { t, active, save } = useTimeline(c, change)
   const { points, split } = useMemo(() => timelineScale(t), [t])
   const scroll = useRef<HTMLDivElement>(null),
     rail = useRef<HTMLDivElement>(null)
-  const gesture = useRef<{ id: string; x: number; original: number; scale: number; moved: boolean } | null>(
-    null,
-  )
+  const gesture = useRef<Drag | null>(null)
+  const frame = useRef(0)
+  const dropped = useRef('')
   const [preview, setPreview] = useState<{ id: string; ratio: number } | null>(null)
-  const width = Math.max(c.w - 34, Math.ceil(points.length / 2) * 156, 246)
-  const marks = useMemo(() => anchors(points, width), [points, width])
+  const above = points.filter(({ event }, i) => (event.lane ? event.lane === 'above' : i % 2 === 0)).length
+  const width = Math.max(c.w - 34, Math.max(above, points.length - above) * 156, 246)
+  const trackWidth = width - railInset * 2
+  const resting = useMemo(() => anchors(points, width), [points, width])
+  const retime = t.proportional && t.retime
+  // Keep stable keyed controls and label lanes while crossing other markers.
+  // Only the dragged dot, connector and label move until pointer-up.
+  const marks = preview
+    ? resting.map((m) => {
+        if (m.event.id !== preview.id) return m
+        const dot = railInset + preview.ratio * trackWidth
+        const label = clip(m.label + dot - m.dot, 72, width - 72)
+        const event = retime ? { ...m.event, when: atFraction(t, preview.ratio, m.event.when) } : m.event
+        return { ...m, dot, label, event }
+      })
+    : resting
   const Icon = glyphs[t.mode]
   const long = width > c.w - 32
   useEffect(() => {
+    if (dropped.current === active?.id) {
+      dropped.current = ''
+      return
+    }
     const el = scroll.current,
-      m = marks.find((m) => m.event.id === active?.id)
+      m = resting.find((m) => m.event.id === active?.id)
     if (!el || !m) return
     const x = m.label - el.scrollLeft
     if (x < 70 || x > el.clientWidth - 70) el.scrollLeft = m.label - el.clientWidth / 2
@@ -131,42 +168,131 @@ export function TimelineFace({ c, change, edit }: Base & { edit: () => void }) {
     edit()
   }
   const create = (ratio?: number) => {
-    if (!c.locked) {
-      add(ratio)
-      edit()
+    if (c.locked || gesture.current) return
+    const { timeline, event } = retime && ratio != null ? addEvent(t, ratio) : quickEvent(t, ratio)
+    select(c.id, event.id)
+    save(timeline)
+  }
+  function stop() {
+    const g = gesture.current
+    gesture.current = null
+    cancelAnimationFrame(frame.current)
+    frame.current = 0
+    if (g?.button.hasPointerCapture(g.pointer)) g.button.releasePointerCapture(g.pointer)
+    setPreview(null)
+  }
+  useEffect(() => {
+    // A cancelled gesture must never commit its preview or consume Undo.
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && gesture.current) {
+        e.preventDefault()
+        e.stopPropagation()
+        stop()
+      }
     }
+    const hidden = () => {
+      if (document.hidden && gesture.current) stop()
+    }
+    const blur = () => {
+      if (gesture.current) stop()
+    }
+    window.addEventListener('blur', blur)
+    window.addEventListener('keydown', escape, true)
+    document.addEventListener('visibilitychange', hidden)
+    return () => {
+      window.removeEventListener('blur', blur)
+      window.removeEventListener('keydown', escape, true)
+      document.removeEventListener('visibilitychange', hidden)
+      if (gesture.current) stop()
+    }
+  }, [c.id, c.meta, c.locked, width])
+  // Read current geometry on each frame so canvas zoom, page offsets and a
+  // horizontally scrolled track never turn into movement of the wrong size.
+  function fraction(g: Drag) {
+    return trackFraction(
+      localTrackX(g.clientX, rail.current!.getBoundingClientRect(), width),
+      width,
+      g.grab,
+    )
+  }
+  function follow() {
+    frame.current = 0
+    const g = gesture.current,
+      el = scroll.current
+    if (!g?.moved || !rail.current || !el) return
+    if (long) {
+      const r = el.getBoundingClientRect()
+      const edge = Math.min(32, r.width / 6)
+      const delta =
+        g.clientX < r.left + edge
+          ? g.clientX - r.left - edge
+          : g.clientX > r.right - edge
+            ? g.clientX - r.right + edge
+            : 0
+      if (delta) {
+        const before = el.scrollLeft
+        el.scrollLeft += clip(delta * 0.45, -18, 18)
+        if (el.scrollLeft !== before) frame.current = requestAnimationFrame(follow)
+      }
+    }
+    setPreview({ id: g.id, ratio: fraction(g) })
+  }
+  function cancel(e: PointerEvent<HTMLButtonElement>) {
+    if (gesture.current?.pointer === e.pointerId) stop()
   }
   const handlers = (event: Milestone, dot: number) => ({
     onPointerDown: (e: PointerEvent<HTMLButtonElement>) => {
-      if (e.button !== 0 || !rail.current) return
-      const scale = rail.current.getBoundingClientRect().width / width
-      gesture.current = { id: event.id, x: e.clientX, original: dot, scale, moved: false }
+      if (e.button !== 0 || !rail.current || gesture.current || !e.isPrimary) return
+      const x = localTrackX(e.clientX, rail.current.getBoundingClientRect(), width)
+      gesture.current = {
+        id: event.id,
+        pointer: e.pointerId,
+        button: e.currentTarget,
+        downX: e.clientX,
+        clientX: e.clientX,
+        grab: x - dot,
+        moved: false,
+        tolerance: e.pointerType === 'touch' ? 4 : 1,
+      }
       e.currentTarget.setPointerCapture(e.pointerId)
     },
     onPointerMove: (e: PointerEvent<HTMLButtonElement>) => {
       const g = gesture.current
-      if (!g || g.id !== event.id || c.locked || !e.currentTarget.hasPointerCapture(e.pointerId)) return
-      if (!g.moved && Math.abs(e.clientX - g.x) < 4) return
+      if (!g || g.pointer !== e.pointerId || g.id !== event.id || c.locked) return
+      if (!g.moved && Math.abs(e.clientX - g.downX) < g.tolerance) return
       g.moved = true
-      setPreview({
-        id: event.id,
-        ratio: clip((g.original - 24 + (e.clientX - g.x) / g.scale) / (width - 48), 0, 1),
-      })
+      g.clientX = e.clientX
+      if (!frame.current) frame.current = requestAnimationFrame(follow)
     },
     onPointerUp: (e: PointerEvent<HTMLButtonElement>) => {
       const g = gesture.current
-      if (!g || g.id !== event.id) return
-      gesture.current = null
-      setPreview(null)
-      if (g.moved) {
-        const ratio = clip((g.original - 24 + (e.clientX - g.x) / g.scale) / (width - 48), 0, 1)
-        select(c.id, event.id)
-        save(moveEvent(t, event.id, ratio))
-      } else open(event.id)
+      if (!g || g.pointer !== e.pointerId || g.id !== event.id || !rail.current) return
+      g.clientX = e.clientX
+      const ratio = fraction(g)
+      const moved = g.moved || Math.abs(e.clientX - g.downX) >= g.tolerance
+      stop()
+      if (!moved) return open(event.id)
+      if (c.locked) return
+      if (active?.id !== event.id) dropped.current = event.id
+      select(c.id, event.id)
+      const next = moveEvent(t, event.id, ratio)
+      if (next !== t) save(next)
     },
-    onPointerCancel: () => {
-      gesture.current = null
-      setPreview(null)
+    onPointerCancel: cancel,
+    onLostPointerCapture: cancel,
+    onKeyDown: (e: React.KeyboardEvent) => {
+      if (c.locked || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return
+      e.preventDefault()
+      e.stopPropagation()
+      const direction = e.key === 'ArrowRight' ? 1 : -1
+      const at =
+        e.key === 'Home'
+          ? 0
+          : e.key === 'End'
+            ? 1
+            : trackFraction(dot + direction * (e.shiftKey ? 12 : 1), width)
+      select(c.id, event.id)
+      save(moveEvent(t, event.id, at))
     },
     onClick: (e: React.MouseEvent) => {
       if (!e.detail) open(event.id)
@@ -227,7 +353,7 @@ export function TimelineFace({ c, change, edit }: Base & { edit: () => void }) {
           onDoubleClick={(e) => {
             e.stopPropagation()
             const r = e.currentTarget.getBoundingClientRect()
-            create(clip((((e.clientX - r.x) * width) / r.width - 24) / (width - 48), 0, 1))
+            create(trackFraction(localTrackX(e.clientX, r, width), width))
           }}
         >
           <div className="tlLine" />
@@ -255,12 +381,23 @@ export function TimelineFace({ c, change, edit }: Base & { edit: () => void }) {
             ))}
           </svg>
           {marks.map(({ event: e, top, dot, label }) => (
-            <div key={e.id} className={active?.id === e.id ? 'tlMark chosen' : 'tlMark'}>
+            <div
+              key={e.id}
+              className={
+                'tlMark' + (active?.id === e.id ? ' chosen' : '') + (preview?.id === e.id ? ' moving' : '')
+              }
+              data-event-id={e.id}
+            >
               <button
                 {...handlers(e, dot)}
                 className="tlDot"
                 aria-label={'Edit ' + eventName(e)}
-                title={eventName(e)}
+                title={
+                  eventName(e) +
+                  ' · ' +
+                  (retime ? 'Drag to change time' : 'Drag to move') +
+                  ' · Click to edit'
+                }
                 style={{ left: dot, color: e.color }}
               >
                 <i />
@@ -269,7 +406,15 @@ export function TimelineFace({ c, change, edit }: Base & { edit: () => void }) {
                 {...handlers(e, dot)}
                 className={'tlLabel ' + (top ? 'above' : 'below')}
                 style={{ left: label }}
-                title={[e.when, e.title, e.detail].filter(Boolean).join(' · ')}
+                title={[
+                  e.when,
+                  e.title,
+                  e.detail,
+                  retime ? 'Drag to change time' : 'Drag to move',
+                  'Click to edit',
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
               >
                 <small>
                   <i style={{ background: e.color }} />
@@ -286,19 +431,11 @@ export function TimelineFace({ c, change, edit }: Base & { edit: () => void }) {
             </div>
           ))}
           {preview && (
-            <div className="tlPreview" style={{ left: 24 + preview.ratio * (width - 48) }}>
-              <span
-                style={{
-                  left:
-                    clip(24 + preview.ratio * (width - 48), 62, width - 62) -
-                    (24 + preview.ratio * (width - 48)),
-                }}
-              >
-                {t.proportional
-                  ? atFraction(t, preview.ratio, t.events.find((e) => e.id === preview.id)?.when)
-                  : 'Position ' + Math.min(marks.length, Math.floor(preview.ratio * marks.length) + 1)}
-              </span>
-            </div>
+            <div
+              className="tlPreview"
+              aria-hidden
+              style={{ left: railInset + preview.ratio * trackWidth }}
+            />
           )}
         </div>
       </div>
@@ -308,18 +445,27 @@ export function TimelineFace({ c, change, edit }: Base & { edit: () => void }) {
           onPointerDown={(e) => e.stopPropagation()}
           onDoubleClick={(e) => e.stopPropagation()}
         >
-          <span>
-            {active?.detail ||
-              (c.locked
-                ? 'Locked'
-                : c.w > 460
-                  ? 'Double-click the line to add · Drag to ' + (t.proportional ? 'retime' : 'reorder')
-                  : t.proportional
-                    ? 'Drag to retime'
-                    : 'Drag to reorder')}
-          </span>
+          {c.locked ? (
+            <span>Locked</span>
+          ) : (
+            <>
+              <span className="tlDragHint">
+                <MoveHorizontal size={15} />
+                {retime ? 'Drag to retime' : 'Drag freely'}
+              </span>
+              {c.w > 360 && (
+                <span title={active?.detail}>
+                  {preview
+                    ? retime
+                      ? 'Release to change time'
+                      : 'Time stays fixed'
+                    : active?.detail || 'Click to edit · Double-click the line to add'}
+                </span>
+              )}
+            </>
+          )}
           {!c.locked && (
-            <button onClick={() => create()}>
+            <button title="Place a marker now and fill in details later" onClick={() => create()}>
               <Plus size={14} />
               Event
             </button>
@@ -351,7 +497,12 @@ export function TimelineEditor({
       { ...t, events: t.events.map((a) => (a.id === e.id ? { ...a, ...patch } : a)) },
       field && e.id + field,
     )
-  const move = (by: number) => save(moveEvent(t, e.id, (current + by + 0.5) / list.length))
+  const move = (by: number) => {
+    const events = list.slice()
+    events.splice(current, 1)
+    events.splice(current + by, 0, e)
+    save(orderEvents(t, events))
+  }
   useEffect(() => {
     search('')
     if (e && !e.title) title.current?.focus()
@@ -384,9 +535,10 @@ export function TimelineEditor({
       <div className="tlSettings">
         <select
           aria-label="Timeline spacing"
-          value={t.proportional ? 'proportional' : 'equal'}
-          onChange={(ev) => save({ ...t, proportional: ev.target.value === 'proportional' })}
+          value={spacingOf(t)}
+          onChange={(ev) => save(setSpacing(t, ev.target.value as Spacing))}
         >
+          <option value="free">Free placement</option>
           <option value="equal">Equal spacing</option>
           <option value="proportional">Proportional</option>
         </select>
@@ -406,12 +558,27 @@ export function TimelineEditor({
         <button
           disabled={!list.length || t.proportional}
           title="Sort by date or time"
-          onClick={() => save({ ...t, events: chronological(t) })}
+          onClick={() => save(orderEvents(t, chronological(t)))}
         >
           <ListOrdered size={16} />
           Sort
         </button>
       </div>
+      {t.proportional && (
+        <label className="tlRetime">
+          <input
+            type="checkbox"
+            checked={t.retime}
+            onChange={(ev) => save({ ...t, retime: ev.target.checked })}
+          />
+          {t.mode === 'media' ? 'Change timecodes when dragging' : 'Change dates when dragging'}
+        </label>
+      )}
+      <small className="tlHelp">
+        {t.retime
+          ? 'Dragging now changes the event time.'
+          : 'Drag a dot or label freely. Its date or time stays fixed.'}
+      </small>
       {available.total > 0 && (
         <div className="tlSources">
           {available.batch.length ? (

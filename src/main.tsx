@@ -1,3 +1,5 @@
+import { PDFJump, type JumpRequest } from './PdfReader'
+import { childPosition } from './placement'
 import React, { useEffect, useRef, useState, useMemo, useCallback } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
@@ -57,7 +59,7 @@ import {
   fresh,
   remap,
   openPosition,
-  web,
+  bounds,
   titleOf,
 } from './model'
 import { sample, timelineDemo } from './sample'
@@ -65,6 +67,18 @@ import { requestPlan } from './ai'
 import { AISettings } from './AISettings'
 import { timelineDefaults, timelineSummary } from './timeline'
 import { nodeSummary } from './nodes'
+import { newsroom } from './newsroom'
+import {
+  documentQuote,
+  isMedia,
+  sizeFor,
+  measureFile,
+  fileKind,
+  initialContent,
+  suggestKind,
+  attachedFields,
+  borrowedMedia,
+} from './capture'
 import { AddMenu } from './AddMenu'
 import {
   canvasPatch,
@@ -72,7 +86,7 @@ import {
   fitAncestors,
   fitFrame,
   frameSelection,
-  inside,
+  captureTargets,
   isFrame,
   members,
   migrateGroups,
@@ -132,7 +146,6 @@ type Modal =
   | 'export'
   | 'boards'
   | 'clear'
-  | 'link'
   | 'settings'
   | 'media'
   | 'edge'
@@ -214,6 +227,7 @@ function App() {
     generation = useRef(0),
     attach = useRef(''),
     importStep = useRef(false)
+  const [pdfRequest, requestPage] = useState<JumpRequest>()
   const pendingSave = useRef(0)
   const index = useMemo(() => new Map(board.cards.map((c) => [c.id, c])), [board.cards])
   const active = index.get(inspect),
@@ -348,13 +362,13 @@ function App() {
       commit({ ...before, cards: fitAncestors(cards, [id]) }, field ? id + field : '')
     } else patch(new Map([[id, p]]), field ? id + field : '')
   }
-  function makeGroup() {
+  function makeGroup(name?: string) {
     if (!picked.length) {
-      add('group')
+      add('group', undefined, undefined, name ? { title: name } : {}, !!name)
       return
     }
     try {
-      const result = frameSelection(board.cards, picked)
+      const result = frameSelection(board.cards, picked, name || 'New group')
       commit({ ...board, cards: result.cards })
       clearUI()
       switchView('canvas')
@@ -384,7 +398,7 @@ function App() {
   function focusCards(ids: string[]) {
     requestAnimationFrame(() => requestAnimationFrame(() => cam.current?.fit(ids)))
   }
-  function add(kind: Kind, at?: Point, parent?: string, props: Partial<Card> = {}) {
+  function add(kind: Kind, at?: Point, parent?: string, props: Partial<Card> = {}, quick = false) {
     const a = at || cam.current?.center() || blank(),
       par = parent && index.get(parent)
     let n = card({
@@ -393,26 +407,28 @@ function App() {
       x: a.x - 134,
       y: a.y - 88,
       ...(kind === 'task'
-        ? { title: 'Checklist', body: '[ ] New task' }
+        ? { title: 'Checklist', body: '[ ] ' }
         : kind === 'note'
           ? { color: '#fff3bb' }
           : kind === 'group'
             ? { title: 'New group', w: 412, h: 315, color: '#855cf0', meta: { frame: true } }
             : kind === 'timeline'
               ? timelineDefaults()
-              : [
-                    'quote',
-                    'clip',
-                    'story',
-                    'question',
-                    'claim',
-                    'reference',
-                    'scene',
-                    'shot',
-                    'source',
-                  ].includes(kind)
-                ? { w: 300, h: 218 }
-                : {}),
+              : isMedia(kind)
+                ? sizeFor(kind)
+                : [
+                      'quote',
+                      'clip',
+                      'story',
+                      'question',
+                      'claim',
+                      'reference',
+                      'scene',
+                      'shot',
+                      'source',
+                    ].includes(kind)
+                  ? { w: 300, h: 218 }
+                  : {}),
       ...props,
     })
     const b = bref.current
@@ -434,10 +450,7 @@ function App() {
       n.x = par.x + 24
       n.y = siblings.reduce((v, s) => Math.max(v, s.y + s.h + 20), par.y + 59)
     } else if (par) {
-      n.x = par.x + par.w + 92
-      n.y = b.cards
-        .filter((c) => c.parentId === parent)
-        .reduce((y, c) => Math.max(y, c.y + c.h + 32), par.y)
+      Object.assign(n, childPosition(b.cards, par, n))
       if (par.groupId) n.groupId = par.groupId
     } else if (!isFrame(n) && view === 'canvas' && at) n.groupId = dropTarget(b.cards, n, new Set())
     const updated = [...b.cards, n].map((c) =>
@@ -451,7 +464,7 @@ function App() {
     clearUI()
     switchView(view === 'map' && !['group', 'timeline'].includes(kind) ? 'map' : 'canvas')
     select([n.id])
-    edit(n.id)
+    if (!quick) edit(n.id)
     if (repositioned || parent || !activeView || kind === 'timeline' || kind === 'group')
       focusCards(parent ? [parent, n.id] : [n.id])
   }
@@ -540,10 +553,34 @@ function App() {
   }
   function action(k: string, id: string) {
     const current = index.get(id)
+    if (k === 'Another' && current) {
+      const parent =
+        current.parentId && current.kind === 'shot' && index.get(current.parentId)?.kind === 'scene'
+          ? current.parentId
+          : undefined
+      return add(current.kind, undefined, parent)
+    }
+    if ((k === 'Make clip' || k === 'Make quote') && current) {
+      const kind = k === 'Make clip' ? 'clip' : 'quote'
+      const src = bref.current.cards.find((n) => n.id === id)!
+      return add(kind, undefined, id, {
+        ...borrowedMedia(card({ kind }), src),
+        start: src.start,
+        end: src.end,
+      })
+    }
     if (k === 'Play') return open(id)
     if (k === 'Add shot') return add('shot', undefined, id)
     if (k === 'Parent' && active) return reparent(active.id, id)
     if (k === 'Reveal' && current) {
+      if (
+        current.mediaType === 'pdf' &&
+        active?.meta?.sourceId === current.id &&
+        typeof active.meta.page === 'number'
+      ) {
+        requestPage({ id, page: active.meta.page, complete: () => requestPage(undefined) })
+      }
+
       const parents = new Set<string>()
       let pid = current.groupId
       while (pid && !parents.has(pid)) {
@@ -599,9 +636,7 @@ function App() {
     if (['Join', 'Detach', 'Capture', 'Move into'].includes(k) && active) {
       const ids =
         k === 'Capture'
-          ? board.cards
-              .filter((n) => n.id !== active.id && !n.groupId && !isFrame(n) && inside(n, active))
-              .map((n) => n.id)
+          ? captureTargets(board.cards, active).map((n) => n.id)
           : [k === 'Move into' ? active.id : id]
       const destination = k === 'Detach' ? '' : k === 'Move into' ? id : active.id
       const cards = reassign(board.cards, ids, destination)
@@ -625,7 +660,10 @@ function App() {
     if (index.get(id)?.mediaType) {
       lightbox(id)
       show('media')
-    } else edit(id)
+    } else {
+      select([id])
+      edit(id)
+    }
   }
   function openBoards() {
     show('boards')
@@ -640,10 +678,15 @@ function App() {
     el.multiple = mode === 'media'
     attach.current = id
     importStep.current = mode === 'step'
+    const kind = id ? index.get(id)?.kind : undefined
     el.accept =
-      mode === 'json' || mode === 'step'
-        ? '.json,application/json'
-        : 'image/*,video/*,audio/*,application/pdf'
+      kind && isMedia(kind)
+        ? kind === 'pdf'
+          ? 'application/pdf,.pdf'
+          : kind + '/*'
+        : mode === 'json' || mode === 'step'
+          ? '.json,application/json'
+          : 'image/*,video/*,audio/*,application/pdf'
     el.click()
   }
   function preview(raw: any, name: string) {
@@ -674,44 +717,63 @@ function App() {
         preview(JSON.parse((await json.text()).replace(/^\uFEFF/, '')), json.name)
         return
       }
+      const targetId = attach.current,
+        original = bref.current
+      const target = targetId ? original.cards.find((n) => n.id === targetId) : undefined
       const pos = position || cam.current?.center() || blank(),
-        items: Card[] = []
+        items: Card[] = [],
+        rowHeight = Math.max(...list.map((f) => sizeFor(fileKind(f) || 'audio').h)) + 36
       for (const f of list) {
-        const type = f.type === 'application/pdf' ? 'pdf' : f.type.split('/')[0]
-        if (type !== 'image' && type !== 'video' && type !== 'audio' && type !== 'pdf')
-          throw Error('Use images, audio, video, PDFs or project JSON.')
-        const assetId = await stash(f),
-          a = items.length
+        const type = fileKind(f)
+        if (!type) throw Error('Use images, audio, video, PDFs or project JSON.')
+        if (target && isMedia(target.kind) && type !== target.kind)
+          throw Error('Choose a ' + label(target.kind) + ' file for this card.')
+        const [assetId, stats] = await Promise.all([stash(f), measureFile(f, type)])
+        const a = items.length,
+          dimensions = sizeFor(type)
         items.push(
           card({
             kind: type,
             title: f.name,
             assetId,
             mediaType: type,
-            x: pos.x - 135 + (a % 3) * 300,
-            y: pos.y - 112 + Math.floor(a / 3) * 248,
-            w: 270,
-            h: type === 'image' ? 220 : 152,
+            meta: { ...stats, assetName: f.name },
+            x: pos.x - dimensions.w / 2 + (a % 3) * 396,
+            y: pos.y - dimensions.h / 2 + Math.floor(a / 3) * rowHeight,
+            ...dimensions,
           }),
         )
       }
       const b = bref.current
-      if (attach.current && index.has(attach.current)) {
-        const n = items[0]
-        change(attach.current, { assetId: n.assetId, mediaType: n.mediaType, media: undefined })
+      if (b.id !== original.id)
+        throw Error('The board changed while reading media. Return to the original board and try again.')
+      if (targetId) {
+        const current = b.cards.find((n) => n.id === targetId)
+        if (!current || current.locked || current.kind !== target?.kind)
+          throw Error('The original card changed. Please choose it again.')
+        change(targetId, attachedFields(current, items[0]))
       } else {
         if (position) for (const item of items) item.groupId = dropTarget(b.cards, item, new Set())
+        else {
+          const extent = bounds(items),
+            free = openPosition(b.cards, { ...items[0], ...extent })
+          for (const item of items) {
+            item.x += free.x - extent.x
+            item.y += free.y - extent.y
+          }
+        }
         commit({
           ...b,
           cards: fitAncestors(
             [...b.cards, ...items],
-            items.map((i) => i.id),
+            items.map((n) => n.id),
           ),
         })
         clearUI()
         switchView('canvas')
-        select(items.map((n) => n.id))
-        if (items.length > 1 || !activeView) focusCards(items.map((c) => c.id))
+        const ids = items.map((n) => n.id)
+        select(ids)
+        focusCards(ids)
       }
     } catch (e) {
       fail(e)
@@ -896,6 +958,7 @@ function App() {
   }
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return
       if (e.key === 'Escape') {
         if (modal) show(null)
         else if (inspect) edit('')
@@ -965,8 +1028,8 @@ function App() {
       }
       const t = e.clipboardData.getData('text/plain').trim()
       if (t) {
-        if (web(t)) urlCard(t)
-        else add('note', undefined, undefined, { body: t })
+        const kind = suggestKind(t)
+        add(kind, undefined, undefined, initialContent(kind, t), true)
       }
     }
     window.addEventListener('keydown', key)
@@ -976,21 +1039,6 @@ function App() {
       window.removeEventListener('paste', paste)
     }
   })
-  function urlCard(t: string) {
-    const url = web(t)
-    if (!url) return toast('Enter a complete http or https link.')
-    const u = new URL(url),
-      kind = /\.(jpe?g|webp|png|gif|avif)$/i.test(u.pathname)
-        ? 'image'
-        : /\.(mp4|webm)$/i.test(u.pathname)
-          ? 'video'
-          : 'source'
-    add(kind, undefined, undefined, {
-      title: u.hostname,
-      url,
-      mediaType: kind === 'source' ? undefined : kind,
-    })
-  }
   function reorder(id: string, before: string) {
     if (id === before) return
     const c = index.get(id)
@@ -1019,8 +1067,15 @@ function App() {
         e.preventDefault()
         hover(false)
         importStep.current = false
-        attach.current = ''
-        void files(Array.from(e.dataTransfer.files), cam.current?.world(e.clientX, e.clientY))
+        const filesDropped = Array.from(e.dataTransfer.files)
+        const onPanel =
+          active &&
+          !active.locked &&
+          filesDropped.length === 1 &&
+          !!fileKind(filesDropped[0]) &&
+          (e.target as HTMLElement).closest('.inspector')
+        attach.current = onPanel ? active!.id : ''
+        void files(filesDropped, onPanel ? undefined : cam.current?.world(e.clientX, e.clientY))
       }}
     >
       <input
@@ -1104,30 +1159,36 @@ function App() {
           ))}
         </nav>
         {activeView ? (
-          <Surface
-            ref={cam}
-            key={board.id + view + (focus ? 'scope' : 'all')}
-            cards={shown}
-            edges={board.edges}
-            tool={tool}
-            map={view === 'map'}
-            selected={picked}
-            select={(ids) => {
-              select(ids)
-              edit('')
-            }}
-            edit={(id) => {
-              select([id])
-              edit(id)
-            }}
-            change={change}
-            open={open}
-            commit={(m, resize) => commit(canvasPatch(board, m, resize))}
-            link={connect}
-            edge={edgeEdit}
-            action={action}
-            empty={(pos) => add('note', pos)}
-          />
+          <PDFJump.Provider value={pdfRequest}>
+            <Surface
+              ref={cam}
+              key={board.id + view + (focus ? 'scope' : 'all')}
+              cards={shown}
+              edges={board.edges}
+              tool={tool}
+              map={view === 'map'}
+              selected={picked}
+              select={(ids) => {
+                select(ids)
+                edit('')
+              }}
+              edit={(id) => {
+                select([id])
+                edit(id)
+              }}
+              change={change}
+              open={open}
+              commit={(m, resize) => commit(canvasPatch(board, m, resize, shown))}
+              quote={(id, body, page) => {
+                const src = index.get(id)
+                if (src) add('quote', undefined, id, documentQuote(src, body, page), true)
+              }}
+              link={connect}
+              edge={edgeEdit}
+              action={action}
+              empty={(pos) => add('note', pos)}
+            />
+          </PDFJump.Provider>
         ) : view === 'flow' ? (
           <FlowPanel
             board={board}
@@ -1202,7 +1263,7 @@ function App() {
             ) : (
               <>
                 <span>{picked.length} selected</span>
-                <button title="Group selection" onClick={makeGroup}>
+                <button title="Group selection" onClick={() => makeGroup()}>
                   <Layers /> Group
                 </button>
                 <button onClick={() => duplicate()} title="Duplicate selection">
@@ -1327,7 +1388,6 @@ function App() {
                     export: 'Export',
                     settings: 'Workspace settings',
                     media: full?.title || 'Media',
-                    link: 'Add a web link',
                     clear: 'Clear this board?',
                     edge: 'Connection',
                     add: 'Add to canvas',
@@ -1485,6 +1545,13 @@ function App() {
               )}
               {modal === 'templates' && (
                 <>
+                  <button className="option" onClick={() => switchBoard(newsroom())}>
+                    <LayoutGrid />
+                    <span>
+                      Newsroom demo<small>Explore all 17 card types, play a video and check a claim</small>
+                    </span>
+                    <Plus />
+                  </button>
                   <button className="option" onClick={() => switchBoard(sample())}>
                     <ImagePlus />
                     <span>
@@ -1722,27 +1789,6 @@ function App() {
                   </div>
                 </>
               )}
-              {modal === 'link' && (
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault()
-                    urlCard(form)
-                  }}
-                >
-                  <label>
-                    Website or media URL
-                    <input
-                      type="url"
-                      autoFocus
-                      required
-                      value={form}
-                      onChange={(e) => setForm(e.target.value)}
-                      placeholder="https://"
-                    />
-                  </label>
-                  <button className="primary">Add link</button>
-                </form>
-              )}
               {modal === 'media' && full && (
                 <>
                   <MediaPreview c={full} />
@@ -1784,16 +1830,19 @@ function App() {
               {modal === 'add' && (
                 <AddMenu
                   picked={picked.length}
-                  create={(k) => {
-                    if (k === 'source') return goModal('link')
-                    if (k === 'media') {
-                      show(null)
-                      picker('media')
-                      return
-                    }
-                    if (k === 'group') return makeGroup()
-                    add(k)
+                  create={(k, seed) => {
+                    if (k === 'group') return makeGroup(seed.trim() || undefined)
+                    const parent =
+                      k === 'shot' && chosen.length === 1 && chosen[0].kind === 'scene'
+                        ? chosen[0].id
+                        : undefined
+                    add(k, undefined, parent, initialContent(k, seed), !!seed.trim())
                   }}
+                  upload={() => {
+                    show(null)
+                    picker('media')
+                  }}
+                  studio={() => switchBoard(newsroom())}
                   templates={() => goModal('templates')}
                   help={() => goModal('help')}
                   demo={() => switchBoard(timelineDemo())}
@@ -1825,7 +1874,7 @@ function App() {
                     <ChevronRight />
                   </button>
                   <small>
-                    BlankSpace 2.1 · {status}. Download a project backup before changing browsers or
+                    BlankSpace 2.1.1 · {status}. Download a project backup before changing browsers or
                     clearing site data.
                   </small>
                 </>

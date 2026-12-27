@@ -1,6 +1,7 @@
 import { clip, uid, type Card } from './model'
 
 export type Mode = 'history' | 'media' | 'project'
+export type Spacing = 'free' | 'equal' | 'proportional'
 export type Milestone = {
   id: string
   title: string
@@ -9,6 +10,9 @@ export type Milestone = {
   cardIds: string[]
   color: string
   url: string
+  /** Relative to the usable track, independent of scroll, card width and zoom. */
+  offset?: number
+  lane?: 'above' | 'below'
   starterDate?: string
   // A switch from dates to media and back must never erase a producer's work.
   previous?: Partial<Record<Mode, string>>
@@ -16,6 +20,9 @@ export type Milestone = {
 export type Timeline = {
   mode: Mode
   proportional: boolean
+  equal: boolean
+  retime: boolean
+  extent?: { start: number; end: number }
   fps: number
   events: Milestone[]
 }
@@ -95,6 +102,7 @@ export function timelineDefaults(): Partial<Card> {
     h: 268,
     meta: {
       timelineMode: 'project',
+      spacing: 'free',
       events: starterTitles.map((name, i) => {
         const starterDate = displayAt(start + i * 7, 'project')
         return { ...mark(i, name, starterDate), starterDate }
@@ -123,6 +131,9 @@ export function timelineOf(c: Card, cards: Card[] = []): Timeline {
     const title =
       text(e?.title) || (legacy ? cards.find((n) => n.id === cardIds[0])?.title || 'Marker ' + (i + 1) : '')
     const previous: Milestone['previous'] = {}
+    const coord = meta.direction === 'v' ? e?.y : e?.x
+    const offset =
+      legacy && Number.isFinite(coord) ? coord / Math.max(1, meta.direction === 'v' ? c.h : c.w) : e?.offset
     for (const k of ['history', 'media', 'project'] as const)
       if (typeof e?.previous?.[k] === 'string') previous[k] = e.previous[k]
     return {
@@ -133,15 +144,32 @@ export function timelineOf(c: Card, cards: Card[] = []): Timeline {
       url: text(e?.url),
       cardIds,
       color: color(e?.color || (legacy ? c.color : ''), i),
+      offset: Number.isFinite(offset) ? clip(offset, 0, 1) : undefined,
+      lane: e?.lane === 'above' || e?.lane === 'below' ? e.lane : undefined,
       starterDate: text(e?.starterDate) || undefined,
       previous,
     }
   })
+  const range = meta.timelineExtent as Timeline['extent']
+  const proportional = meta.spacing === 'proportional'
   return {
     mode,
     events,
     fps: rates.includes(Number(meta.fps)) ? Number(meta.fps) : 25,
-    proportional: meta.spacing === 'proportional',
+    proportional,
+    equal: meta.spacing === 'equal',
+    // In 2.1 a proportional layout silently changed timecodes on drag.
+    // Retiming now requires an explicit user choice, even on older boards.
+    retime: proportional && meta.retime === true,
+    extent:
+      proportional &&
+      range &&
+      Number.isFinite(range.start) &&
+      Number.isFinite(range.end) &&
+      range.start < range.end &&
+      Math.max(Math.abs(range.start), Math.abs(range.end)) <= 4e9
+        ? range
+        : undefined,
   }
 }
 export function timelinePatch(c: Card, t: Timeline): Partial<Card> {
@@ -152,7 +180,9 @@ export function timelinePatch(c: Card, t: Timeline): Partial<Card> {
       timelineMode: t.mode,
       events: t.events,
       fps: t.fps,
-      spacing: t.proportional ? 'proportional' : 'equal',
+      spacing: spacingOf(t),
+      retime: t.proportional && t.retime,
+      timelineExtent: t.extent,
     },
     ...(direction
       ? { w: Math.max(600, Math.min(1000, direction === 'v' ? c.h : c.w)), h: 268, color: undefined }
@@ -167,7 +197,7 @@ export function switchMode(t: Timeline, mode: Mode): Timeline {
     const common = t.mode !== 'media' && mode !== 'media' && position(e.when, mode) != null
     return { ...e, previous, when: common ? e.when : (previous[mode] ?? '') }
   })
-  return { ...t, mode, events }
+  return { ...t, mode, events, extent: undefined, retime: false }
 }
 
 // Never infer that an editorial event is a disposable example from its title alone.
@@ -178,6 +208,7 @@ function untouchedStarters(t: Timeline) {
       const times = { ...e.previous, [t.mode]: e.when }
       return (
         !!e.starterDate &&
+        e.offset == null &&
         times.project === e.starterDate &&
         !times.media &&
         (!times.history || times.history === e.starterDate) &&
@@ -236,6 +267,13 @@ export function addTimedCards(t: Timeline, cards: Card[]) {
     const detail = [context, source.body, source.translation].filter(Boolean).join('\n')
     return { ...mark(kept.length + i, label, sourceTimecode(source, t.fps)), cardIds: [source.id], detail }
   })
+  // Preserve all hand-placed markers. When appending a batch, split open
+  // intervals rather than redistributing earlier work across the track.
+  if (spacingOf(base) === 'free' && kept.some((e) => e.offset != null)) {
+    let next = { ...base, events: kept }
+    for (const e of added) next = placeNew(next, e)
+    return { timeline: next, added }
+  }
   return { timeline: { ...base, events: kept.concat(added) }, added }
 }
 export function chronological(t: Timeline) {
@@ -253,16 +291,23 @@ export function timelineScale(t: Timeline) {
     last = known.at(-1) ?? first
   const span = Math.max(t.mode === 'media' ? 1 / t.fps : 1, last - first)
   const margin = first === last ? step : span * 0.08
-  const start = Math.max(t.mode === 'media' ? 0 : -Infinity, first - margin),
-    end = last + margin
+  const extent = t.proportional ? t.extent : undefined
+  const start = Math.max(
+      t.mode === 'media' ? 0 : -Infinity,
+      extent ? Math.min(extent.start, first) : first - margin,
+    ),
+    end = extent ? Math.max(extent.end, last) : last + margin
   // Undated events occupy a separate tail, never a fictitious date on the scale.
-  const split = known.length && known.length < events.length ? known.length / events.length : 1
+  const split =
+    t.proportional && known.length && known.length < events.length ? known.length / events.length : 1
   const points = events.map((event, i) => ({
     event,
     fraction:
-      !t.proportional || values[i] == null
-        ? (i + 0.5) / events.length
-        : ((values[i]! - start) / (end - start)) * split,
+      spacingOf(t) === 'free' && event.offset != null
+        ? event.offset
+        : !t.proportional || values[i] == null
+          ? (i + 0.5) / events.length
+          : ((values[i]! - start) / (end - start)) * split,
   }))
   return { points, start, end, split }
 }
@@ -270,18 +315,98 @@ export function atFraction(t: Timeline, ratio: number, example = '') {
   const { start, end, split } = timelineScale(t)
   return displayAt(start + clip(ratio / split, 0, 1) * (end - start), t.mode, t.fps, example)
 }
+
+export const spacingOf = (t: Timeline): Spacing =>
+  t.proportional ? 'proportional' : t.equal ? 'equal' : 'free'
+
+function free(t: Timeline): Timeline {
+  if (spacingOf(t) === 'free' && t.events.every((e) => e.offset != null && e.lane)) return t
+  const events = timelineScale(t).points.map(({ event, fraction }, i) => ({
+    ...event,
+    offset: fraction,
+    lane: event.lane || (i % 2 === 0 ? ('above' as const) : ('below' as const)),
+  }))
+  return { ...t, proportional: false, equal: false, retime: false, extent: undefined, events }
+}
+
+export function setSpacing(t: Timeline, spacing: Spacing): Timeline {
+  if (spacing === spacingOf(t)) return t
+  if (spacing === 'free') return free(t)
+  const events = t.proportional ? chronological(t) : t.events
+  return {
+    ...t,
+    proportional: spacing === 'proportional',
+    equal: spacing === 'equal',
+    retime: false,
+    extent: undefined,
+    events: events.map((e) => ({ ...e, offset: undefined, lane: undefined })),
+  }
+}
+
+// A regular drag is purely spatial. Freeze all of the currently visible
+// fractions on first use, then update one marker and only its reading order.
 export function moveEvent(t: Timeline, id: string, ratio: number): Timeline {
   const old = t.events.find((e) => e.id === id)
-  if (!old) return t
-  if (t.proportional) {
+  if (!old || !Number.isFinite(ratio)) return t
+  if (t.proportional && t.retime) {
+    const { start, end } = timelineScale(t)
     const when = atFraction(t, ratio, old.when)
-    return { ...t, events: t.events.map((e) => (e.id === id ? { ...e, when } : e)) }
+    if (old.when === when) return t
+    return { ...t, extent: { start, end }, events: t.events.map((e) => (e.id === id ? { ...e, when } : e)) }
   }
-  const events = t.events.filter((e) => e.id !== id)
-  events.splice(clip(Math.floor(ratio * t.events.length), 0, events.length), 0, old)
-  return { ...t, events }
+  const base = free(t)
+  const offset = clip(ratio, 0, 1)
+  const events = base.events
+    .map((e) => (e.id === id ? { ...e, offset } : e))
+    .sort((a, b) => a.offset! - b.offset!)
+  return { ...base, events }
+}
+
+// Explicit keyboard/list commands reorder items while preserving their slots.
+export function orderEvents(t: Timeline, events: Milestone[]): Timeline {
+  if (t.proportional) return t
+  return {
+    ...t,
+    events: events.map((e, i) => ({ ...e, offset: t.events[i]?.offset, lane: t.events[i]?.lane })),
+  }
+}
+
+function placeNew(t: Timeline, event: Milestone, ratio?: number): Timeline {
+  const base = free(t)
+  let start = 0,
+    widest = -1,
+    center = 0.5
+  for (const stop of [...base.events.map((e) => e.offset!), 1]) {
+    if (stop - start >= widest) {
+      widest = stop - start
+      center = (stop + start) / 2
+    }
+    start = stop
+  }
+  const offset = ratio != null && Number.isFinite(ratio) ? clip(ratio, 0, 1) : center
+  const upper = base.events.filter((e) => e.lane === 'above').length
+  const events = base.events
+    .concat({ ...event, offset, lane: upper * 2 <= base.events.length ? 'above' : 'below' })
+    .sort((a, b) => a.offset! - b.offset!)
+  return { ...base, events }
+}
+
+/** Place a blank marker on the canvas without guessing editorial dates. */
+export function quickEvent(t: Timeline, ratio?: number) {
+  const event = mark(t.events.length, '', '')
+  const timeline = placeNew(t, event, ratio)
+  return { timeline, event: timeline.events.find((e) => e.id === event.id)! }
+}
+
+export const railInset = 24
+export function localTrackX(clientX: number, rect: { left: number; width: number }, width: number) {
+  return ((clientX - rect.left) * width) / Math.max(0.001, rect.width)
+}
+export function trackFraction(x: number, width: number, grabOffset = 0) {
+  return clip((x - grabOffset - railInset) / Math.max(1, width - 2 * railInset), 0, 1)
 }
 export function addEvent(t: Timeline, ratio?: number) {
+  if (ratio != null && !(t.proportional && t.retime)) return quickEvent(t, ratio)
   const events = t.events.slice()
   const end = chronological(t)
     .filter((e) => position(e.when, t.mode, t.fps) != null)
@@ -300,6 +425,10 @@ export function addEvent(t: Timeline, ratio?: number) {
         ? ''
         : displayAt(next, t.mode, t.fps, t.mode === 'history' ? '2000' : '')
   const event = mark(events.length, '', when)
+  if (spacingOf(t) === 'free') {
+    const timeline = placeNew(t, event, ratio)
+    return { timeline, event: timeline.events.find((e) => e.id === event.id)! }
+  }
   events.splice(
     ratio == null || t.proportional
       ? events.length

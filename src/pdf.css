@@ -1,0 +1,235 @@
+.bs-reader {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  isolation: isolate;
+  min-height: 0;
+  height: 100%;
+  flex: 1;
+  min-width: 0;
+  container-type: inline-size;
+}
+.dialog.media .bs-reader {
+  height: 64dvh;
+  min-height: 200px;
+  flex: none;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.bs-document {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  padding: 11px 14px 5px;
+  min-height: 32px;
+}
+.bs-document b {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.2px;
+}
+.bs-document svg {
+  color: var(--accent);
+  flex: none;
+}
+.bs-message {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  flex-direction: column;
+  text-align: center;
+  padding: 8px 12px;
+  font-size: 13px;
+}
+.bs-message a {
+  color: var(--accent);
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.bs-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  gap: 3px;
+  cursor: auto;
+  padding: 4px 7px 6px;
+  border-bottom: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+.bs-toolbar label {
+  display: flex;
+  align-items: center;
+  flex-flow: row nowrap;
+  gap: 5px;
+  font-size: 12px;
+  line-height: 1;
+  color: inherit;
+  white-space: nowrap;
+  margin-right: auto;
+  font-weight: 550;
+}
+.bs-toolbar input {
+  width: 36px;
+  padding: 3px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 560;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  height: 28px;
+}
+.bs-toolbar button {
+  height: 29px;
+  width: 29px;
+  font-size: 12px;
+  padding: 0;
+  flex: none;
+}
+.bs-toolbar .bs-fit {
+  width: 44px;
+  color: var(--accent);
+  background: var(--tint);
+  font-variant-numeric: tabular-nums;
+}
+.bs-scroll {
+  user-select: text;
+  -webkit-user-select: text;
+  position: relative;
+  min-height: 0;
+  flex: 1;
+  cursor: auto;
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-x pan-y;
+  overflow-anchor: none;
+  scrollbar-width: thin;
+  background: #ebebf1;
+}
+.bs-scroll:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.bs-sheet {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  height: var(--sheet-h);
+  background: white;
+  color: #222;
+  box-shadow: 0 1px 4px #16162a29;
+  overflow: hidden;
+}
+.bs-page-body,
+.bs-page-body canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.bs-sheet > span {
+  position: absolute;
+  inset: 8px;
+  font-size: 14px;
+}
+.bs-reader .bs-extract {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 9px 14px;
+  white-space: nowrap;
+  z-index: 2;
+  font-size: 13px;
+  box-shadow: 0 3px 15px #13112c42;
+}
+.surface:is(.pan, .link) .bs-reader {
+  pointer-events: none;
+}
+@container (max-width:270px) {
+  .bs-toolbar {
+    gap: 1px;
+    padding-inline: 4px;
+  }
+  .bs-toolbar label {
+    font-size: 11px;
+    gap: 3px;
+  }
+  .bs-toolbar input {
+    width: 32px;
+  }
+  .bs-toolbar button {
+    width: 26px;
+  }
+}
+@container (max-width:208px) {
+  .bs-toolbar {
+    overflow-x: auto;
+    justify-content: flex-start;
+  }
+}
+/* Adapted from Mozilla PDF.js text layer (Apache 2.0). Align selectable text over the rendered canvas. */
+.bs-text {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  text-align: initial;
+  line-height: 1;
+  transform-origin: 0 0;
+  -webkit-text-size-adjust: none;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+  letter-spacing: normal;
+  font-weight: normal;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.bs-text :is(span, br) {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0 0;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.bs-text > :not(.markedContent),
+.bs-text .markedContent span:not(.markedContent) {
+  z-index: 1;
+  --font-height: 0;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  --scale-x: 1;
+  --rotate: 0deg;
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+.bs-text .markedContent {
+  display: contents;
+}
+.bs-text span[role='img'] {
+  user-select: none;
+  cursor: default;
+}
+.bs-text ::selection {
+  background: #8d6fff6b;
+}
+.bs-text br::selection {
+  background: transparent;
+}
+.bs-text[data-main-rotation='90'] {
+  transform: rotate(90deg) translateY(-100%);
+}
+.bs-text[data-main-rotation='180'] {
+  transform: rotate(180deg) translate(-100%, -100%);
+}
+.bs-text[data-main-rotation='270'] {
+  transform: rotate(270deg) translateX(-100%);
+}

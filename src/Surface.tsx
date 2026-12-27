@@ -20,9 +20,24 @@ import {
   Scan,
   ChevronRight,
   ChevronDown,
+  Scaling,
+  MoveDiagonal2,
+  Check,
+  X,
 } from 'lucide-react'
-import { type Edge, type Card, type Point, bounds, clip, tree, isAxis } from './model'
-import { canvasLayout, isFrame, moving, dropTarget } from './groups'
+import { type Edge, type Card, type Point, bounds, clip, isAxis } from './model'
+import { canvasLayout, captureAssignments, isFrame, moving, dropTarget } from './groups'
+import './groups.css'
+import {
+  canResize,
+  dragSize,
+  mapSizePatch,
+  minimumSize,
+  resizePatch,
+  sizedTree,
+  sizeLimit,
+  type Size,
+} from './resize'
 import { TimelineFace } from './Timeline.tsx'
 import { GroupHeader } from './GroupFields'
 import { Face, LockBadge } from './Cards'
@@ -42,6 +57,7 @@ type Args = {
   select: (ids: string[]) => void
   edit: (id: string) => void
   open: (id: string) => void
+  quote?: (id: string, body: string, page: number) => void
   change: (id: string, p: Partial<Card>) => void
   commit: (patch: Map<string, Partial<Card>>, resize: boolean) => void
   link: (id: string) => void
@@ -123,9 +139,18 @@ type Drag = {
   zoom: number
   dist: number
   target?: Card
+  min?: Size
   ids: Set<string>
   before: string[]
 }
+// These controls own their gesture, including pointer capture, double-click and wheel.
+const interactive = (target: EventTarget | null) =>
+  target instanceof Element &&
+  !!target.closest(
+    'button,a,input,textarea,select,summary,video,audio,iframe,[contenteditable=true],[role=button],[data-no-drag],.tlScroll,.tlFoot,.pdf-interactive,.pb-player',
+  )
+const dragged = (d: Drag) => Math.abs(d.dx) + Math.abs(d.dy) > 2
+
 function listRect(c: Card, rect: { l: number; r: number; t: number; b: number }) {
   return c.x + c.w >= rect.l && c.x <= rect.r && c.y + c.h >= rect.t && c.y <= rect.b
 }
@@ -138,12 +163,15 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
     drag = useRef<Drag | null>(null)
   const points = useRef(new Map<number, Point>()),
     space = useRef(false)
+  const skipGripClick = useRef(false)
+  const keyDraft = useRef<{ id: string; patch: Partial<Card> } | null>(null)
+  const [entry, setEntry] = useState<string>()
   const [changes, preview] = useState(new Map<string, Partial<Card>>()),
     [marquee, box] = useState<any>(null)
   const [zoom, percent] = useState(100),
     [clipRect, setRect] = useState({ l: -1000, r: 2000, t: -1000, b: 2000 })
   const all = useMemo(
-    () => (p.map ? tree(p.cards, p.edges) : canvasLayout(p.cards, p.edges)),
+    () => (p.map ? sizedTree(p.cards, p.edges) : canvasLayout(p.cards, p.edges)),
     [p.cards, p.edges, p.map],
   )
   const raw = useMemo(() => new Map(p.cards.map((c) => [c.id, c])), [p.cards])
@@ -183,13 +211,15 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
       small ? 7 : 83,
       el.clientWidth - bar.offsetWidth - 8,
     )
-    const top = clip(above < min && y + h + 12 < max ? y + h + 12 : above, min, max)
+    const below = y + h + 38
+    const top = clip(above < min && below < max ? below : above, min, max)
     bar.style.transform = 'translate3d(' + left + 'px,' + top + 'px,0)'
   }
   function draw(recalc = false) {
     const el = host.current
     if (!el || !world.current) return
     const { x, y, z } = camera.current
+    world.current.style.setProperty('--handle-scale', String(1 / z))
     world.current.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0) scale(' + z + ')'
     const step = z < 0.55 ? 48 * z : z > 1.7 ? 12 * z : 24 * z
     el.style.backgroundSize = step + 'px ' + step + 'px'
@@ -252,7 +282,9 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
   useEffect(() => {
     const el = host.current!
     const wheel = (e: WheelEvent) => {
+      if (interactive(e.target) && !(e.target as Element).closest('.grip')) return
       e.preventDefault()
+      if (drag.current) return
       const r = el.getBoundingClientRect(),
         cam = camera.current
       if (e.shiftKey || (Math.abs(e.deltaX) > 0 && !e.ctrlKey)) {
@@ -262,10 +294,11 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
       } else zoomTo(cam.z * Math.exp(-clip(e.deltaY, -150, 150) * 0.002), e.clientX - r.x, e.clientY - r.y)
     }
     const down = (e: KeyboardEvent) => {
-      if (
-        e.code === 'Space' &&
-        !/INPUT|TEXTAREA|SELECT|BUTTON|SUMMARY/.test((e.target as HTMLElement).tagName)
-      ) {
+      if (e.key === 'Escape' && drag.current) {
+        skipGripClick.current = true
+        cancel()
+      }
+      if (e.code === 'Space' && !interactive(e.target)) {
         space.current = true
         e.preventDefault()
       }
@@ -273,22 +306,34 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
     const up = () => {
       space.current = false
     }
+    const cancel = () => {
+      space.current = false
+      drag.current = null
+      keyDraft.current = null
+      points.current.clear()
+      cancelAnimationFrame(frame.current)
+      preview(new Map())
+      box(null)
+    }
     const resize = () => draw(true)
     window.addEventListener('resize', resize)
     window.addEventListener('keydown', down)
     window.addEventListener('keyup', up)
-    window.addEventListener('blur', up)
+    window.addEventListener('blur', cancel)
     el.addEventListener('wheel', wheel, { passive: false })
     return () => {
       window.removeEventListener('resize', resize)
       window.removeEventListener('keydown', down)
       window.removeEventListener('keyup', up)
-      window.removeEventListener('blur', up)
+      window.removeEventListener('blur', cancel)
       el.removeEventListener('wheel', wheel)
     }
   }, [])
   const start = (ev: React.PointerEvent, c?: Card, resize = false) => {
-    if (ev.button > 1) return
+    if (ev.button > 1 || (!resize && interactive(ev.target))) return
+    if (resize && ev.button !== 0) return
+    setEntry(undefined)
+    if (resize) skipGripClick.current = false
     ev.stopPropagation()
     if (p.tool === 'link' && c) {
       p.link(c.id)
@@ -315,6 +360,8 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
     }
     if (two) {
       const rect = el.getBoundingClientRect()
+      cancelAnimationFrame(frame.current)
+      skipGripClick.current = true
       d.op = 'pinch'
       d.dist = Math.max(1, Math.hypot(one.x - two.x, one.y - two.y))
       d.sx = (one.x + two.x) / 2 - rect.x
@@ -326,17 +373,20 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
         if (add) d.op = 'box'
         else p.select([])
       } else {
-        const ids = add
-          ? selected.has(c.id)
-            ? p.selected.filter((k) => k !== c.id)
-            : [...p.selected, c.id]
-          : selected.has(c.id)
-            ? p.selected
-            : [c.id]
+        const ids = resize
+          ? [c.id]
+          : add
+            ? selected.has(c.id)
+              ? p.selected.filter((k) => k !== c.id)
+              : [...p.selected, c.id]
+            : selected.has(c.id)
+              ? p.selected
+              : [c.id]
         p.select(ids)
-        if (!c.locked && !p.map && ids.includes(c.id)) {
+        if (!c.locked && (!p.map || resize) && ids.includes(c.id)) {
           d.op = resize ? 'resize' : 'move'
           d.target = c
+          if (resize) d.min = minimumSize(c, p.map, p.cards)
           d.ids = resize ? new Set(ids) : moving(p.cards, ids)
         } else if (p.map && !add) p.select([c.id])
       }
@@ -345,12 +395,9 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
   }
   function patches(d: Drag) {
     const m = new Map<string, Partial<Card>>()
-    if (d.op === 'resize' && d.target) {
-      const c = d.target
-      m.set(c.id, {
-        w: Math.max(c.kind === 'timeline' ? 460 : isFrame(c) ? 240 : 145, c.w + d.dx / d.zoom),
-        h: Math.max(c.kind === 'timeline' ? 220 : isFrame(c) ? 100 : 80, c.h + d.dy / d.zoom),
-      })
+    if (d.op === 'resize' && d.target && d.min) {
+      const patch = dragSize(d.target, d.dx, d.dy, d.zoom, d.min, p.map)
+      if (patch.w != null) m.set(d.target.id, patch)
     }
     if (d.op === 'move')
       for (const id of d.ids) {
@@ -397,20 +444,63 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
       return
     }
     cancelAnimationFrame(frame.current)
-    frame.current = requestAnimationFrame(() => preview(patches(d)))
+    frame.current = requestAnimationFrame(() => preview(dragged(d) ? patches(d) : new Map()))
+  }
+  function commitSize(id: string, patch?: Partial<Card>) {
+    const c = raw.get(id)
+    if (!c || !canResize(c, p.map) || patch?.w == null || patch.h == null) return
+    if (p.map) p.change(id, mapSizePatch(c, patch))
+    else p.commit(new Map([[id, patch]]), true)
+  }
+
+  function keyboardResize(e: React.KeyboardEvent<HTMLButtonElement>, c: Card) {
+    if (e.key === 'Tab') e.stopPropagation()
+    if (e.key === 'Escape') {
+      if (!keyDraft.current) return
+      keyDraft.current = null
+      preview(new Map())
+      e.stopPropagation()
+      return
+    }
+    const origin = base.get(c.id)
+    if (!origin || !['ArrowUp', 'ArrowRight', 'ArrowDown', 'ArrowLeft'].includes(e.key)) return
+    e.preventDefault()
+    e.stopPropagation()
+    if (p.selected.length !== 1 || !selected.has(c.id)) p.select([c.id])
+    setEntry(undefined)
+    const step = e.shiftKey ? 10 : 1
+    const desired = {
+      w: c.w + (e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0),
+      h: c.h + (e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0),
+    }
+    const patch = resizePatch(origin, desired, minimumSize(origin, p.map, p.cards), p.map)
+    keyDraft.current = { id: c.id, patch }
+    preview(patch.w == null ? new Map() : new Map([[c.id, patch]]))
+  }
+  function finishKeyboard() {
+    const draft = keyDraft.current
+    if (!draft) return
+    keyDraft.current = null
+    commitSize(draft.id, draft.patch)
+    preview(new Map())
   }
   function finish(ev: React.PointerEvent) {
-    points.current.delete(ev.pointerId)
+    if (!points.current.delete(ev.pointerId)) return
     const d = drag.current
     if (!d) return
     drag.current = null
+    if (d.op === 'pan' || ev.type !== 'pointerup') skipGripClick.current = true
     cancelAnimationFrame(frame.current)
-    if (
-      (d.op === 'move' || d.op === 'resize') &&
-      Math.abs(d.dx) + Math.abs(d.dy) > 2 &&
-      ev.type !== 'pointercancel'
-    )
-      p.commit(patches(d), d.op === 'resize')
+    if ((d.op === 'move' || d.op === 'resize') && ev.type === 'pointerup') {
+      d.dx = ev.clientX - d.sx
+      d.dy = ev.clientY - d.sy
+      if (dragged(d)) {
+        if (d.op === 'resize' && d.target) {
+          skipGripClick.current = true
+          commitSize(d.target.id, patches(d).get(d.target.id))
+        } else p.commit(patches(d), false)
+      }
+    }
     preview(new Map())
     box(null)
   }
@@ -418,11 +508,20 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
     const c = base.get(id)
     return c && changes.has(id) ? { ...c, ...changes.get(id) } : c
   }
+  const captures = useMemo(
+    () => (p.map ? new Map<string, string>() : captureAssignments(p.cards, changes)),
+    [p.cards, changes, p.map],
+  )
+  const capturing = new Set(captures.values())
   const dest =
-    drag.current?.op === 'move' && drag.current.target && changes.size
+    drag.current?.op === 'move' && drag.current.target && !isFrame(drag.current.target) && changes.size
       ? dropTarget(all.cards, lookup(drag.current.target.id)!, drag.current.ids)
       : ''
   const selectedCard = p.selected.length === 1 ? lookup(p.selected[0]) : undefined
+  const resizing = drag.current?.op === 'resize' || !!keyDraft.current
+  useEffect(() => {
+    if (entry && entry !== selectedCard?.id) setEntry(undefined)
+  }, [entry, selectedCard?.id])
   useLayoutEffect(() => {
     pinned.current = selectedCard
     moveControls()
@@ -436,8 +535,9 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
         onPointerMove={move}
         onPointerUp={finish}
         onPointerCancel={finish}
+        onLostPointerCapture={finish}
         onDoubleClick={(ev) => {
-          if ((ev.target as HTMLElement).closest('.tile,.wire')) return
+          if (interactive(ev.target) || (ev.target as HTMLElement).closest('.tile,.wire')) return
           p.empty(point(ev.clientX, ev.clientY))
         }}
       >
@@ -475,6 +575,8 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
                   (group
                     ? ' frame' + (c.meta?.folded ? ' folded' : '') + (dest === c.id ? ' receiving' : '')
                     : '') +
+                  (capturing.has(c.id) ? ' capturing' : '') +
+                  (captures.has(c.id) ? ' captureTarget' : '') +
                   (axis ? ' axisCard' : '') +
                   (p.map ? ' mapCard' : '') +
                   (c.meta?.cover ? ' hero' : '') +
@@ -491,13 +593,14 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
                 }}
                 onPointerDown={(ev) => start(ev, c)}
                 onContextMenu={(ev) => {
+                  if (interactive(ev.target)) return
                   ev.preventDefault()
                   p.select([c.id])
                   p.edit(c.id)
                 }}
                 onDoubleClick={(ev) => {
                   ev.stopPropagation()
-                  p.edit(c.id)
+                  if (!interactive(ev.target)) p.edit(c.id)
                 }}
               >
                 <div className="face">
@@ -506,9 +609,20 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
                   ) : c.kind === 'timeline' && !p.map && !axis ? (
                     <TimelineFace c={c} change={(v) => p.change(c.id, v)} edit={() => p.edit(c.id)} />
                   ) : (
-                    <Face c={c} map={p.map} change={(v) => p.change(c.id, v)} open={() => p.open(c.id)} />
+                    <Face
+                      c={c}
+                      quote={p.quote}
+                      map={p.map}
+                      change={(v) => p.change(c.id, v)}
+                      open={() => p.open(c.id)}
+                    />
                   )}
                 </div>
+                {captures.has(c.id) && (
+                  <span className="capturePlus" aria-hidden="true">
+                    <Plus size={16} />
+                  </span>
+                )}
                 {c.locked && <LockBadge />}
                 {p.map && all.children.has(c.id) && (
                   <button
@@ -520,8 +634,32 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
                     {c.collapsed ? <ChevronRight /> : <ChevronDown />}
                   </button>
                 )}
-                {sel && !c.locked && !p.map && !axis && !(group && c.meta?.folded) && (
-                  <b className="grip" onPointerDown={(ev) => start(ev, c, true)} />
+                {p.tool === 'select' && canResize(c, p.map) && (
+                  <button
+                    type="button"
+                    className="grip"
+                    aria-label={'Resize ' + titleOfCard(c)}
+                    title="Drag to resize · Click for dimensions · Arrow keys to adjust"
+                    aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown"
+                    onPointerDown={(ev) => start(ev, c, true)}
+                    onDoubleClick={(e) => e.stopPropagation()}
+                    onKeyDown={(e) => keyboardResize(e, c)}
+                    onKeyUp={(e) => {
+                      if (e.key.startsWith('Arrow')) finishKeyboard()
+                    }}
+                    onBlur={finishKeyboard}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      if (e.detail === 0 || !skipGripClick.current) {
+                        if (!sel || p.selected.length !== 1) p.select([c.id])
+                        setEntry(c.id)
+                      }
+                    }}
+                  >
+                    <span>
+                      <MoveDiagonal2 size={15} strokeWidth={2.4} />
+                    </span>
+                  </button>
                 )}
               </article>
             )
@@ -545,27 +683,58 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
             onPointerDown={(e) => e.stopPropagation()}
             onDoubleClick={(e) => e.stopPropagation()}
           >
-            {(
-              [
-                ['Edit', Pencil],
-                ['Add child', Plus],
-                ['Connect', Link2],
-                ['Duplicate', Copy],
-                [selectedCard.locked ? 'Unlock' : 'Lock', selectedCard.locked ? Unlock : Lock],
-                ['Delete', Trash2],
-              ] as const
-            ).map(([k, I]) => (
-              <button
-                key={k}
-                title={k}
-                onClick={(e) => {
-                  e.stopPropagation()
-                  p.action(k, selectedCard.id)
+            {entry === selectedCard.id && canResize(selectedCard, p.map) ? (
+              <SizeEntry
+                c={selectedCard}
+                minimum={minimumSize(selectedCard, p.map, p.cards)}
+                apply={(size) => {
+                  if (size)
+                    commitSize(
+                      selectedCard.id,
+                      resizePatch(selectedCard, size, minimumSize(selectedCard, p.map, p.cards), p.map),
+                    )
+                  setEntry(undefined)
                 }}
-              >
-                <I size={16} />
-              </button>
-            ))}
+              />
+            ) : captures.size > 0 ? (
+              <span role="status" className="captureStatus">
+                <Plus size={16} /> Release to add {captures.size} {captures.size === 1 ? 'card' : 'cards'}
+              </span>
+            ) : resizing && changes.has(selectedCard.id) ? (
+              <span className="captureStatus resizeReadout" role="status">
+                <Scaling size={15} />
+                {Math.round(selectedCard.w)} × {Math.round(selectedCard.h)} px
+              </span>
+            ) : (
+              <>
+                {canResize(selectedCard, p.map) && (
+                  <button title="Resize" aria-label="Resize card" onClick={() => setEntry(selectedCard.id)}>
+                    <Scaling size={16} />
+                  </button>
+                )}
+                {(
+                  [
+                    ['Edit', Pencil],
+                    ['Add child', Plus],
+                    ['Connect', Link2],
+                    ['Duplicate', Copy],
+                    [selectedCard.locked ? 'Unlock' : 'Lock', selectedCard.locked ? Unlock : Lock],
+                    ['Delete', Trash2],
+                  ] as const
+                ).map(([k, I]) => (
+                  <button
+                    key={k}
+                    title={k}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      p.action(k, selectedCard.id)
+                    }}
+                  >
+                    <I size={16} />
+                  </button>
+                ))}
+              </>
+            )}
           </div>
         )}
       </div>
@@ -588,3 +757,49 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
   )
 })
 const titleOfCard = (c: Card) => c.title || c.body.slice(0, 35) || c.kind
+
+function SizeEntry({ c, minimum, apply }: { c: Card; minimum: Size; apply: (size?: Size) => void }) {
+  return (
+    <form
+      className="sizeEntry"
+      aria-label="Card dimensions"
+      onKeyDown={(e) => {
+        e.stopPropagation()
+        if (e.key === 'Escape') {
+          e.preventDefault()
+          apply()
+        }
+      }}
+      onSubmit={(e) => {
+        e.preventDefault()
+        const form = new FormData(e.currentTarget)
+        apply({ w: Number(form.get('w')), h: Number(form.get('h')) })
+      }}
+    >
+      {(['w', 'h'] as const).map((k) => (
+        <label key={k}>
+          {k.toUpperCase()}
+          <input
+            type="number"
+            name={k}
+            required
+            inputMode="numeric"
+            aria-label={k === 'w' ? 'Width in pixels' : 'Height in pixels'}
+            autoFocus={k === 'w'}
+            onFocus={(e) => e.target.select()}
+            min={Math.min(minimum[k], Math.round(c[k]))}
+            max={Math.max(sizeLimit, Math.ceil(c[k]))}
+            step={1}
+            defaultValue={Math.round(c[k])}
+          />
+        </label>
+      ))}
+      <button type="submit" title="Apply size" aria-label="Apply size">
+        <Check size={17} />
+      </button>
+      <button type="button" title="Cancel" aria-label="Cancel resize" onClick={() => apply()}>
+        <X size={17} />
+      </button>
+    </form>
+  )
+}

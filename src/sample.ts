@@ -3,7 +3,20 @@ import city from './tokyo-0.webp'
 import cook from './tokyo-1.webp'
 import train from './tokyo-2.webp'
 import lantern from './tokyo-3.webp'
-export const frames: Record<string, string> = { city, cook, train, lantern }
+import studioVideo from '../examples/studio/platform.webm?inline'
+import studioAudio from '../examples/studio/platform.mp3?inline'
+import studioPoster from '../examples/studio/poster.webp?inline'
+import studioPDF from '../examples/studio/field-log.pdf?inline'
+export const frames: Record<string, string> = {
+  city,
+  cook,
+  train,
+  lantern,
+  studioVideo,
+  studioAudio,
+  studioPDF,
+  studioPoster,
+}
 export function sample(): Board {
   const cards = [
     card({

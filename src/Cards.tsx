@@ -1,3 +1,7 @@
+import { PdfReader, type PdfQuote } from './PdfReader'
+import { usePlayback, pdfSource, pdfFile } from './media'
+import { clock } from './nodes'
+import './playback.css'
 import { Markdown } from './Notes'
 import { NodeSummary } from './NodeFields'
 import { useEffect, useState, memo } from 'react'
@@ -22,6 +26,13 @@ import {
   MessageSquare,
   ScanLine,
   Maximize2,
+  Play,
+  Pause,
+  Volume2,
+  VolumeX,
+  LoaderCircle,
+  ArrowUpRight,
+  Download,
 } from 'lucide-react'
 import { type Card, type Kind, web, time, titleOf, isAxis } from './model'
 import { frames } from './sample'
@@ -47,25 +58,37 @@ export const icons: Record<Kind, typeof Quote> = {
 }
 export const label = (kind: Kind) =>
   kind === 'pdf' ? 'PDF' : kind.slice(0, 1).toUpperCase() + kind.slice(1)
-export function useMedia(c: Card) {
-  const [resolved, set] = useState('')
+// An unresolved local file is undefined. An empty string means a missing or rejected source.
+export function useMedia(c: Card, enabled = true) {
+  const [resolved, set] = useState<{ key: string; url: string }>()
+  const asset = enabled ? c.assetId : undefined
+  const local = asset && !Object.hasOwn(frames, asset) ? asset : ''
+  const pdf = c.mediaType === 'pdf'
+  const key = local + (pdf ? '/pdf' : '/media')
   useEffect(() => {
+    set(undefined)
+    if (!local) return
     let active = true,
       url = ''
-    if (c.assetId && !Object.hasOwn(frames, c.assetId))
-      getBlob(c.assetId).then((file) => {
-        if (active && file) {
-          url = URL.createObjectURL(file)
-          set(url)
-        }
+    getBlob(local)
+      .then(async (file) => {
+        if (!active) return
+        const blob = file && pdf ? await pdfFile(file) : file
+        if (!active) return
+        if (blob) url = URL.createObjectURL(blob)
+        set({ key, url })
       })
-    else set('')
+      .catch(() => {
+        if (active) set({ key, url: '' })
+      })
     return () => {
       active = false
       if (url) URL.revokeObjectURL(url)
     }
-  }, [c.assetId])
-  if (c.assetId) return Object.hasOwn(frames, c.assetId) ? frames[c.assetId] : resolved
+  }, [local, key, pdf])
+  if (!enabled) return
+  if (local) return resolved?.key === key ? resolved.url : undefined
+  if (asset) return frames[asset]
   return c.mediaType ? web(c.url) : ''
 }
 export function Photo({ c, open }: { c: Card; open?: () => void }) {
@@ -85,7 +108,7 @@ export function Photo({ c, open }: { c: Card; open?: () => void }) {
         />
       ) : (
         <span>
-          <ImageIcon size={22} /> {failed ? 'Relink image' : 'Loading…'}
+          <ImageIcon size={22} /> {failed || url === '' ? 'Relink image' : 'Loading…'}
         </span>
       )}
       {open && (
@@ -128,22 +151,28 @@ export function Tasks({ c, change }: { c: Card; change: (p: Partial<Card>) => vo
             className={yes ? 'checked' : ''}
           >
             <i>{yes && <Check size={13} strokeWidth={3} />}</i>
-            <span>{l.replace(/^\[[xX ]\]\s*/, '')}</span>
+            <span>{l.replace(/^\[[xX ]\]\s*/, '') || 'New task'}</span>
           </button>
         )
       })}
     </div>
   )
 }
+function InlinePdf({ c, open, quote }: { c: Card; open: () => void; quote?: PdfQuote }) {
+  const url = useMedia(c)
+  return <PdfReader c={c} url={url} open={open} quote={quote} />
+}
 export const Face = memo(function Face({
   c,
   change,
   open,
+  quote,
   map = false,
 }: {
   c: Card
   change: (p: Partial<Card>) => void
   open: () => void
+  quote?: PdfQuote
   map?: boolean
 }) {
   const Icon = icons[c.kind] || NotebookPen,
@@ -178,6 +207,27 @@ export const Face = memo(function Face({
             <span key={i} title={v} style={{ background: v }} />
           ))}
         </div>
+      </div>
+    )
+  if (!map && c.mediaType === 'pdf')
+    return <InlinePdf key={c.assetId || c.url} c={c} open={open} quote={quote} />
+  if (!map && (c.mediaType === 'video' || c.mediaType === 'audio') && (c.assetId || c.url))
+    return (
+      <InlineMedia
+        key={JSON.stringify([c.mediaType, c.assetId, c.url, c.start, c.end])}
+        c={c}
+        open={open}
+      />
+    )
+  if (!map && ['image', 'video', 'audio', 'pdf'].includes(c.kind) && !c.mediaType)
+    return (
+      <div className="pb-empty">
+        <b>{c.title || label(c.kind)}</b>
+        <button type="button" onPointerDown={stop} onDoubleClick={stop} onClick={() => open()}>
+          <Icon size={20} />
+          <strong>Add {c.kind === 'pdf' ? 'PDF' : c.kind}</strong>
+          <small>Choose a file or paste a link</small>
+        </button>
       </div>
     )
   if (visual)
@@ -236,33 +286,204 @@ export const Face = memo(function Face({
     </div>
   )
 })
-export function MediaPreview({ c }: { c: Card }) {
-  const url = useMedia(c)
-  if (!url) return <p>Preview unavailable. Attach a local file or check the source link.</p>
-  const playRange = {
-    onLoadedMetadata: (e: React.SyntheticEvent<HTMLMediaElement>) => {
-      const media = e.currentTarget
-      if (c.start != null && c.start < media.duration) media.currentTime = c.start
-    },
-    onTimeUpdate: (e: React.SyntheticEvent<HTMLMediaElement>) => {
-      const media = e.currentTarget
-      if (!media.paused && c.end != null && media.currentTime >= c.end) media.pause()
-    },
-    onPlay: (e: React.SyntheticEvent<HTMLMediaElement>) => {
-      const media = e.currentTarget
-      if (c.end != null && media.currentTime >= c.end) media.currentTime = c.start || 0
-    },
-  }
-  if (c.mediaType === 'video') return <video controls playsInline src={url} {...playRange} />
-  if (c.mediaType === 'audio') return <audio controls src={url} {...playRange} />
-  if (c.mediaType === 'pdf' && url.startsWith('blob:'))
-    return <iframe className="pdf" src={url} title="PDF" />
-  return <img src={url} referrerPolicy="no-referrer" alt={c.title} />
-}
 export function LockBadge() {
   return (
     <span className="lockBadge">
       <LockKeyhole size={13} />
     </span>
   )
+}
+
+function stop(e: React.SyntheticEvent) {
+  e.stopPropagation()
+}
+
+function elapsed(value?: number) {
+  if (value == null || !Number.isFinite(value)) return '–:––'
+  return clock(Math.floor(value)).replace(/^0(?=\d:)/, '')
+}
+
+function InlineMedia({ c, open }: { c: Card; open: () => void }) {
+  // Defer the blob lookup, URL creation and network access until an explicit Play.
+  const [requested, request] = useState(false)
+  const [muted, mute] = useState(false)
+  const src = useMedia(c, requested)
+  const player = usePlayback(c, src, true)
+  const { ref, events, active, busy, position, range } = player
+  const Media = c.mediaType === 'video' ? 'video' : 'audio'
+  const Icon = icons[c.kind]
+  const title = titleOf(c)
+  const poster = c.meta?.posterId
+  const posterURL =
+    Media === 'video' && typeof poster === 'string' && Object.hasOwn(frames, poster)
+      ? frames[poster]
+      : undefined
+  const failed = src === '' ? 'File missing. Reattach it in the editor.' : player.error
+  const loading = busy || (requested && src === undefined)
+  const action = active ? 'Pause' : loading ? 'Cancel' : 'Play'
+  const segment = c.start != null || c.end != null
+  const length = range.end == null ? undefined : Math.round((range.end - range.start) * 1000) / 1000
+  const current = Math.max(0, position - range.start)
+  const rangeLabel = segment ? clock(range.start) + ' – ' + (clock(range.end) || '…') : ''
+  function toggle() {
+    if (src) player.toggle()
+    else request(!requested)
+  }
+  return (
+    <div className={'pb-card pb-' + Media}>
+      <div className="pb-heading" title={title}>
+        <Icon size={16} />
+        <b>{title}</b>
+      </div>
+      {(segment || c.speaker) && (
+        <div className="pb-range">
+          {c.speaker && <span>{c.speaker}</span>}
+          {segment && <time title="In – Out">{rangeLabel}</time>}
+        </div>
+      )}
+      <div
+        className="pb-player"
+        role="group"
+        aria-label={label(c.mediaType!) + ' player for ' + title}
+        onPointerDown={stop}
+        onClick={stop}
+        onDoubleClick={stop}
+        onContextMenu={stop}
+        onKeyDown={(e) => {
+          if (e.key !== 'Escape') stop(e)
+        }}
+      >
+        <Media
+          ref={(node) => {
+            ref.current = node
+          }}
+          aria-label={title}
+          playsInline
+          muted={muted}
+          preload="none"
+          poster={posterURL}
+          src={src || undefined}
+          {...events}
+        />
+        {Media === 'video' && (
+          <button
+            type="button"
+            className="pb-screen"
+            aria-label={action + ' video'}
+            tabIndex={-1}
+            onClick={toggle}
+          >
+            {!requested && <Play size={23} fill="currentColor" />}
+          </button>
+        )}
+        {failed && (
+          <span className="pb-error" role="alert" title={failed}>
+            {failed}
+          </span>
+        )}
+        <div className="pb-controls">
+          <button type="button" title={action} aria-label={action} onClick={toggle}>
+            {loading ? (
+              <LoaderCircle size={16} className="pb-loading" />
+            ) : active ? (
+              <Pause size={16} fill="currentColor" />
+            ) : (
+              <Play size={16} fill="currentColor" />
+            )}
+          </button>
+          <time title={rangeLabel || clock(length)}>
+            <span>{elapsed(current)} / </span>
+            {length && length < 1 ? length + 's' : elapsed(length)}
+          </time>
+          <input
+            aria-label="Seek"
+            type="range"
+            step="any"
+            min={range.start}
+            max={range.end ?? range.start + 1}
+            disabled={!src || !length || !Number.isFinite(length) || !!range.error}
+            value={position}
+            aria-valuetext={clock(position)}
+            onChange={(e) => player.seek(e.currentTarget.valueAsNumber)}
+          />
+          <button
+            type="button"
+            title={muted ? 'Unmute' : 'Mute'}
+            aria-label={muted ? 'Unmute' : 'Mute'}
+            onClick={() => mute(!muted)}
+          >
+            {muted ? <VolumeX size={16} /> : <Volume2 size={16} />}
+          </button>
+          <button
+            type="button"
+            title="Expand player"
+            aria-label="Expand player"
+            onClick={() => {
+              ref.current?.pause()
+              open()
+            }}
+          >
+            <Maximize2 size={15} />
+          </button>
+        </div>
+      </div>
+      {(c.body || c.translation) && (
+        <div className="pb-caption">
+          {c.body && <p title={c.body}>{c.body}</p>}
+          {c.translation && <p title={c.translation}>{c.translation}</p>}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function ExpandedPlayer({ c, src }: { c: Card; src: string }) {
+  const { ref, events, error } = usePlayback(c, src, false)
+  const Media = c.mediaType === 'video' ? 'video' : 'audio'
+  return (
+    <>
+      <Media
+        ref={(node) => {
+          ref.current = node
+        }}
+        controls
+        playsInline
+        preload="metadata"
+        src={src}
+        aria-label={titleOf(c)}
+        onKeyDown={(e) => {
+          if (e.key !== 'Escape') stop(e)
+        }}
+        {...events}
+      />
+      {error && <p role="alert">{error}</p>}
+    </>
+  )
+}
+
+export function MediaPreview({ c }: { c: Card }) {
+  const url = useMedia(c)
+  if (url === undefined) return <p>Loading media…</p>
+  if (!url) return <p>Preview unavailable. Attach a local file or check the source link.</p>
+  if (c.mediaType === 'video' || c.mediaType === 'audio')
+    return <ExpandedPlayer c={c} src={url} key={c.id} />
+  if (c.mediaType === 'pdf') {
+    const source = pdfSource(url)
+    if (source === 'external')
+      return (
+        <a className="pb-document" href={url} target="_blank" rel="noopener noreferrer">
+          <ArrowUpRight size={16} /> Open PDF
+        </a>
+      )
+    if (source !== 'local') return <p>Use an HTTPS link or attach a PDF file.</p>
+    return (
+      <>
+        <PdfReader c={c} url={url} />
+        <a className="pb-document" href={url} download={titleOf(c).replace(/\.pdf$/i, '') + '.pdf'}>
+          <Download size={16} /> Download PDF
+        </a>
+      </>
+    )
+  }
+  return <img src={url} referrerPolicy="no-referrer" alt={c.title} />
 }

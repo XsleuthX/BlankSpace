@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ArrowUpRight, Check, Focus, Group, Layers, Minus, Plus, Sparkles, Ungroup } from 'lucide-react'
 import { titleOf, type Board, type Card } from './model'
-import { inside, isFrame, members } from './groups'
+import { captureTargets, isFrame, members } from './groups'
 type Action = (name: string, id: string) => void
 export function GroupFields({
   c,
@@ -16,9 +16,7 @@ export function GroupFields({
 }) {
   const [q, set] = useState('')
   const children = b.cards.filter((n) => n.groupId === c.id)
-  const captured = b.cards.filter(
-    (n) => !n.locked && !n.groupId && n.id !== c.id && inside(n, c) && !isFrame(n),
-  )
+  const captured = captureTargets(b.cards, c)
   const unavailable = new Set([c.id])
   let parent = c.groupId
   while (parent && !unavailable.has(parent)) {
@@ -41,7 +39,8 @@ export function GroupFields({
         </b>
       </div>
       <small>
-        Drag a card into the frame to join. Drag it outside to remove it. Locked cards stay in place.
+        Move or resize this frame over free cards. Release to add the highlighted cards. Drag a card in or
+        out to change its group.
       </small>
       <div className="wrap">
         <button className="control" onClick={() => action('Fold', c.id)}>
@@ -95,7 +94,7 @@ export function GroupFields({
       {captured.length > 0 && (
         <button className="control" onClick={() => action('Capture', c.id)}>
           <Group />
-          Include {captured.length} inside frame
+          Include {captured.length} touching {captured.length === 1 ? 'card' : 'cards'}
         </button>
       )}
       <label>
@@ -174,7 +173,7 @@ export function GroupHeader({ c, count, action }: { c: Card; count: number; acti
         !count && (
           <div className="groupHint">
             <Check size={15} />
-            Drag cards here to group them
+            Move over cards or drag them here
           </div>
         )
       )}

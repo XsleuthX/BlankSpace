@@ -53,15 +53,15 @@
   height: 34px;
   border-radius: 10px;
 }
-.addMenu > div:nth-child(2) .nodeEmblem {
+.addMenu > .section-Research .nodeEmblem {
   color: #087564;
   background: #dff7f1;
 }
-.addMenu > div:nth-child(3) .nodeEmblem {
+.addMenu > .section-Production .nodeEmblem {
   color: #3761a5;
   background: #e7effe;
 }
-.addMenu > div:nth-child(4) .nodeEmblem {
+.addMenu > .section-Essentials .nodeEmblem {
   color: #a46114;
   background: #fff1cd;
 }
@@ -366,5 +366,172 @@
   .inspector-claim,
   .inspector-scene {
     width: min(40vw, 380px);
+  }
+}
+
+.assetLinks,
+.cardOptions[open] > div,
+.address {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.assetLinks > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.assetLinks .control {
+  font-size: 13px;
+  min-height: 36px;
+}
+.assetLinks svg {
+  width: 16px;
+}
+.inscroll fieldset label,
+.address :is(input, .inline),
+.assetLinks select {
+  min-width: 0;
+}
+.inscroll .address small[role='alert'] {
+  color: #c53f51;
+}
+.cardOptions {
+  padding: 12px 0;
+  border-block: 1px solid var(--line);
+}
+.cardOptions > summary {
+  font-size: 14px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.cardOptions[open] > div {
+  padding-top: 12px;
+  gap: 15px;
+}
+.inspector .panelFoot .anotherCard {
+  padding: 8px;
+  min-width: 32px;
+}
+.addMenu .section-Media .nodeEmblem {
+  color: #b64466;
+  background: #ffe3eb;
+}
+.captureText {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.captureText textarea {
+  font-weight: 400;
+  flex: 1;
+  resize: none;
+  min-height: 49px;
+  min-width: 0;
+  line-height: 1.35;
+  max-height: 72px;
+}
+.captureText button {
+  font-size: 14px;
+  flex: none;
+  height: 44px;
+}
+.dialog.add {
+  width: min(910px, 100%);
+}
+.addMenu .nodeGrid button {
+  text-align: left;
+}
+@media (min-width: 761px) {
+  .addMenu {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: start;
+    gap: 16px 10px;
+  }
+  .addMenu > div {
+    min-width: 0;
+    grid-column: span 2;
+  }
+  .addMenu > .section-Structure,
+  .addMenu > .section-Essentials {
+    grid-column: span 1;
+    grid-row: 2;
+  }
+  .addMenu .section-Research .nodeGrid,
+  .addMenu .section-Media .nodeGrid {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .addMenu .section-Production .nodeGrid {
+    grid-template-columns: repeat(5, 1fr);
+  }
+  .addMenu .nodeGrid button {
+    padding: 10px;
+    gap: 8px;
+  }
+  .addMenu .nodeGrid small {
+    font-size: 12px;
+  }
+  .addMenu .section-Production .nodeGrid small {
+    font-size: 11.5px;
+  }
+  .addMenu .nodeGrid .nodeEmblem {
+    width: 28px;
+    height: 28px;
+  }
+  .addMenu .wrap {
+    margin-top: 2px;
+    border-top: 1px solid var(--line);
+    padding-top: 12px;
+  }
+  .addMenu .wrap button {
+    font-size: 13px;
+  }
+}
+@media (max-width: 760px) {
+  .addMenu {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .addMenu > .section-Essentials {
+    grid-row: 3;
+  }
+  .addMenu .nodeGrid small {
+    display: none;
+  }
+  .addMenu .nodeGrid button {
+    min-height: 45px;
+    padding: 11px 6px 10px 10px;
+  }
+  .addMenu .nodeGrid .nodeEmblem {
+    top: 10px;
+  }
+  .addMenu h4 {
+    margin-bottom: 6px;
+  }
+  .addMenu .captureText button {
+    font-size: 12px;
+    padding: 8px;
+  }
+  .addMenu .captureText textarea {
+    font-size: 16px;
+    min-height: 66px;
+  }
+  .inspector .panelFoot {
+    gap: 4px;
+    padding-inline: 8px;
+  }
+  .inspector .panelFoot button {
+    font-size: 13px;
+    padding: 8px;
+    min-height: 40px;
+  }
+}
+@media (max-width: 365px) {
+  .inspector .panelFoot button svg {
+    display: none;
+  }
+  .inspector .panelFoot button.anotherCard svg {
+    display: block;
   }
 }

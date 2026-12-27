@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import {
   canvasLayout,
   canvasPatch,
+  captureAssignments,
+  captureTargets,
   erase,
   fitFrame,
   frameSelection,
@@ -118,4 +120,166 @@ test('A timeline dropped from the toolbar cannot obscure an imported interview g
   const free = { ...n, x: -880, y: 0 }
   assert.deepEqual(openPosition(items, free), { x: -880, y: 0 })
   assert.deepEqual(openPosition(items, { ...n, ...placed }), placed)
+})
+
+test('A moving frame catches a partial overlap without moving the target on release', () => {
+  const badge = { sourceId: 'interview' }
+  const g = { ...frame(), x: -800 }
+  const q = card({
+    id: 'new',
+    kind: 'quote',
+    title: 'Evidence',
+    x: 515,
+    y: 120,
+    w: 190,
+    h: 90,
+    parentId: 'story',
+    meta: badge,
+    start: 42,
+    end: 46,
+  })
+  const old = card({ id: 'old', x: -725, y: 104, groupId: g.id })
+  const b = {
+    ...fresh(),
+    cards: [g, old, q, card({ id: 'story', x: 1500 })],
+    edges: [{ id: 'wire', from: 'old', to: 'new', c1: { x: -618, y: 182 }, c2: { x: 580, y: 172 } }],
+  }
+  const original = structuredClone(b)
+  const patch = new Map([
+    [g.id, { x: 0, y: 0 }],
+    [old.id, { x: 75, y: 104 }],
+  ])
+  const preview = captureAssignments(b.cards, patch)
+  assert.deepEqual([...preview], [['new', 'frame']])
+  const released = canvasPatch(b, patch)
+  const updated = get(released.cards, g.id)
+  assert.equal(get(released.cards, old.id).x, 75)
+  assert.deepEqual(get(released.cards, q.id), { ...q, groupId: g.id })
+  assert.ok(updated.x + updated.w >= q.x + q.w + 24)
+  assert.deepEqual(released.edges[0].c1, { x: 182, y: 182 })
+  assert.deepEqual(released.edges[0].c2, b.edges[0].c2)
+  assert.deepEqual(b, original, 'one board snapshot still restores geometry, membership and links')
+
+  const movedAgain = canvasPatch(released, new Map([[g.id, { x: 24, y: 36 }]]))
+  assert.equal(get(movedAgain.cards, q.id).x, 539)
+  assert.equal(get(movedAgain.cards, q.id).y, 156)
+  assert.deepEqual(movedAgain.edges[0].c2, { x: 604, y: 208 })
+  assert.equal(get(movedAgain.cards, q.id).parentId, 'story')
+  assert.equal(get(movedAgain.cards, q.id).meta, badge)
+  assert.equal(get(released.cards, q.id).x, 515)
+})
+
+test('Resize adds only touching cards in the preview, with no cascading fit or stale candidates', () => {
+  const cards = [
+    frame(),
+    card({ id: 'right', x: 600, y: 175, w: 200, h: 100 }),
+    card({ id: 'bottom', x: 20, y: 479.5, w: 100, h: 80 }),
+    card({ id: 'neighbour', x: 625, y: 320, w: 90, h: 50 }),
+  ]
+  const b = { ...fresh(), cards }
+  const resize = new Map([['frame', { w: 600, h: 480 }]])
+  const ids = [...captureAssignments(cards, resize).keys()]
+  assert.deepEqual(ids, ['right', 'bottom'])
+  const released = canvasPatch(b, resize, true)
+  assert.deepEqual(
+    released.cards.filter((c) => c.groupId === 'frame').map((c) => c.id),
+    ids,
+  )
+  assert.equal(released.cards[0].x + released.cards[0].w, 824)
+  assert.equal(released.cards[0].h, 583.5)
+  assert.equal(get(released.cards, 'neighbour').groupId, undefined)
+  assert.deepEqual([...captureAssignments(cards, new Map([['frame', { w: 580, h: 455 }]]))], [])
+  assert.equal(
+    canvasPatch(b, new Map([['frame', { w: 580, h: 455 }]]), true).cards.some((c) => c.groupId),
+    false,
+  )
+})
+
+test('Touching another group, a locked card or a grouped member cannot capture or nest them', () => {
+  const outer = { ...frame('other'), x: 400, y: -30, w: 900, h: 600 }
+  const cards = [
+    frame(),
+    outer,
+    card({ id: 'held', groupId: 'other', x: 650, y: 185 }),
+    card({ id: 'locked', locked: true, x: 640, y: 195 }),
+    card({ id: 'free', x: 645, y: 190 }),
+  ]
+  const patch = new Map([['frame', { x: 555, y: 20 }]])
+  const changed = canvasPatch({ ...fresh(), cards }, patch)
+  assert.deepEqual([...captureAssignments(cards, patch)], [['free', 'frame']])
+  assert.deepEqual(
+    captureTargets(cards, { ...cards[0], x: 555, y: 20 }).map((c) => c.id),
+    ['free'],
+  )
+  assert.equal(changed.cards[0].groupId, undefined)
+  assert.equal(changed.cards[1], outer)
+  assert.equal(changed.cards[2].groupId, 'other')
+  assert.equal(changed.cards[3].groupId, undefined)
+  assert.equal(changed.cards[4].groupId, 'frame')
+  for (const other of [
+    { ...frame(), locked: true },
+    { ...frame(), meta: { frame: true, folded: true } },
+  ]) {
+    assert.deepEqual(captureTargets(cards, { ...other, x: 555 }), [])
+    assert.equal(captureAssignments([other, ...cards.slice(1)], patch).size, 0)
+    assert.equal(
+      get(canvasPatch({ ...fresh(), cards: [other, ...cards.slice(1)] }, patch).cards, 'free').groupId,
+      undefined,
+    )
+  }
+})
+
+test('Workflow scope restricts automatic capture while omitted members still follow a frame', () => {
+  const g = frame(),
+    child = { ...frame('child'), groupId: g.id, x: 50, y: 80, w: 335, h: 280 }
+  const cards = [
+    g,
+    child,
+    card({ id: 'nested', groupId: child.id, x: 80, y: 155 }),
+    card({ id: 'hidden', x: 820, y: 50 }),
+    card({ id: 'inScope', x: 920, y: 100 }),
+  ]
+  const visible = [g, cards[4]]
+  const b = { ...fresh(), cards }
+  const patch = new Map([[g.id, { x: 700, y: 0 }]])
+  const result = canvasPatch(b, patch, false, visible)
+  assert.equal(get(result.cards, 'hidden').groupId, undefined)
+  assert.equal(get(result.cards, 'inScope').groupId, g.id)
+  assert.equal(get(result.cards, 'nested').x, 780)
+  assert.equal(get(result.cards, 'child').x, 750)
+  assert.equal(get(result.cards, 'child').groupId, g.id)
+})
+
+test('No-op and multi-selection drags avoid attaching peers and give a target to one frame only', () => {
+  const g = frame()
+  const small = { ...frame('small'), x: 500, w: 300, h: 250 }
+  const untouched = card({ id: 'still', x: 40, y: 60 })
+  const selected = card({ id: 'selected', x: 45, y: 62 })
+  const cards = [g, small, untouched, selected]
+  const idle = new Map([[g.id, { x: 0, y: 0 }]])
+  assert.equal(captureAssignments(cards, idle).size, 0)
+  const patch = new Map([
+    [g.id, { x: 10, y: 0 }],
+    [small.id, { x: 20, y: 5 }],
+    [selected.id, { x: 50, y: 65 }],
+  ])
+  assert.deepEqual([...captureAssignments(cards, patch)], [['still', 'small']])
+  const result = canvasPatch({ ...fresh(), cards }, patch)
+  assert.equal(get(result.cards, 'still').groupId, small.id)
+  assert.equal(get(result.cards, 'selected').groupId, undefined)
+})
+
+test('Dragging a nested group uses only its outermost moving frame as the collector', () => {
+  const parent = frame(),
+    nested = { ...frame('inner'), groupId: parent.id, x: 35, y: 66, w: 255, h: 160 }
+  const cards = [parent, nested, card({ id: 'free', x: 835, y: 112 })]
+  const patch = new Map([
+    [parent.id, { x: 750 }],
+    [nested.id, { x: 785 }],
+  ])
+  assert.deepEqual([...captureAssignments(cards, patch)], [['free', parent.id]])
+  const result = canvasPatch({ ...fresh(), cards }, patch)
+  assert.equal(get(result.cards, 'free').groupId, parent.id)
+  assert.equal(get(result.cards, nested.id).x, 785)
+  assert.equal(get(result.cards, nested.id).groupId, parent.id)
 })

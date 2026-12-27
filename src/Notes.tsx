@@ -123,6 +123,7 @@ export function NoteEditor({ c, change }: Fields) {
         <textarea
           ref={ref}
           aria-label="Note text"
+          autoFocus={!c.body && !c.title}
           placeholder="Write a note or paste Markdown…"
           rows={7}
           value={body}

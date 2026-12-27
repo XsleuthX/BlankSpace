@@ -156,25 +156,99 @@ export function dropTarget(cards: Card[], c: Card, excluded: Set<string>) {
   )
   return candidates.sort((a, b) => a.w * a.h - b.w * b.h)[0]?.id || ''
 }
-// One undo entry includes geometry, membership, edge control points and the resized frames.
-export function canvasPatch(b: Board, patches: Map<string, Partial<Card>>, resize = false) {
-  const moved = new Set(patches.keys()),
-    grouped = b.cards.filter((c) => moved.has(c.id) && isFrame(c)).map((c) => c.id)
-  const excluded = members(b.cards, [...moved])
-  const locked = new Set(b.cards.filter((c) => c.locked).map((c) => c.id))
-  let cards = b.cards.map((c) => (patches.has(c.id) ? { ...c, ...patches.get(c.id) } : c))
-  const visible = canvasLayout(cards, []).cards.filter(isFrame)
-  const coupled = new Map<string, string>()
+type Patches = Map<string, Partial<Card>>
+
+// A dragged card uses its centre. A frame moved over a stationary card only needs
+// to touch its bounds, including contact along an edge, in canvas coordinates.
+export function captureTargets(cards: Card[], frame: Card) {
+  if (!isFrame(frame) || frame.locked || frame.meta?.folded) return []
+  return cards.filter(
+    (c) =>
+      !c.groupId &&
+      !c.locked &&
+      !isFrame(c) &&
+      c.x <= frame.x + frame.w &&
+      c.x + c.w >= frame.x &&
+      c.y <= frame.y + frame.h &&
+      c.y + c.h >= frame.y,
+  )
+}
+
+// Use the same proposed rectangles for live highlights and the final transaction.
+// Test exactly once, before fitting. A newly padded frame must not collect neighbours.
+export function captureAssignments(scope: Card[], patches: Patches) {
+  const targets = new Map<string, string>()
+  if (!patches.size) return targets
+  const frames: Card[] = []
+  for (const c of scope) {
+    const patch = patches.get(c.id)
+    if (!patch || !isFrame(c) || (c.groupId && patches.has(c.groupId))) continue
+    const next = { ...c, ...patch }
+    if (next.x !== c.x || next.y !== c.y || next.w !== c.w || next.h !== c.h) frames.push(next)
+  }
+  // On multi-select, prefer the smallest touching frame. Selection peers remain independent.
+  frames.sort((a, b) => a.w * a.h - b.w * b.h)
+  for (const frame of frames)
+    for (const target of captureTargets(scope, frame))
+      if (!patches.has(target.id) && !targets.has(target.id)) targets.set(target.id, frame.id)
+  return targets
+}
+
+// A workflow can display a frame without all its members. Preserve the offsets of
+// omitted members, recursively, without applying a second delta to visible cards.
+function includeHiddenMembers(cards: Card[], patches: Patches) {
+  const shifts = new Map<string, { x: number; y: number }>()
   for (const c of cards) {
-    if (!moved.has(c.id) || resize || (c.groupId && (moved.has(c.groupId) || locked.has(c.groupId))))
-      continue
-    const target = dropTarget(visible, c, excluded)
-    if ((c.groupId || '') !== target) coupled.set(c.id, target)
+    const patch = patches.get(c.id)
+    if (!patch || !isFrame(c) || c.locked) continue
+    shifts.set(c.id, { x: (patch.x ?? c.x) - c.x, y: (patch.y ?? c.y) - c.y })
+  }
+  if (!shifts.size) return patches
+  const children = new Map<string, Card[]>()
+  for (const c of cards) {
+    if (!c.groupId || c.locked || patches.has(c.id)) continue
+    const group = children.get(c.groupId) || []
+    group.push(c)
+    children.set(c.groupId, group)
+  }
+  const full = new Map(patches)
+  for (const [id, shift] of shifts) {
+    for (const c of children.get(id) || []) {
+      full.set(c.id, { x: c.x + shift.x, y: c.y + shift.y })
+      if (isFrame(c)) shifts.set(c.id, shift)
+    }
+  }
+  return full
+}
+
+// One undo entry includes geometry, membership, edge control points and the resized frames.
+export function canvasPatch(b: Board, changes: Patches, resize = false, scope: Card[] = b.cards) {
+  const byId = new Map(b.cards.map((c) => [c.id, c]))
+  const editable = new Map([...changes].filter(([id]) => byId.has(id) && !byId.get(id)?.locked))
+  if (!editable.size) return b
+  const patches = resize ? editable : includeHiddenMembers(b.cards, editable)
+  const moved = new Set(patches.keys())
+  let cards = b.cards.map((c) => (patches.has(c.id) ? { ...c, ...patches.get(c.id) } : c))
+  const coupled = captureAssignments(scope, editable)
+  if (!resize) {
+    const excluded = members(b.cards, [...moved])
+    const visible = canvasLayout(scope, []).cards.filter(isFrame)
+    for (const c of cards) {
+      if (!moved.has(c.id) || (c.groupId && (moved.has(c.groupId) || byId.get(c.groupId)?.locked))) continue
+      if (isFrame(c)) {
+        // Passing over another frame should not nest two independent groups. Existing
+        // nested groups can still be dragged out, or nested explicitly in the inspector.
+        const parent = c.groupId && byId.get(c.groupId)
+        if (parent && !inside(c, parent)) coupled.set(c.id, '')
+        continue
+      }
+      const target = dropTarget(visible, c, excluded)
+      if ((c.groupId || '') !== target) coupled.set(c.id, target)
+    }
   }
   if (coupled.size) cards = cards.map((c) => (coupled.has(c.id) ? { ...c, groupId: coupled.get(c.id) } : c))
-  if (resize) for (const id of grouped) cards = fitFrame(cards, id)
-  cards = fitAncestors(cards, [...moved])
-  const byId = new Map(b.cards.map((c) => [c.id, c]))
+  if (resize) for (const id of moved) if (isFrame(byId.get(id)!)) cards = fitFrame(cards, id)
+  cards = fitAncestors(cards, [...moved, ...coupled.keys()])
   const edges = b.edges.map((e) => {
     if (!e.c1 && !e.c2) return e
     const shift = (pt: Edge['c1'], id: string) => {
