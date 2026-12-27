@@ -1,0 +1,310 @@
+{
+  "format": "transcriber-project",
+  "version": 1,
+  "exportedAt": "2026-12-27T04:15:41.506Z",
+  "project": {
+    "v": 1,
+    "media": {
+      "asset_a47ad601-05ff-42f5-ad33-2060b0497369": {
+        "type": "local",
+        "name": "Tokyo after dark • Fictional interview.wav",
+        "url": null,
+        "offline": true,
+        "startTc": "01:00:00:00",
+        "duration": 14,
+        "clips": [
+          {
+            "id": "clip_46971689-e0c1-497d-a08c-270789d03898",
+            "in": 0.8,
+            "out": 3.8,
+            "label": "The last train",
+            "shot": "Interview",
+            "notes": ""
+          },
+          {
+            "id": "clip_23bfd73f-72e9-4324-84f4-4a8891849dab",
+            "in": 4.1,
+            "out": 6.4,
+            "label": "The question",
+            "shot": "Interview",
+            "notes": ""
+          },
+          {
+            "id": "clip_cae4ce91-4ee6-4124-95f7-a3e6329d3edc",
+            "in": 6.8,
+            "out": 12.6,
+            "label": "The first customer",
+            "shot": "Interview",
+            "notes": ""
+          }
+        ],
+        "words": [],
+        "cues": [
+          {
+            "id": "cue_731c9d4f-d64f-4ff9-9ee5-c3d89000bc0d",
+            "ws": null,
+            "we": null,
+            "textOverride": "末班车一走，店里就忙起来了。",
+            "startOverride": 0.8,
+            "endOverride": 3.8,
+            "speaker": "店主"
+          },
+          {
+            "id": "cue_eba10261-5a7a-449a-ae74-459ce7fc5924",
+            "ws": null,
+            "we": null,
+            "textOverride": "今晚谁第一个来？",
+            "startOverride": 4.1,
+            "endOverride": 6.4,
+            "speaker": "采访者"
+          },
+          {
+            "id": "cue_4a26a413-1d63-438f-b5ee-50aef75222d2",
+            "ws": null,
+            "we": null,
+            "textOverride": "给我们送面条的师傅。",
+            "startOverride": 6.8,
+            "endOverride": 8.8,
+            "speaker": "店主"
+          },
+          {
+            "id": "cue_cfc5b5ea-4536-4f49-8d3d-d42224477527",
+            "ws": null,
+            "we": null,
+            "textOverride": "他说，今天总算能坐下来吃碗面了。",
+            "startOverride": 9.1,
+            "endOverride": 12.6,
+            "speaker": "店主"
+          }
+        ],
+        "cuesB": [
+          {
+            "id": "cue_d8160ae4-58f1-4b02-bd39-24312a0cd44f_B",
+            "ws": null,
+            "we": null,
+            "textOverride": "Once the last train leaves, our rush begins.",
+            "startOverride": 0.8,
+            "endOverride": 3.8,
+            "speaker": "店主"
+          },
+          {
+            "id": "cue_368b0ecf-a2b9-405a-ace4-45a3f189b4dd_B",
+            "ws": null,
+            "we": null,
+            "textOverride": "Who came in first tonight?",
+            "startOverride": 4.1,
+            "endOverride": 6.4,
+            "speaker": "采访者"
+          },
+          {
+            "id": "cue_b406c6bc-3be2-4b97-bf55-92f0cfbf4e8a_B",
+            "ws": null,
+            "we": null,
+            "textOverride": "The man who delivers our noodles.",
+            "startOverride": 6.8,
+            "endOverride": 8.8,
+            "speaker": "店主"
+          },
+          {
+            "id": "cue_ff78c197-5226-4cc2-810a-2f9c425a8b4d_B",
+            "ws": null,
+            "we": null,
+            "textOverride": "He said he finally had time to sit down for a bowl.",
+            "startOverride": 9.1,
+            "endOverride": 12.6,
+            "speaker": "店主"
+          }
+        ]
+      }
+    },
+    "activeAsset": "asset_a47ad601-05ff-42f5-ad33-2060b0497369",
+    "rows": [
+      {
+        "id": "row_649da72a-5e42-424f-ae19-afe0700e2c6d",
+        "label": "The last train",
+        "cards": [
+          {
+            "id": "card_ad3f67dd-e3c8-4264-80c1-e4f493477065",
+            "title": "The last train",
+            "body": "末班车一走，店里就忙起来了。",
+            "notes": "",
+            "speaker": "店主",
+            "col": "video",
+            "cueRefs": [
+              "cue_731c9d4f-d64f-4ff9-9ee5-c3d89000bc0d"
+            ],
+            "sourceCueRefs": [
+              "cue_731c9d4f-d64f-4ff9-9ee5-c3d89000bc0d"
+            ],
+            "bodyManual": false,
+            "kind": "clip",
+            "label": "Interview",
+            "assetKey": "asset_a47ad601-05ff-42f5-ad33-2060b0497369",
+            "sin": 0.8,
+            "sout": 3.8,
+            "rangeMode": "manual",
+            "cueTrack": "A",
+            "libraryClipId": "clip_46971689-e0c1-497d-a08c-270789d03898"
+          }
+        ]
+      },
+      {
+        "id": "row_30d7df90-0416-4340-9373-1b0e504c1bdf",
+        "label": "The question",
+        "cards": [
+          {
+            "id": "card_7f90a8bf-dded-46e0-90ac-bcf37779e435",
+            "title": "The question",
+            "body": "今晚谁第一个来？",
+            "notes": "",
+            "speaker": "采访者",
+            "col": "video",
+            "cueRefs": [
+              "cue_eba10261-5a7a-449a-ae74-459ce7fc5924"
+            ],
+            "sourceCueRefs": [
+              "cue_eba10261-5a7a-449a-ae74-459ce7fc5924"
+            ],
+            "bodyManual": false,
+            "kind": "clip",
+            "label": "Interview",
+            "assetKey": "asset_a47ad601-05ff-42f5-ad33-2060b0497369",
+            "sin": 4.1,
+            "sout": 6.4,
+            "rangeMode": "manual",
+            "cueTrack": "A",
+            "libraryClipId": "clip_23bfd73f-72e9-4324-84f4-4a8891849dab"
+          }
+        ]
+      },
+      {
+        "id": "row_4dc5cfc1-a7d9-4d76-a888-909aceb9a25e",
+        "label": "The first customer",
+        "cards": [
+          {
+            "id": "card_a396d0ec-f5a8-429b-8dde-0e236c55a586",
+            "title": "The first customer",
+            "body": "给我们送面条的师傅。\n他说，今天总算能坐下来吃碗面了。",
+            "notes": "",
+            "speaker": "店主",
+            "col": "video",
+            "cueRefs": [
+              "cue_4a26a413-1d63-438f-b5ee-50aef75222d2",
+              "cue_cfc5b5ea-4536-4f49-8d3d-d42224477527"
+            ],
+            "sourceCueRefs": [
+              "cue_4a26a413-1d63-438f-b5ee-50aef75222d2",
+              "cue_cfc5b5ea-4536-4f49-8d3d-d42224477527"
+            ],
+            "bodyManual": false,
+            "kind": "clip",
+            "label": "Interview",
+            "assetKey": "asset_a47ad601-05ff-42f5-ad33-2060b0497369",
+            "sin": 6.8,
+            "sout": 12.6,
+            "rangeMode": "manual",
+            "cueTrack": "A",
+            "libraryClipId": "clip_cae4ce91-4ee6-4124-95f7-a3e6329d3edc"
+          }
+        ]
+      }
+    ],
+    "mtl": {
+      "tracks": [
+        {
+          "id": "V2",
+          "kind": "video",
+          "name": "V2",
+          "height": 46,
+          "locked": false,
+          "visible": true
+        },
+        {
+          "id": "V1",
+          "kind": "video",
+          "name": "V1",
+          "height": 46,
+          "locked": false,
+          "visible": true
+        },
+        {
+          "id": "A1",
+          "kind": "audio",
+          "name": "A1 Sync",
+          "height": 38,
+          "locked": false,
+          "visible": true
+        },
+        {
+          "id": "A2",
+          "kind": "audio",
+          "name": "A2 SFX",
+          "height": 32,
+          "locked": false,
+          "visible": true
+        },
+        {
+          "id": "A3",
+          "kind": "audio",
+          "name": "A3 VO",
+          "height": 32,
+          "locked": false,
+          "visible": true
+        },
+        {
+          "id": "A4",
+          "kind": "audio",
+          "name": "A4 Music",
+          "height": 32,
+          "locked": false,
+          "visible": true
+        },
+        {
+          "id": "SUB",
+          "kind": "subtitle",
+          "name": "Subtitle",
+          "height": 26,
+          "locked": false,
+          "visible": true
+        },
+        {
+          "id": "OVL",
+          "kind": "overlay",
+          "name": "Overlay",
+          "height": 26,
+          "locked": false,
+          "visible": true
+        }
+      ],
+      "clips": [
+        {
+          "id": "edit1",
+          "trackId": "A1",
+          "kind": "audio",
+          "assetKey": "asset_a47ad601-05ff-42f5-ad33-2060b0497369",
+          "title": "Opening sound bite",
+          "pin": 0,
+          "pout": 5.8,
+          "sin": 6.8,
+          "sout": 12.6,
+          "storyCardId": "card_a396d0ec-f5a8-429b-8dde-0e236c55a586",
+          "storyRowId": "row_4dc5cfc1-a7d9-4d76-a888-909aceb9a25e"
+        }
+      ],
+      "markers": []
+    },
+    "rules": {
+      "maxChars": 42,
+      "maxDur": 5.5,
+      "gapBreak": 0.7,
+      "targetCps": 17
+    },
+    "reviews": [],
+    "ui": {
+      "projectName": "Tokyo after dark · Fictional interview",
+      "ws": "story",
+      "track": "A",
+      "storyAudio": true
+    }
+  }
+}
