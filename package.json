@@ -1,14 +1,17 @@
 {
   "name": "blankspace-studio",
   "private": true,
-  "version": "2.0.0",
+  "version": "2.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "node --import tsx --test tests/*.test.ts",
-    "start": "node server.mjs"
+    "start": "node server.mjs",
+    "build:pages": "tsc --noEmit && vite build --mode pages && node scripts/verify-pages.mjs",
+    "check:pages": "node scripts/verify-pages.mjs",
+    "preview:pages": "vite preview --outDir docs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^6.0.0",

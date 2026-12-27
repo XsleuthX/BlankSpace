@@ -21,7 +21,10 @@ import {
   ChevronRight,
   ChevronDown,
 } from 'lucide-react'
-import { type Edge, type Card, type Point, bounds, clip, tree, branch, isAxis } from './model'
+import { type Edge, type Card, type Point, bounds, clip, tree, isAxis } from './model'
+import { canvasLayout, isFrame, moving, dropTarget } from './groups'
+import { TimelineFace } from './Timeline.tsx'
+import { GroupHeader } from './GroupFields'
 import { Face, LockBadge } from './Cards'
 export type Tool = 'select' | 'pan' | 'link'
 export interface Camera {
@@ -40,7 +43,7 @@ type Args = {
   edit: (id: string) => void
   open: (id: string) => void
   change: (id: string, p: Partial<Card>) => void
-  commit: (patch: Map<string, Partial<Card>>) => void
+  commit: (patch: Map<string, Partial<Card>>, resize: boolean) => void
   link: (id: string) => void
   edge: (e: Edge) => void
   action: (k: string, id: string) => void
@@ -126,7 +129,6 @@ type Drag = {
 function listRect(c: Card, rect: { l: number; r: number; t: number; b: number }) {
   return c.x + c.w >= rect.l && c.x <= rect.r && c.y + c.h >= rect.t && c.y <= rect.b
 }
-const isFrame = (c: Card) => c.kind === 'group' && (!c.meta?.app || !!c.meta?.frame) && !c.body
 export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
   const controls = useRef<HTMLDivElement>(null),
     pinned = useRef<Card | undefined>(undefined)
@@ -141,12 +143,10 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
   const [zoom, percent] = useState(100),
     [clipRect, setRect] = useState({ l: -1000, r: 2000, t: -1000, b: 2000 })
   const all = useMemo(
-    () =>
-      p.map
-        ? tree(p.cards, p.edges)
-        : { cards: p.cards, edges: p.edges, children: new Map<string, Card[]>() },
+    () => (p.map ? tree(p.cards, p.edges) : canvasLayout(p.cards, p.edges)),
     [p.cards, p.edges, p.map],
   )
+  const raw = useMemo(() => new Map(p.cards.map((c) => [c.id, c])), [p.cards])
   const base = useMemo(() => new Map(all.cards.map((c) => [c.id, c])), [all.cards])
   const visible = useMemo(() => all.cards.filter((c) => listRect(c, clipRect)), [all.cards, clipRect])
   const selected = new Set(p.selected),
@@ -211,10 +211,11 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
     const el = host.current!,
       list = ids?.length ? all.cards.filter((n) => ids.includes(n.id)) : all.cards
     const a = bounds(list),
-      w = el.clientWidth,
-      h = el.clientHeight,
-      small = w < 760
-    const side = small ? 32 : 204,
+      small = el.clientWidth <= 760,
+      inspector = !small && ids?.length ? el.parentElement?.querySelector('.inspector') : null,
+      w = el.clientWidth - (inspector ? inspector.clientWidth + 17 : 0),
+      h = el.clientHeight
+    const side = small ? 32 : inspector ? 120 : 204,
       top = small ? 98 : 99,
       bottom = small ? 155 : 119
     let z = list.length
@@ -225,7 +226,7 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
       camera.current = { x: small ? 25 : 115, y: top - a.y * z, z }
     } else
       camera.current = {
-        x: w / 2 - (a.x + a.w / 2) * z + (small ? 0 : 12),
+        x: w / 2 - (a.x + a.w / 2) * z + (small ? 0 : inspector ? 38 : 12),
         y: top + (h - top - bottom) / 2 - (a.y + a.h / 2) * z,
         z,
       }
@@ -336,9 +337,7 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
         if (!c.locked && !p.map && ids.includes(c.id)) {
           d.op = resize ? 'resize' : 'move'
           d.target = c
-          d.ids = new Set(ids)
-          const groups = ids.filter((id) => base.get(id)?.kind === 'group')
-          if (groups.length) for (const id of branch(p.cards, groups)) d.ids.add(id)
+          d.ids = resize ? new Set(ids) : moving(p.cards, ids)
         } else if (p.map && !add) p.select([c.id])
       }
     }
@@ -348,11 +347,14 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
     const m = new Map<string, Partial<Card>>()
     if (d.op === 'resize' && d.target) {
       const c = d.target
-      m.set(c.id, { w: Math.max(125, c.w + d.dx / d.zoom), h: Math.max(62, c.h + d.dy / d.zoom) })
+      m.set(c.id, {
+        w: Math.max(c.kind === 'timeline' ? 460 : isFrame(c) ? 240 : 145, c.w + d.dx / d.zoom),
+        h: Math.max(c.kind === 'timeline' ? 220 : isFrame(c) ? 100 : 80, c.h + d.dy / d.zoom),
+      })
     }
     if (d.op === 'move')
       for (const id of d.ids) {
-        const c = base.get(id)
+        const c = raw.get(id)
         if (c && !c.locked) m.set(id, { x: c.x + d.dx / d.zoom, y: c.y + d.dy / d.zoom })
       }
     return m
@@ -408,7 +410,7 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
       Math.abs(d.dx) + Math.abs(d.dy) > 2 &&
       ev.type !== 'pointercancel'
     )
-      p.commit(patches(d))
+      p.commit(patches(d), d.op === 'resize')
     preview(new Map())
     box(null)
   }
@@ -416,6 +418,10 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
     const c = base.get(id)
     return c && changes.has(id) ? { ...c, ...changes.get(id) } : c
   }
+  const dest =
+    drag.current?.op === 'move' && drag.current.target && changes.size
+      ? dropTarget(all.cards, lookup(drag.current.target.id)!, drag.current.ids)
+      : ''
   const selectedCard = p.selected.length === 1 ? lookup(p.selected[0]) : undefined
   useLayoutEffect(() => {
     pinned.current = selectedCard
@@ -466,7 +472,9 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
                   'tile ' +
                   c.kind +
                   (sel ? ' selected' : '') +
-                  (group ? ' frame' : '') +
+                  (group
+                    ? ' frame' + (c.meta?.folded ? ' folded' : '') + (dest === c.id ? ' receiving' : '')
+                    : '') +
                   (axis ? ' axisCard' : '') +
                   (p.map ? ' mapCard' : '') +
                   (c.meta?.cover ? ' hero' : '') +
@@ -494,7 +502,9 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
               >
                 <div className="face">
                   {group ? (
-                    <strong>{c.title}</strong>
+                    <GroupHeader c={c} count={all.children.get(c.id)?.length || 0} action={p.action} />
+                  ) : c.kind === 'timeline' && !p.map && !axis ? (
+                    <TimelineFace c={c} change={(v) => p.change(c.id, v)} edit={() => p.edit(c.id)} />
                   ) : (
                     <Face c={c} map={p.map} change={(v) => p.change(c.id, v)} open={() => p.open(c.id)} />
                   )}
@@ -510,7 +520,7 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
                     {c.collapsed ? <ChevronRight /> : <ChevronDown />}
                   </button>
                 )}
-                {sel && !c.locked && !p.map && !axis && (
+                {sel && !c.locked && !p.map && !axis && !(group && c.meta?.folded) && (
                   <b className="grip" onPointerDown={(ev) => start(ev, c, true)} />
                 )}
               </article>

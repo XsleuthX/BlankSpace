@@ -1,0 +1,370 @@
+.dialog.add {
+  width: min(650px, 100%);
+}
+.addMenu {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.addMenu h4 {
+  font-size: 13px;
+  color: var(--muted);
+  letter-spacing: 0.02em;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+.nodeGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.nodeGrid button {
+  padding: 11px;
+  min-width: 0;
+  align-items: center;
+  border: 1px solid var(--line);
+  justify-content: flex-start;
+  gap: 11px;
+  border-radius: 12px;
+  line-height: 1.35;
+}
+.nodeGrid b {
+  font-weight: 620;
+  font-size: 15px;
+}
+.nodeGrid button:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--hover);
+}
+.nodeGrid small {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 440;
+  line-height: 1.4;
+}
+.nodeEmblem {
+  color: var(--accent);
+  background: var(--tint);
+  display: grid;
+  place-content: center;
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+}
+.addMenu > div:nth-child(2) .nodeEmblem {
+  color: #087564;
+  background: #dff7f1;
+}
+.addMenu > div:nth-child(3) .nodeEmblem {
+  color: #3761a5;
+  background: #e7effe;
+}
+.addMenu > div:nth-child(4) .nodeEmblem {
+  color: #a46114;
+  background: #fff1cd;
+}
+.inspector {
+  width: min(400px, 96%);
+}
+.inspector-timeline,
+.inspector-claim,
+.inspector-scene {
+  width: min(430px, 96%);
+}
+.inscroll fieldset {
+  width: 100%;
+}
+.groupFields {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+.groupFields small {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.48;
+}
+.frameInfo {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 12px 14px;
+  font-size: 14px;
+  background: var(--tint);
+  border-radius: 10px;
+  color: var(--accent);
+}
+.memberList {
+  overflow: auto;
+  max-height: 215px;
+  flex-shrink: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 4px;
+}
+.memberList > div {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+.memberList > div + div {
+  border-top: 1px solid var(--line);
+}
+.memberList button:first-child {
+  justify-content: flex-start;
+  flex: 1;
+  min-width: 0;
+}
+.memberList svg {
+  flex-shrink: 0;
+  color: var(--accent);
+}
+.memberList span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+}
+.tile.frame {
+  box-shadow: none;
+  isolation: isolate;
+  border-style: solid;
+  border-width: 1.5px;
+  border-radius: 18px;
+}
+.tile.frame.selected {
+  z-index: 0;
+}
+.tile.frame.receiving {
+  outline: 4px solid #8961eb85;
+  outline-offset: 1px;
+  background: var(--tint) !important;
+}
+.frame .groupTitle {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-weight: 610;
+  padding: 8px 10px 8px 16px;
+  color: var(--ink);
+  font-size: 15px;
+}
+.frame .groupTitle b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 630;
+}
+.frame .groupTitle > svg {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+.frame .groupTitle span {
+  font-size: 12px;
+  font-weight: 620;
+  border-radius: 6px;
+  background: var(--paper);
+  padding: 2px 7px;
+  color: var(--muted);
+}
+.frame .groupTitle button {
+  margin-left: auto;
+  color: var(--ink);
+  padding: 5px;
+}
+.frame .groupTitle button:hover {
+  background: var(--paper);
+}
+.frame.folded {
+  background: var(--paper) !important;
+  box-shadow: var(--shadow);
+}
+.foldedLine {
+  font-size: 13px;
+  margin: -3px 18px 4px 41px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted);
+}
+.groupHint {
+  position: absolute;
+  top: 50%;
+  align-self: center;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.noteEditor {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.noteEditor textarea {
+  display: block;
+  width: 100%;
+  border: none;
+  border-radius: 0;
+  font-size: 15px;
+}
+.noteToolbar {
+  display: flex;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--line);
+  background: var(--ground);
+  padding: 4px;
+}
+.noteToolbar button {
+  padding: 8px;
+  flex: 1;
+}
+.noteToolbar button:hover {
+  background: var(--tint);
+}
+.mdNote {
+  font-size: 16px;
+  line-height: 1.46;
+  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-weight: 430;
+  letter-spacing: -0.2px;
+}
+.noteEditor > .mdNote {
+  padding: 13px;
+  min-height: 135px;
+}
+.mdNote mark {
+  color: #292317;
+  background: #ffe378;
+  padding: 0 2px;
+  border-radius: 2px;
+}
+.mdHeading {
+  font-size: 1.14em;
+  font-weight: 680;
+  line-height: 1.32;
+  margin-bottom: 5px;
+}
+.mdQuote {
+  border-left: 3px solid #896de5;
+  padding-left: 10px;
+  font-style: italic;
+  opacity: 0.88;
+}
+.mdRow {
+  padding-left: 20px;
+  position: relative;
+}
+.mdRow > b:first-child {
+  position: absolute;
+  left: 0;
+}
+.dialog .proposal p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.dialog.settings {
+  width: min(550px, 100%);
+}
+.mdNote a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: #876bec;
+}
+.dialogBody > .addMenu {
+  flex-shrink: 0;
+}
+@media (max-width: 760px) {
+  .inspector,
+  .inspector-timeline,
+  .inspector-claim,
+  .inspector-scene {
+    width: 100%;
+    max-height: 73dvh;
+  }
+  .inspector :is(input:not([type='checkbox']), select, textarea),
+  .dialog :is(input:not([type='checkbox']), select, textarea) {
+    font-size: 16px;
+  }
+  .scope button {
+    font-size: 13px;
+    padding: 6px 5px;
+  }
+  .scope span {
+    font-size: 13px;
+    margin-right: 4px;
+  }
+  .ask.expanded {
+    width: calc(100% - 24px);
+  }
+  .suggest .inline {
+    flex-wrap: wrap;
+  }
+  .tileTools {
+    max-width: calc(100vw - 14px);
+  }
+  .tileTools button {
+    min-width: 36px;
+  }
+  .dialog.add .panelTitle {
+    padding: 14px 16px;
+  }
+  .addMenu {
+    gap: 16px;
+  }
+  .nodeGrid {
+    gap: 7px;
+  }
+  .nodeGrid button {
+    flex-direction: column;
+    gap: 6px;
+    align-items: flex-start;
+    justify-content: flex-start;
+    position: relative;
+    padding: 11px;
+  }
+  .nodeGrid button .nodeEmblem {
+    width: 24px;
+    height: 24px;
+    position: absolute;
+    top: 9px;
+    left: 9px;
+    border-radius: 7px;
+  }
+  .nodeGrid b {
+    font-size: 14px;
+    padding-left: 29px;
+    display: block;
+  }
+  .nodeGrid small {
+    margin-top: 7px;
+    font-size: 12px;
+  }
+  .nodeGrid button > span + span {
+    width: 100%;
+  }
+  .nodeGrid button .nodeEmblem svg {
+    width: 16px;
+  }
+  .addMenu > .wrap button {
+    font-size: 13px;
+    padding: 8px;
+  }
+  .ask .suggest .inline small {
+    font-size: 12px;
+  }
+}
+@media (min-width: 761px) and (max-width: 1040px) {
+  .inspector,
+  .inspector-timeline,
+  .inspector-claim,
+  .inspector-scene {
+    width: min(40vw, 380px);
+  }
+}

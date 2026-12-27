@@ -1,0 +1,70 @@
+.ai-settings,
+.ai-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ai-panel {
+  border: 1px solid var(--line);
+  padding: 15px;
+  background: var(--ground);
+  border-radius: 12px;
+}
+.ai-row,
+.ai-row strong,
+.ai-enabled {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.ai-row {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.ai-row button {
+  font-size: 12px;
+  color: var(--accent);
+  padding: 3px;
+}
+.ai-row svg {
+  color: var(--accent);
+}
+.ai-enabled {
+  padding: 13px;
+  border: 1px solid var(--accent);
+  background: var(--tint);
+  color: var(--accent);
+  border-radius: 12px;
+  font-weight: 600;
+}
+.ai-enabled span {
+  min-width: 0;
+}
+.ai-enabled small {
+  margin-top: 3px;
+}
+.ai-settings .ai-error {
+  color: #b22c35;
+}
+.night .ai-settings .ai-error {
+  color: #ffb8b8;
+}
+.ai-settings .ai-feedback {
+  color: var(--accent);
+}
+.ai-settings .ai-spin {
+  animation: ai-spin 1s linear infinite;
+}
+@keyframes ai-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ai-settings .ai-spin {
+    animation: none;
+  }
+}

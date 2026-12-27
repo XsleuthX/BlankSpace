@@ -1,15 +1,49 @@
-# BlankSpace 2.0
+# BlankSpace 2.1
 
 BlankSpace is a local-first research canvas for video teams. Arrange interviews, questions, sources and visual references on one board. Switch between Canvas, Mind map, Table, Mood board and Workflow to work with the same cards.
 
 ## Open BlankSpace
 
-- **Release ZIP on Windows** — Extract the folder. Double-click `Start-BlankSpace.cmd` with Node.js 22.18 or newer installed. The local page opens at <http://127.0.0.1:4177/>. Keep the console open while you work.
-- **No setup** — Open `dist/index.html` from the ZIP or use the standalone HTML. Both include the fonts, illustrations and local planner. Browser storage for file URLs can vary. Export a project backup before closing.
-- **AI** — Start Ollama, run `Start-with-Ollama.cmd`, choose an installed model and enable it in Settings. See [AI.md](AI.md) for DeepSeek, other compatible endpoints and data limits. The server reads keys from its environment. No key is included.
-- **From source** — Run `npm ci`, `npm test`, `npm run build` and `npm start`. The Windows launcher will build if the distribution folder is missing. Use `npm run dev` during development. Start the Node server with the built app to test AI.
+- **Windows with OpenAI** — Extract the release ZIP, install Node.js 22.18 or newer and double-click `Start-with-OpenAI.cmd`. Enter the API key at the hidden prompt. In **Settings → Workflow planner**, select **OpenAI → Test & use model**. The test makes a small billable request. [AI setup](AI.md) covers the server, other providers and privacy.
+- **Local without AI** — Run `Start-BlankSpace.cmd`. It opens [BlankSpace on this computer](http://127.0.0.1:4177/). Alternatively, open `dist/index.html` in the release ZIP after extracting it. The single-file version includes fonts, illustrations and the local planner. Export a backup before closing, especially when using a file URL.
+- **GitHub Pages** — The compiled frontend is in `docs/`. See the [publishing guide](PAGES.md) for the branch settings, rebuild command and hosted API option.
+- **From source** — Use `npm ci`, `npm test`, `npm run build` and `npm start`. Use `npm run dev` while editing the frontend. Start the Node server with the built app to exercise local AI.
 
-Choose the board title to create a blank board, rename it, switch boards or browse templates. The opening Tokyo project uses fictional interviews and AI-generated reference images.
+Choose the board title to create a blank board, rename it, switch boards or browse templates. The Tokyo projects use fictional interviews and AI-generated reference images.
+
+## Try the Timeline and Group demo
+
+Open **+ → Timeline demo**. This creates a separate board. Click the **Interview** marker. Change its timecode and select **Use source start time** to bring back the quote’s original start. Select the linked title to reveal the quote. Drag the **Opening sequence** header and the two images and quote move with it. Collapse the group, expand it, or use **Ungroup and keep cards** to release its contents.
+
+### Timeline
+
+- **History** accepts years, months, dates and BCE dates. **Project** uses calendar dates. **Media** accepts a number of seconds, a clock time or a non-drop timecode such as `00:01:12:08`. Frame rates are 24, 25, 30, 50 and 60 fps. Switching to a different frame rate rounds frame-based values to the nearest new frame.
+- Choose **Add event**, fill in a title, time, details and source URL, then link cards or media. Open an attached file or copy the start of a linked clip. In **Equal spacing**, drag a marker to reorder events or use **Sort**. With **Proportional** spacing, dragging a marker changes its date or time.
+- After a Transcriber import, add a timeline. Choose **Use timed cards** to turn up to 24 unlinked quotes and clips into events at once. The editor shows the count. This replaces only the three untouched starter milestones. **Append** retains edits. Repeat for further batches. Times are relative to each recording, so two different interviews can start at zero. An event copies the excerpt when created and keeps a link to the source. Use the source-time button to resynchronise an edited start.
+- Importing a classic board preserves its original timeline shape. Choose **Upgrade timeline** on the inspector to migrate markers and linked groups. Dates will need to be entered for markers that have only a position.
+
+### Group
+
+Shift-click cards or Shift-drag a selection box. Use **Group** or **Ctrl/Cmd + G**. You can also create an empty group and drag cards into it, pick members by name or set **Canvas group** on a card. Drag a card outside its frame to detach. Double-click the frame to manage members, fit its bounds, collapse it, add a note or select the group for an AI prompt. Groups can nest. Locked cards stay in place.
+
+**Ctrl/Cmd + Shift + G** releases the selected group. Grouping leaves mind-map parents, evidence links and scene hierarchy intact. On touch screens use the **+** menu and the inspector controls.
+
+## Card editors
+
+| Card | What you can do |
+| --- | --- |
+| Note | Format text, make lists, quote a passage and preview Markdown. |
+| Task | Check off individual items, track progress, set a deadline, priority and assignee. |
+| Web link | Enter a URL and excerpt, extract text from a saved article, or record publication details. |
+| Reference and PDF | Add a page number and attribution, then copy the assembled citation. |
+| Question | Assign research, record an answer and change its status. |
+| Claim | Link supporting or contradicting evidence and record the review outcome. |
+| Quote and Clip | Edit speaker, original and translated lines, in and out points and producer notes. |
+| Scene | Plan a location, time of day, target duration and associated shots. |
+| Shot | Specify framing, angle, movement, lens and duration. Append camera details to a shot prompt. |
+| Story | Prepare a script and estimate reading time for English and Chinese text. |
+| Image, Video and Audio | Preview or replace the attachment and record media-specific details, credits and usage rights. |
+
 
 ## Try an interview-to-storyboard workflow
 
@@ -37,7 +71,7 @@ You can also start with a file input using “Import Transcriber, show only quot
 | BlankSpace 4.x | Reads original templates and saved boards. Rich text becomes plain text and website embeds become links. Keep an original copy for precise formatting and legacy features. |
 | Transcriber | Reads Transcriber project version 1 and supported older snapshots. Shows sources, cues grouped into passages, clips and Story rows. Exports new offline Story drafts. Relink the original media. Edited text can become a planned Story card instead of a source clip. |
 | First Cut | Reads portable version 3 and earlier shot lists, including supported inline images. The importer warns when browser-only files need relinking. Exports new version 3 storyboards with scene headings, prompts and image references. Generation history and settings stay in First Cut. |
-| CSV | Exports UTF-8 text with source links, groups, time ranges, speakers, tags and translations. |
+| CSV | Exports UTF-8 text with source links, group names, time ranges, speakers, tags and translations. Timeline events get their own rows with source links and frame rates. |
 
 **Save a backup with Export → BlankSpace project.** IndexedDB is local to a browser profile and origin. Hosted, file and localhost copies have different storage. Switching devices, clearing site data or changing ports requires a backup to transfer work. Use one editing tab per board. Large media can exhaust browser storage or memory when exporting JSON. If a save warning appears, export before closing. Remote images may contact their hosts when displayed.
 
@@ -48,8 +82,9 @@ The integrations exchange files. This release has no shared live editing, remote
 - `src/model.ts` defines the versioned card graph, layout helpers and workflow types.
 - `src/schema.ts`, `src/legacy.ts`, `src/firstcut.ts` and `src/transcriber.ts` parse project data separately from UI and browser storage.
 - `src/projects.ts` handles IndexedDB, media and downloads. `src/main.tsx` coordinates history, selection, views and input.
+- `src/timeline.ts`, `src/groups.ts` and `src/nodes.ts` contain the event, membership and editorial logic.
 - `src/Surface.tsx` handles pointer gestures, viewport culling and SVG connections. Cards, inspector, collections and the workflow panel have dedicated components.
-- `src/workflow.ts` constructs and advances reviewable steps. `server.mjs` is the optional loopback-only AI service.
+- `src/workflow.ts` constructs and advances reviewable steps. `server.mjs` is the optional local or hosted AI service.
 - `tests/` covers migrations, native file exchange, layouts, approval steps and model response validation. Provider tests use mock responses.
 
 The branch keeps the previous interface as `classic.html`. The original is also available on the [main branch](https://github.com/XsleuthX/BlankSpace/tree/main). Runtime dependency notices are in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).

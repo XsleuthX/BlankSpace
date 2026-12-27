@@ -1,3 +1,4 @@
+import { migrateGroups } from './groups'
 import {
   card,
   fresh,
@@ -51,6 +52,7 @@ function parseV2(r: any): Parsed {
       locked: !!n.locked,
       collapsed: !!n.collapsed,
       parentId: str(n.parentId) || undefined,
+      groupId: typeof n.groupId === 'string' ? n.groupId : undefined,
       speaker: str(n.speaker) || undefined,
       translation: str(n.translation) || undefined,
       start: Number.isFinite(n.start) ? n.start : undefined,
@@ -86,7 +88,7 @@ function parseV2(r: any): Parsed {
   return {
     title: str(r.title) || 'Imported board',
     source: 'BlankSpace V2',
-    cards,
+    cards: migrateGroups(cards),
     edges,
     flow,
     warnings: flow ? ['The imported workflow is ready for review. No steps ran automatically.'] : [],
@@ -97,14 +99,17 @@ export function parse(raw: any, name: string): Parsed {
   if (isFirstCut(raw) || isTranscriber(raw)) {
     const r = isFirstCut(raw) ? importFirstCut(raw, name) : importTranscriber(raw, name)
     if (!r.cards.length) throw Error('This project has no usable scenes or excerpts.')
-    return { ...r, cards: grid(r.cards.map((c) => ({ ...c, w: 290, h: c.mediaType ? 242 : 185 }))) }
+    return {
+      ...r,
+      cards: grid(r.cards.map((c) => ({ ...c, w: 290, h: c.mediaType || c.translation ? 242 : 185 }))),
+    }
   }
   if (isLegacy(raw)) {
     const res = importLegacy(raw, name)
     for (const c of res.cards) {
       if (c.kind === 'note' || c.kind === 'task') c.meta = { ...c.meta, legacyText: true }
     }
-    return res
+    return { ...res, cards: migrateGroups(res.cards) }
   }
   throw Error('Unrecognised project. Choose a BlankSpace, Transcriber or First Cut JSON export.')
 }

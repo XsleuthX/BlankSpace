@@ -1,3 +1,5 @@
+import { timelineSummary } from './timeline'
+import { nodeSummary } from './nodes'
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type DragEvent } from 'react'
 import {
   ArrowDown,
@@ -55,12 +57,16 @@ const hasPreview = (c: Card) => !!c.mediaType && !!(c.assetId || (c.mediaType !=
 const cardCount = (n: number) => n.toLocaleString() + (n === 1 ? ' card' : ' cards')
 
 function details(c: Card, byId: Map<string, Card>, index: number) {
-  const parent = c.parentId && byId.get(c.parentId)
+  const parent = (c.groupId && byId.get(c.groupId)) || (c.parentId && byId.get(c.parentId))
   const group = parent ? titleOf(parent) : typeof c.meta?.sceneName === 'string' ? c.meta.sceneName : ''
   const url = c.url ? web(c.url) : ''
   const host = url ? new URL(url).hostname.replace(/^www\./i, '') : ''
   const title = titleOf(c)
-  const summary = (c.title ? c.body : c.body.slice(title.length)).trim() || c.translation || host
+  const summary =
+    (c.title ? c.body : c.body.slice(title.length)).trim() ||
+    (c.kind === 'timeline' ? timelineSummary(c) : nodeSummary(c)) ||
+    c.translation ||
+    host
   return {
     c,
     index,
@@ -165,6 +171,7 @@ function CollectionView({ view, cards, all, selected, select, edit, change, open
         url,
         time(c),
         c.meta?.assetName,
+        c.kind === 'timeline' ? timelineSummary(c) : nodeSummary(c),
       ].some((s) => typeof s === 'string' && s.toLocaleLowerCase().includes(search))
     })
     if (order !== 'board')

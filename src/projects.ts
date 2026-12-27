@@ -1,3 +1,4 @@
+import { exportCSV } from './csv'
 import { createStore, get, set, setMany, delMany, keys, getMany } from 'idb-keyval'
 import { uid, web, type Board, type Card, type Output } from './model'
 import { exportFirstCut } from './firstcut'
@@ -104,14 +105,20 @@ export async function portable(cards: Card[]) {
     let media = c.media
     if (c.assetId) {
       const id = c.assetId
-      media = frames[id] || cache.get(id)
+      media = cache.get(id) || (Object.hasOwn(frames, id) ? frames[id] : undefined)
       if (!media) {
         const b = await getBlob(id)
         if (!b) throw Error('Missing file for ' + c.title + '. Relink the media before exporting.')
         media = await toURI(b)
         cache.set(id, media)
       }
-      if (!media.startsWith('data:')) media = await toURI(await (await fetch(media)).blob())
+      if (!media.startsWith('data:')) {
+        const response = await fetch(media)
+        if (!response.ok)
+          throw Error('Missing demo image. Reload the page while online and retry the export.')
+        media = await toURI(await response.blob())
+        cache.set(id, media)
+      }
     }
     out.push({ ...c, media, assetId: undefined })
   }
@@ -125,57 +132,10 @@ export function download(name: string, body: string, mime = 'application/json') 
   el.click()
   setTimeout(() => URL.revokeObjectURL(url), 60000)
 }
-function csvrow(...fields: unknown[]) {
-  return fields
-    .map((v) => {
-      const s = String(v ?? '')
-      return '"' + (/^[\s]*[=+@-]/.test(s) ? "'" : '') + s.replaceAll('"', '""') + '"'
-    })
-    .join(',')
-}
 export async function send(b: Board, which: Output | 'project', items: Card[]) {
   const name = b.title.trim() || 'BlankSpace'
   if (which !== 'project' && !items.length) throw Error('Choose at least one card.')
-  if (which === 'csv') {
-    const titles = new Map(b.cards.map((c) => [c.id, c.title]))
-    return download(
-      name + '.csv',
-      '\ufeff' +
-        [
-          csvrow(
-            'ID',
-            'Parent',
-            'Kind',
-            'Title',
-            'Content',
-            'Translation',
-            'Speaker',
-            'In (seconds)',
-            'Out (seconds)',
-            'URL',
-            'Tags',
-            'Done',
-          ),
-          ...items.map((c) =>
-            csvrow(
-              c.id,
-              titles.get(c.parentId || ''),
-              c.kind,
-              c.title,
-              c.body,
-              c.translation,
-              c.speaker,
-              c.start,
-              c.end,
-              c.url,
-              c.tags?.join(', '),
-              c.done,
-            ),
-          ),
-        ].join('\r\n'),
-      'text/csv;charset=utf-8',
-    )
-  }
+  if (which === 'csv') return download(name + '.csv', exportCSV(b.cards, items), 'text/csv;charset=utf-8')
   const data =
     which === 'firstcut'
       ? exportFirstCut(

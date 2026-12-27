@@ -1,6 +1,8 @@
 @echo off
 setlocal
 cd /d "%~dp0"
+set "BLANKSPACE_ALLOWED_ORIGIN="
+set "BLANKSPACE_ACCESS_TOKEN="
 where node >nul 2>&1
 if errorlevel 1 (
  echo Install Node.js 22.18 or newer, or open dist\index.html directly.

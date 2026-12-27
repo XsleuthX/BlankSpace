@@ -11,7 +11,6 @@ import {
   Redo2,
   Undo2,
   Plus,
-  Link2,
   ImagePlus,
   Upload,
   Download,
@@ -57,10 +56,29 @@ import {
   card,
   fresh,
   remap,
+  openPosition,
   web,
   titleOf,
 } from './model'
-import { sample } from './sample'
+import { sample, timelineDemo } from './sample'
+import { requestPlan } from './ai'
+import { AISettings } from './AISettings'
+import { timelineDefaults, timelineSummary } from './timeline'
+import { nodeSummary } from './nodes'
+import { AddMenu } from './AddMenu'
+import {
+  canvasPatch,
+  erase,
+  fitAncestors,
+  fitFrame,
+  frameSelection,
+  inside,
+  isFrame,
+  members,
+  migrateGroups,
+  reassign,
+  dropTarget,
+} from './groups'
 import {
   type Parsed,
   readBoard,
@@ -81,7 +99,6 @@ import {
   viewName,
   outputName,
   localPlan,
-  requestPlan,
   inputKind,
   analysisCards,
   applyAnalysis,
@@ -89,13 +106,14 @@ import {
 import { FlowPanel, examples } from './Flow'
 import { Surface, type Camera, type Tool } from './Surface'
 import { Inspector } from './Inspector'
-import { MediaPreview, label, icons } from './Cards'
+import { MediaPreview, label } from './Cards'
 import { Collections } from './Collections'
 import oldDemo from '../templates/Project/Demo.json'
 import oldMood from '../templates/Project/mood-board.json'
 import oldOutline from '../templates/Project/video-outline.json'
 import oldSub from '../templates/Project/Demo_DualSubMapper.json'
 import './app.css'
+import './studio.css'
 const templates = [
   ['Video Outline', oldOutline],
   ['Mood Board', oldMood],
@@ -274,7 +292,7 @@ function App() {
     }
     history.current = []
     future.current = []
-    update(b)
+    update({ ...b, cards: migrateGroups(b.cards) })
     setFocus(null)
     clearUI()
     viewTo(next)
@@ -285,13 +303,6 @@ function App() {
       .then((b) => switchBoard(b || sample()))
       .catch(() => switchBoard(sample()))
       .finally(() => setReady(true))
-    if (['localhost', '127.0.0.1'].includes(location.hostname))
-      fetch('/api/status')
-        .then((r) => r.json())
-        .then((r) => {
-          if (r.enabled && r.model) setAI(r.model)
-        })
-        .catch(() => {})
   }, [])
   useEffect(() => {
     if (!ready) return
@@ -317,8 +328,59 @@ function App() {
     const b = bref.current
     commit({ ...b, cards: b.cards.map((c) => (m.has(c.id) ? { ...c, ...m.get(c.id) } : c)) }, key)
   }
-  const change = (id: string, p: Partial<Card>, field = '') =>
-    patch(new Map([[id, p]]), field ? id + field : '')
+  function change(id: string, p: Partial<Card>, field = '') {
+    const before = bref.current,
+      old = before.cards.find((c) => c.id === id)
+    if (!old) return
+    if (p.kind && p.kind !== old.kind) {
+      const meta = { ...old.meta }
+      if (p.kind === 'timeline') {
+        const init = timelineDefaults()
+        p = { ...p, w: init.w, h: init.h, meta: { ...init.meta, ...meta }, color: undefined }
+      }
+      if (p.kind === 'group')
+        p = { ...p, w: Math.max(380, old.w), h: Math.max(265, old.h), meta: { ...meta, frame: true } }
+      if (old.kind === 'group' && isFrame(old) && before.cards.some((c) => c.groupId === id))
+        return toast('Ungroup the members before changing the group type.')
+    }
+    if (p.w || p.h) {
+      const cards = before.cards.map((c) => (c.id === id ? { ...c, ...p } : c))
+      commit({ ...before, cards: fitAncestors(cards, [id]) }, field ? id + field : '')
+    } else patch(new Map([[id, p]]), field ? id + field : '')
+  }
+  function makeGroup() {
+    if (!picked.length) {
+      add('group')
+      return
+    }
+    try {
+      const result = frameSelection(board.cards, picked)
+      commit({ ...board, cards: result.cards })
+      clearUI()
+      switchView('canvas')
+      select([result.group.id])
+      edit(result.group.id)
+      focusCards([result.group.id])
+    } catch (e) {
+      fail(e)
+    }
+  }
+  function ungroup(ids: string[]) {
+    const groups = ids.filter((id) => {
+      const n = index.get(id)
+      return n && isFrame(n) && !n.locked
+    })
+    if (!groups.length) return toast('Select an unlocked group on Canvas.')
+    const next = erase(board, groups)
+    commit(next)
+    clearUI()
+    select(
+      board.cards
+        .filter((n) => groups.includes(n.groupId || '') && !groups.includes(n.id))
+        .map((n) => n.id),
+    )
+    toast('Ungrouped. Cards and research links were kept.')
+  }
   function focusCards(ids: string[]) {
     requestAnimationFrame(() => requestAnimationFrame(() => cam.current?.fit(ids)))
   }
@@ -337,51 +399,85 @@ function App() {
           : kind === 'group'
             ? { title: 'New group', w: 412, h: 315, color: '#855cf0', meta: { frame: true } }
             : kind === 'timeline'
-              ? {
-                  title: 'Timeline',
-                  w: 460,
-                  h: 6,
-                  color: '#7662df',
-                  meta: { direction: 'h', timestamps: [60, 230, 400].map((x) => ({ x, y: 0, id: uid() })) },
-                }
-              : {}),
+              ? timelineDefaults()
+              : [
+                    'quote',
+                    'clip',
+                    'story',
+                    'question',
+                    'claim',
+                    'reference',
+                    'scene',
+                    'shot',
+                    'source',
+                  ].includes(kind)
+                ? { w: 300, h: 218 }
+                : {}),
       ...props,
     })
-    if (par) {
-      n.x = par.x + par.w + 92
-      n.y = par.y + board.cards.filter((c) => c.parentId === parent).length * 202
-    }
     const b = bref.current
+    let repositioned = false
+    if (!par) {
+      n.x = a.x - n.w / 2
+      n.y = a.y - n.h / 2
+      if (!at) {
+        const free = openPosition(b.cards, n)
+        repositioned = free.x !== n.x || free.y !== n.y
+        Object.assign(n, free)
+      }
+    }
+    if (par && isFrame(par)) {
+      if (par.locked) return toast('Unlock the group first.')
+      n.parentId = undefined
+      n.groupId = par.id
+      const siblings = b.cards.filter((s) => s.groupId === par.id)
+      n.x = par.x + 24
+      n.y = siblings.reduce((v, s) => Math.max(v, s.y + s.h + 20), par.y + 59)
+    } else if (par) {
+      n.x = par.x + par.w + 92
+      n.y = b.cards
+        .filter((c) => c.parentId === parent)
+        .reduce((y, c) => Math.max(y, c.y + c.h + 32), par.y)
+      if (par.groupId) n.groupId = par.groupId
+    } else if (!isFrame(n) && view === 'canvas' && at) n.groupId = dropTarget(b.cards, n, new Set())
+    const updated = [...b.cards, n].map((c) =>
+      c.id === parent ? { ...c, collapsed: false, meta: { ...c.meta, folded: false } } : c,
+    )
     commit({
       ...b,
-      cards: [...b.cards, n].map((c) => (c.id === parent ? { ...c, collapsed: false } : c)),
-      edges: parent ? [...b.edges, { id: uid(), from: parent, to: n.id }] : b.edges,
+      cards: fitAncestors(updated, [n.id]),
+      edges: n.parentId ? [...b.edges, { id: uid(), from: n.parentId, to: n.id }] : b.edges,
     })
     clearUI()
-    switchView(view === 'map' ? 'map' : 'canvas')
+    switchView(view === 'map' && !['group', 'timeline'].includes(kind) ? 'map' : 'canvas')
     select([n.id])
     edit(n.id)
-    if (parent || !activeView) focusCards(parent ? [parent, n.id] : [n.id])
+    if (repositioned || parent || !activeView || kind === 'timeline' || kind === 'group')
+      focusCards(parent ? [parent, n.id] : [n.id])
   }
   function remove(ids = picked) {
     const set = new Set(ids.filter((id) => !index.get(id)?.locked))
     if (!set.size) return toast('Unlock this card to delete it.')
-    commit({
-      ...board,
-      cards: board.cards
-        .filter((c) => !set.has(c.id))
-        .map((c) => (c.parentId && set.has(c.parentId) ? { ...c, parentId: undefined } : c)),
-      edges: board.edges.filter((e) => !set.has(e.from) && !set.has(e.to)),
-    })
+    commit(erase(board, [...set]))
     clearUI()
   }
   function duplicate(ids = picked) {
-    const selected = new Set(ids),
+    const selected = members(board.cards, ids),
       part = remap(
         board.cards.filter((c) => selected.has(c.id)),
         board.edges,
+        35,
+        35,
+        true,
       )
-    commit({ ...board, cards: board.cards.concat(part.cards), edges: board.edges.concat(part.edges) })
+    commit({
+      ...board,
+      cards: fitAncestors(
+        board.cards.concat(part.cards),
+        part.cards.map((c) => c.id),
+      ),
+      edges: board.edges.concat(part.edges),
+    })
     select(part.cards.map((c) => c.id))
     edit('')
     setFocus(null)
@@ -443,6 +539,77 @@ function App() {
     })
   }
   function action(k: string, id: string) {
+    const current = index.get(id)
+    if (k === 'Play') return open(id)
+    if (k === 'Add shot') return add('shot', undefined, id)
+    if (k === 'Parent' && active) return reparent(active.id, id)
+    if (k === 'Reveal' && current) {
+      const parents = new Set<string>()
+      let pid = current.groupId
+      while (pid && !parents.has(pid)) {
+        parents.add(pid)
+        pid = index.get(pid)?.groupId
+      }
+      if (board.cards.some((c) => parents.has(c.id) && c.meta?.folded))
+        commit({
+          ...board,
+          cards: board.cards.map((c) =>
+            parents.has(c.id) ? { ...c, meta: { ...c.meta, folded: false } } : c,
+          ),
+        })
+      switchView('canvas')
+      select([id])
+      edit(id)
+      focusCards([id])
+      return
+    }
+    if (['Support', 'Contradict', 'Unlink evidence'].includes(k) && active) {
+      const other = (e: Edge) =>
+        ((e.from === active.id && e.to === id) || (e.from === id && e.to === active.id)) &&
+        /^(supports|contradicts)$/i.test(e.label || '')
+      const edges = board.edges.filter((e) => !other(e))
+      if (k !== 'Unlink evidence' && current && id !== active.id)
+        edges.push({
+          id: uid(),
+          from: id,
+          to: active.id,
+          label: k === 'Support' ? 'Supports' : 'Contradicts',
+        })
+      return commit({ ...board, edges })
+    }
+    if (k === 'Fold' && current && !current.locked) {
+      select([id])
+      change(id, { meta: { ...current.meta, folded: !current.meta?.folded } })
+      return
+    }
+    if (k === 'Ungroup') return ungroup([id])
+    if (k === 'Fit group') {
+      commit({ ...board, cards: fitAncestors(fitFrame(board.cards, id, true), [id]) })
+      focusCards([id])
+      return
+    }
+    if (k === 'Ask group' || k === 'Summarise') {
+      const ids = members(board.cards, [id])
+      edit('')
+      select([...ids])
+      choose('Summarise these cards into a mind map with source links and open questions.')
+      if (!model) toast('Select a model in Settings to summarise this material.')
+      return
+    }
+    if (['Join', 'Detach', 'Capture', 'Move into'].includes(k) && active) {
+      const ids =
+        k === 'Capture'
+          ? board.cards
+              .filter((n) => n.id !== active.id && !n.groupId && !isFrame(n) && inside(n, active))
+              .map((n) => n.id)
+          : [k === 'Move into' ? active.id : id]
+      const destination = k === 'Detach' ? '' : k === 'Move into' ? id : active.id
+      const cards = reassign(board.cards, ids, destination)
+      if (cards === board.cards) return toast('Choose an unlocked group outside the current branch.')
+      commit({ ...board, cards })
+      if (destination) focusCards([destination])
+      return
+    }
     if (k === 'Edit') edit(id)
     if (k === 'Delete') remove([id])
     if (k === 'Duplicate') duplicate([id])
@@ -533,7 +700,14 @@ function App() {
         const n = items[0]
         change(attach.current, { assetId: n.assetId, mediaType: n.mediaType, media: undefined })
       } else {
-        commit({ ...b, cards: [...b.cards, ...items] })
+        if (position) for (const item of items) item.groupId = dropTarget(b.cards, item, new Set())
+        commit({
+          ...b,
+          cards: fitAncestors(
+            [...b.cards, ...items],
+            items.map((i) => i.id),
+          ),
+        })
         clearUI()
         switchView('canvas')
         select(items.map((n) => n.id))
@@ -618,7 +792,7 @@ function App() {
     working(true)
     const rev = board
     try {
-      const plan = model && !deferred ? await requestPlan(value, chosen) : localPlan(value)
+      const plan = model && !deferred ? await requestPlan(value, context) : localPlan(value)
       if (deferred) plan.notes = []
       if (rev !== bref.current) throw Error('This board changed. Review your selection and try again.')
       const flow: Flow = {
@@ -641,7 +815,18 @@ function App() {
       working(false)
     }
   }
-  const context = modal === 'analyze' ? analysisCards(board) : chosen
+  const context = (modal === 'analyze' ? analysisCards(board) : modal === 'confirmAI' ? chosen : []).map(
+    (c) => ({
+      ...c,
+      body: [
+        c.body,
+        c.translation && 'Translation — ' + c.translation,
+        c.kind === 'timeline' ? timelineSummary(c) : nodeSummary(c),
+      ]
+        .filter(Boolean)
+        .join('\n'),
+    }),
+  )
   async function analyze() {
     if (!ai || busy || !board.flow) return
     working(true)
@@ -721,6 +906,12 @@ function App() {
       if (modal || e.isComposing || /INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement).tagName)) return
       const mod = e.ctrlKey || e.metaKey,
         k = e.key.toLowerCase()
+      if (mod && k === 'g') {
+        e.preventDefault()
+        if (e.shiftKey) ungroup(picked)
+        else makeGroup()
+        return
+      }
       if (mod && k === 's') {
         e.preventDefault()
         void save(board)
@@ -925,10 +1116,13 @@ function App() {
               select(ids)
               edit('')
             }}
-            edit={edit}
+            edit={(id) => {
+              select([id])
+              edit(id)
+            }}
             change={change}
             open={open}
-            commit={(m) => patch(m)}
+            commit={(m, resize) => commit(canvasPatch(board, m, resize))}
             link={connect}
             edge={edgeEdit}
             action={action}
@@ -1008,6 +1202,9 @@ function App() {
             ) : (
               <>
                 <span>{picked.length} selected</span>
+                <button title="Group selection" onClick={makeGroup}>
+                  <Layers /> Group
+                </button>
                 <button onClick={() => duplicate()} title="Duplicate selection">
                   <Copy />
                 </button>
@@ -1041,6 +1238,12 @@ function App() {
             <div className="suggest">
               <div className="inline">
                 <strong>{model ? ai : 'Local rules'}</strong>
+                {model && (
+                  <button title="Include this board" onClick={() => select(board.cards.map((c) => c.id))}>
+                    All cards
+                  </button>
+                )}
+                {model && picked.length > 0 && <button onClick={() => select([])}>Clear</button>}
                 <small>
                   {model
                     ? picked.length + ' cards included'
@@ -1289,6 +1492,13 @@ function App() {
                     </span>
                     <Plus />
                   </button>
+                  <button className="option" onClick={() => switchBoard(timelineDemo())}>
+                    <Layers />
+                    <span>
+                      Night shift<small>Explore a media timeline with linked notes and grouped shots</small>
+                    </span>
+                    <Plus />
+                  </button>
                   {templates.map(([name, d]) => (
                     <button
                       className="option"
@@ -1428,7 +1638,7 @@ function App() {
                     [
                       ['transcriber', 'Offline Story draft with source references'],
                       ['firstcut', 'New storyboard with reference images'],
-                      ['csv', 'UTF-8 table with timestamps and bilingual text'],
+                      ['csv', 'Bilingual table with group names and one row per timeline event'],
                     ] as const
                   ).map(([k, t]) => (
                     <button
@@ -1572,75 +1782,31 @@ function App() {
                 </>
               )}
               {modal === 'add' && (
-                <>
-                  <div className="addGrid">
-                    <button onClick={() => goModal('link')}>
-                      <Link2 /> Web link
-                    </button>
-                    {(
-                      [
-                        'note',
-                        'task',
-                        'quote',
-                        'question',
-                        'claim',
-                        'scene',
-                        'shot',
-                        'story',
-                        'group',
-                        'timeline',
-                        'reference',
-                      ] as Kind[]
-                    ).map((k) => {
-                      const I = icons[k]
-                      return (
-                        <button key={k} onClick={() => add(k)}>
-                          <I />
-                          {label(k)}
-                        </button>
-                      )
-                    })}
-                  </div>
-                  <div className="wrap">
-                    <button className="control" onClick={() => goModal('templates')}>
-                      Templates
-                    </button>
-                    <button className="control" onClick={() => goModal('help')}>
-                      Shortcuts
-                    </button>
-                  </div>
-                </>
+                <AddMenu
+                  picked={picked.length}
+                  create={(k) => {
+                    if (k === 'source') return goModal('link')
+                    if (k === 'media') {
+                      show(null)
+                      picker('media')
+                      return
+                    }
+                    if (k === 'group') return makeGroup()
+                    add(k)
+                  }}
+                  templates={() => goModal('templates')}
+                  help={() => goModal('help')}
+                  demo={() => switchBoard(timelineDemo())}
+                />
               )}
               {modal === 'settings' && (
                 <>
-                  <h3>Workflow planner</h3>
-                  <button
-                    className={'option ' + (!model ? 'active' : '')}
-                    onClick={() => setModelEnabled(false)}
-                  >
-                    <GitBranch />
-                    <span>
-                      Local rules<small>Offline commands for layouts, outlines and file handoffs</small>
-                    </span>
-                    {!model && <Check />}
-                  </button>
-                  <button
-                    className={'option ' + (model ? 'active' : '')}
-                    disabled={!ai}
-                    onClick={() => setModelEnabled(true)}
-                  >
-                    <Sparkles />
-                    <span>
-                      {ai || 'AI server offline'}
-                      <small>
-                        {ai
-                          ? 'Uses the prompt and selected card text with your approval.'
-                          : 'Run the Node launcher with DeepSeek or Ollama to enable AI.'}
-                      </small>
-                    </span>
-                    {model && <Check />}
-                  </button>
-                  <p>Use the included AI.md setup guide. No API key is stored in this browser.</p>
+                  <AISettings
+                    onChange={(label) => {
+                      setAI(label)
+                      setModelEnabled(!!label)
+                    }}
+                  />
                   <button
                     className="control"
                     onClick={() => {
@@ -1659,7 +1825,7 @@ function App() {
                     <ChevronRight />
                   </button>
                   <small>
-                    BlankSpace 2.0 · {status}. Download a project backup before changing browsers or
+                    BlankSpace 2.1 · {status}. Download a project backup before changing browsers or
                     clearing site data.
                   </small>
                 </>
@@ -1667,9 +1833,9 @@ function App() {
               {(modal === 'confirmAI' || modal === 'analyze') && (
                 <>
                   <p>
-                    The configured model will receive your prompt and the title, kind, ID and body of{' '}
-                    {context.length} included cards. Long fields will be truncated. Media files and
-                    unselected cards stay here.
+                    The selected model will receive your prompt and the IDs, types, text, translations and
+                    editorial fields of {context.length} included cards. Long fields will be truncated.
+                    Media files and unselected cards stay here.
                   </p>
                   <details>
                     <summary>Review prompt and text</summary>
@@ -1715,6 +1881,7 @@ function App() {
                       ['N / T', 'Add a sticky note or text card'],
                       ['Tab / Enter', 'Child or sibling in Mind map'],
                       ['F', 'Fit selection or board'],
+                      ['Ctrl / ⌘ + G', 'Group selection · add Shift to ungroup'],
                       ['Ctrl / ⌘ + D', 'Duplicate selection'],
                       ['Ctrl / ⌘ + Z', 'Undo · add Shift to redo'],
                       ['Ctrl / ⌘ + K', 'Open workflow prompt'],

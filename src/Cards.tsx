@@ -1,3 +1,5 @@
+import { Markdown } from './Notes'
+import { NodeSummary } from './NodeFields'
 import { useEffect, useState, memo } from 'react'
 import {
   Lightbulb,
@@ -184,6 +186,7 @@ export const Face = memo(function Face({
         <Photo c={c} open={open} />
         <div className={'caption ' + (cover ? 'cover' : '')}>
           <b>{titleOf(c)}</b>
+          {!map && c.kind !== 'image' && <NodeSummary c={c} />}
           {c.body && !map && <p>{c.body}</p>}
         </div>
       </>
@@ -203,7 +206,10 @@ export const Face = memo(function Face({
           {c.title || label(c.kind)}
         </b>
       )}
-      {c.kind === 'task' && !map ? (
+      {!map && <NodeSummary c={c} />}
+      {c.kind === 'note' && !map && !c.meta?.legacyText && c.body ? (
+        <Markdown value={c.body} />
+      ) : c.kind === 'task' && !map ? (
         <Tasks c={c} change={change} />
       ) : (
         c.body && (
@@ -233,8 +239,22 @@ export const Face = memo(function Face({
 export function MediaPreview({ c }: { c: Card }) {
   const url = useMedia(c)
   if (!url) return <p>Preview unavailable. Attach a local file or check the source link.</p>
-  if (c.mediaType === 'video') return <video controls playsInline src={url} />
-  if (c.mediaType === 'audio') return <audio controls src={url} />
+  const playRange = {
+    onLoadedMetadata: (e: React.SyntheticEvent<HTMLMediaElement>) => {
+      const media = e.currentTarget
+      if (c.start != null && c.start < media.duration) media.currentTime = c.start
+    },
+    onTimeUpdate: (e: React.SyntheticEvent<HTMLMediaElement>) => {
+      const media = e.currentTarget
+      if (!media.paused && c.end != null && media.currentTime >= c.end) media.pause()
+    },
+    onPlay: (e: React.SyntheticEvent<HTMLMediaElement>) => {
+      const media = e.currentTarget
+      if (c.end != null && media.currentTime >= c.end) media.currentTime = c.start || 0
+    },
+  }
+  if (c.mediaType === 'video') return <video controls playsInline src={url} {...playRange} />
+  if (c.mediaType === 'audio') return <audio controls src={url} {...playRange} />
   if (c.mediaType === 'pdf' && url.startsWith('blob:'))
     return <iframe className="pdf" src={url} title="PDF" />
   return <img src={url} referrerPolicy="no-referrer" alt={c.title} />

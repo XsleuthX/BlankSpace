@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { advance, inputKind, localPlan, requestPlan, scope, steps, validPlan } from '../src/workflow.ts'
+import { advance, inputKind, localPlan, scope, steps, validPlan } from '../src/workflow.ts'
 import {
   bounds,
   branch,
@@ -181,10 +181,26 @@ test('Empty inputs, explicit imports and empty matches do not silently widen sco
   assert.equal(fromNothing.edges.length, 2)
 })
 
+import { connectAI, requestPlan, disconnectAI } from '../src/ai.ts'
+async function connectMock() {
+  const real = globalThis.fetch
+  const model = { id: 'openai' as const, model: 'gpt-5.4-mini' }
+  globalThis.fetch = async () => Response.json({ ok: true, provider: model.id, model: model.model })
+  try {
+    await connectAI(
+      { base: 'https://planner.example', token: 'fake-test-token-for-connecting-to-provider' },
+      model,
+    )
+  } finally {
+    globalThis.fetch = real
+  }
+}
 test('AI requests send bounded text context and reject oversized requests before any network call', async (t) => {
+  await connectMock()
+  t.after(disconnectAI)
   let sent: any
   const fetchMock = t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
-    assert.equal(url, '/api/plan')
+    assert.equal(url, 'https://planner.example/api/plan')
     assert.equal(init.method, 'POST')
     sent = JSON.parse(String(init.body))
     return Response.json(simple)
@@ -214,6 +230,8 @@ test('AI requests send bounded text context and reject oversized requests before
 })
 
 test('AI plans with invalid draft references or a failed response cannot be executed', async (t) => {
+  await connectMock()
+  t.after(disconnectAI)
   const mock = t.mock.method(globalThis, 'fetch', async () =>
     Response.json({ ...simple, notes: [{ title: 'Self', body: '', parent: 0 }] }),
   )

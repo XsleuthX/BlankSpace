@@ -223,24 +223,3 @@ export function applyAnalysis(b: Board, plan: Plan, provider: string): Board {
     },
   }
 }
-export async function requestPlan(prompt: string, context: Card[]) {
-  if (context.some((c) => c.id.length > 200)) throw Error('One card ID exceeds the model input limit.')
-  const selected = context.slice(0, 100)
-  const data = selected.map((c) => ({
-    id: c.id.slice(0, 200),
-    kind: c.kind,
-    title: c.title.slice(0, 500),
-    body: c.body.slice(0, 5000),
-  }))
-  if (context.length > 100 || JSON.stringify(data).length > 77000)
-    throw Error('Select fewer cards for this AI request (max 100 cards and 77,000 characters).')
-  const response = await fetch('/api/plan', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ prompt, context: data }),
-  })
-  const result = await response.json()
-  if (!response.ok || !validPlan(result))
-    throw Error(result?.error || 'The model returned an invalid plan. Try again.')
-  return result as Plan
-}

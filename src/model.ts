@@ -27,6 +27,7 @@ export type Card = {
   h: number
   color?: string
   parentId?: string
+  groupId?: string
   locked?: boolean
   done?: boolean
   collapsed?: boolean
@@ -146,25 +147,34 @@ export function branch(cards: Card[], ids: string[]) {
   for (const id of out) for (const k of links.get(id) || []) out.add(k)
   return out
 }
-export function remap(cards: Card[], edges: Edge[], dx = 30, dy = 30) {
+export function remap(cards: Card[], edges: Edge[], dx = 30, dy = 30, sameBoard = false) {
   const m = new Map(cards.map((c) => [c.id, uid()]))
+  const ref = (key: unknown) =>
+    typeof key === 'string' ? m.get(key) || (sameBoard ? key : undefined) : undefined
+  const metadata = (c: Card) => {
+    if (!c.meta) return c.meta
+    const { events, timestamps, sourceId } = c.meta
+    const meta = { ...c.meta }
+    if (typeof sourceId === 'string' && m.has(sourceId)) meta.sourceId = m.get(sourceId)
+    if (Array.isArray(events))
+      meta.events = events.map((t) => ({
+        ...t,
+        id: uid(),
+        cardIds: Array.isArray(t?.cardIds) ? t.cardIds.map(ref).filter(Boolean) : [],
+      }))
+    if (Array.isArray(timestamps))
+      meta.timestamps = timestamps.map((t) => ({ ...t, id: uid(), linkedGroupId: ref(t?.linkedGroupId) }))
+    return meta
+  }
   return {
     cards: cards.map((c) => ({
       ...c,
       id: m.get(c.id)!,
-      parentId: m.get(c.parentId || ''),
+      parentId: ref(c.parentId),
+      groupId: c.groupId === '' ? '' : ref(c.groupId),
       x: c.x + dx,
       y: c.y + dy,
-      meta: Array.isArray(c.meta?.timestamps)
-        ? {
-            ...c.meta,
-            timestamps: (c.meta.timestamps as any[]).map((t) => ({
-              ...t,
-              id: uid(),
-              linkedGroupId: m.get(t?.linkedGroupId),
-            })),
-          }
-        : c.meta,
+      meta: metadata(c),
     })),
     edges: edges
       .filter((e) => m.has(e.from) && m.has(e.to))
@@ -249,4 +259,43 @@ export function tree(cards: Card[], edges: Edge[]) {
     if (visible.has(to) && visible.has(from) && !linked.has(from + '|' + to))
       mapEdges.push({ id: 'parent' + to, from, to })
   return { cards: out, edges: mapEdges, children }
+}
+
+// Keep a toolbar-created card near the camera centre without covering source material.
+// Check only the two lines through the proposed centre, even on very large boards.
+export function openPosition(cards: Card[], n: Card, gap = 38): Point {
+  const spans: Record<'x' | 'y', [number, number][]> = { x: [], y: [] }
+  for (const c of cards) {
+    const l = c.x - n.w - gap,
+      r = c.x + c.w + gap,
+      t = c.y - n.h - gap,
+      b = c.y + c.h + gap
+    if (t < n.y && n.y < b) spans.x.push([l, r])
+    if (l < n.x && n.x < r) spans.y.push([t, b])
+  }
+  const best = { x: n.x, y: n.y }
+  let min = Infinity
+  for (const axis of ['y', 'x'] as const) {
+    const start = n[axis]
+    let lo = Infinity,
+      hi = -Infinity
+    for (const [a, b] of spans[axis].sort((a, b) => a[0] - b[0])) {
+      if (a >= hi) {
+        if (lo < start && start < hi) break
+        lo = a
+      }
+      hi = Math.max(hi, b)
+    }
+    if (!(lo < start && start < hi)) return { x: n.x, y: n.y }
+    for (const value of [lo, hi]) {
+      const cost = Math.abs(start - value)
+      if (cost < min) {
+        min = cost
+        best.x = n.x
+        best.y = n.y
+        best[axis] = value
+      }
+    }
+  }
+  return best
 }

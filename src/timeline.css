@@ -1,0 +1,495 @@
+/* Sized in canvas coordinates. The surrounding camera supplies zoom. */
+.tlFace,
+.tlCompact {
+  --tl-muted: var(--muted);
+  --tl-line: var(--line);
+  --tl-accent: var(--accent);
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  line-height: 1.35;
+  color: var(--ink);
+}
+.tile.tinted :is(.tlFace, .tlCompact) {
+  --tl-muted: #595967;
+  --tl-line: #39345026;
+  --tl-accent: #5d36cf;
+  color: #282631;
+}
+.tlHead,
+.tlFoot,
+.tlHead div,
+.tlCompact div {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.tlHead {
+  flex: none;
+  padding: 10px 16px 10px 19px;
+  border-bottom: 1px solid var(--tl-line);
+  height: 50px;
+}
+.tlHead > svg,
+.tlCompact > svg {
+  color: var(--tl-accent);
+}
+.tlHead b,
+.tlFoot span,
+.tlLinked span,
+.tlCompact b {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  min-width: 0;
+  flex: 1;
+}
+.tlHead b {
+  font-size: 16px;
+  font-weight: 660;
+  letter-spacing: -0.42px;
+}
+.tlHead span,
+.tlFoot span,
+.tlCompact span {
+  font-size: 12px;
+  color: var(--tl-muted);
+}
+.tlHead div {
+  gap: 1px;
+}
+.tlHead button {
+  padding: 6px;
+  color: var(--tl-muted);
+}
+.tlFoot {
+  padding: 5px 14px 7px 19px;
+  border-top: 1px solid var(--tl-line);
+  min-height: 41px;
+  flex: none;
+}
+.tlFoot button,
+.tlTools button,
+.tlSettings button,
+.tlActions button {
+  font-size: 12px;
+  font-weight: 610;
+  gap: 4px;
+  padding: 6px 7px;
+}
+.tlFoot button {
+  color: var(--tl-accent);
+}
+.tlCompact {
+  justify-content: center;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 15px;
+}
+.tlCompact b {
+  flex: none;
+  max-width: 100%;
+}
+.tlCompact div {
+  position: relative;
+  width: 100%;
+  justify-content: space-around;
+  margin-top: 9px;
+  gap: 1px;
+}
+.tlCompact div:before {
+  position: absolute;
+  height: 1px;
+  content: '';
+  inset: 50% 0 0;
+  background: var(--tl-line);
+}
+.tlCompact i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  position: relative;
+}
+.tlScroll {
+  margin: 0 16px;
+  flex: 1;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: var(--tl-line) transparent;
+  min-height: 0;
+  cursor: crosshair;
+  overscroll-behavior: contain;
+}
+.tlRail {
+  height: 100%;
+  position: relative;
+}
+.tlLine {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  top: 50%;
+  height: 2px;
+  transform: translateY(-50%);
+  background: color-mix(in srgb, var(--tl-muted) 50%, transparent);
+}
+.tlLine:before {
+  content: '';
+  position: absolute;
+  inset: -4px 0;
+  background: repeating-linear-gradient(to right, var(--tl-muted) 0 1px, transparent 1px 18px);
+  opacity: 0.34;
+}
+.tlLine:after {
+  content: '';
+  position: absolute;
+  right: -1px;
+  top: -3px;
+  width: 6px;
+  height: 6px;
+  border-right: 2px solid var(--tl-muted);
+  border-top: 2px solid var(--tl-muted);
+  transform: rotate(45deg);
+}
+.tlUnscheduled {
+  position: absolute;
+  top: 10%;
+  bottom: 10%;
+  border-left: 1px dashed var(--tl-muted);
+  opacity: 0.45;
+}
+.tlStems {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.tlScroll .tlDot,
+.tlScroll .tlLabel,
+.tlScroll .tlEmpty {
+  position: absolute;
+  display: flex;
+  padding: 0;
+  left: 50%;
+  border-radius: 8px;
+  cursor: grab;
+  touch-action: none;
+}
+.tlScroll .tlEmpty {
+  top: 50%;
+  transform: translate(-50%, -50%);
+  cursor: pointer;
+  padding: 9px 13px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  color: var(--accent);
+}
+.tlScroll .tlDot:hover:not(:disabled) {
+  background: none;
+}
+.tlScroll .tlDot {
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 2;
+  width: 30px;
+  height: 30px;
+}
+.tlDot i {
+  border: 2px solid var(--paper);
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 46%, transparent);
+}
+.tlDot:hover i,
+.tlMark.chosen .tlDot i {
+  box-shadow: 0 0 0 4px color-mix(in srgb, currentColor 16%, transparent);
+}
+.tlScroll .tlLabel {
+  transform: translateX(-50%);
+  padding: 5px;
+  flex-direction: column;
+  gap: 2px;
+  width: 140px;
+  text-align: center;
+}
+.tlLabel.above {
+  bottom: 64%;
+}
+.tlLabel.below {
+  top: 64%;
+}
+.tlLabel small {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  color: var(--tl-muted);
+  font-size: 11px;
+  line-height: 16px;
+  letter-spacing: 0.02em;
+  font-weight: 550;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  max-width: 100%;
+  overflow: hidden;
+}
+.tlLabel small i {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+.tlLabel strong {
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: -0.28px;
+  line-height: 18px;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tlMark .tlLabel:active,
+.tlMark .tlDot:active {
+  cursor: grabbing;
+}
+.tlMark.chosen .tlLabel {
+  background: color-mix(in srgb, var(--tl-accent) 7%, transparent);
+}
+.tlPreview {
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  border-left: 2px dashed var(--tl-accent);
+  z-index: 4;
+  pointer-events: none;
+}
+.tlPreview span {
+  position: absolute;
+  top: 50%;
+  padding: 6px 11px;
+  transform: translate(-50%, -50%);
+  background: var(--violet);
+  border-radius: 7px;
+  color: #fff;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+}
+.tlEditor,
+.tlEvents {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  min-width: 0;
+  max-width: 100%;
+}
+.tlEditor {
+  padding-bottom: 15px;
+  border-bottom: 1px solid var(--line);
+}
+.tlModes,
+.tlSettings,
+.tlSelect,
+.tlTools,
+.tlColors,
+.tlActions,
+.tlLinked {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 5px;
+}
+.tlModes {
+  background: var(--hover);
+  border: 1px solid var(--line);
+  padding: 3px;
+  border-radius: 11px;
+  gap: 1px;
+}
+.tlModes button {
+  font-size: 13px;
+  flex: 1;
+  gap: 5px;
+  padding: 8px 3px;
+  line-height: 1.25;
+  font-weight: 570;
+  color: var(--muted);
+}
+.tlModes [aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--paper);
+  box-shadow: 0 1px 4px #2523341d;
+}
+.tlSettings select,
+.tlSelect select {
+  flex: 1;
+  width: 0;
+}
+.tlSettings select:first-child {
+  flex: 1.85;
+}
+.tlEditor select {
+  font-size: 13px;
+  padding-left: 10px;
+  padding-right: 23px;
+  min-height: 36px;
+}
+.tlSettings button,
+.tlTools button,
+.tlActions button {
+  padding: 8px;
+}
+.tlTools button,
+.tlLinked button:first-child {
+  color: var(--accent);
+}
+.tlTools {
+  justify-content: space-between;
+  letter-spacing: -0.3px;
+  font-size: 14px;
+}
+.tlTools button {
+  background: var(--tint);
+}
+.tlEvents {
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  padding: 11px;
+  box-shadow: 0 2px 7px #17192604;
+}
+.tlEvents label {
+  font-size: 13px;
+  gap: 5px;
+}
+.tlEvents :is(input:not([type='color']), textarea) {
+  font-size: 14px;
+  padding: 8px 10px;
+}
+.tlEvents textarea {
+  min-height: 64px;
+}
+.tlEvents input[aria-invalid='true'] {
+  border-color: #d54967;
+}
+.tlEvents small {
+  font-size: 12px;
+  line-height: 1.45;
+  margin-top: -7px;
+  color: var(--muted);
+}
+.tlEvents small.warning {
+  color: #ca3b52;
+}
+.tlSelect button {
+  padding: 7px 4px;
+}
+.tlColors {
+  gap: 7px;
+  justify-content: space-between;
+}
+.tlColors button,
+.tlEditor .tlColors input[type='color'] {
+  cursor: pointer;
+  padding: 0;
+  height: 24px;
+  width: 24px;
+  min-height: 24px;
+  border-radius: 50%;
+  color: white;
+  border: 0;
+  flex: none;
+}
+.tlEditor .tlColors input[type='color'] {
+  width: 29px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 1px;
+}
+.tlLinked {
+  background: var(--hover);
+  border-radius: 10px;
+}
+.tlLinked button {
+  padding: 7px;
+  font-size: 13px;
+}
+.tlLinked button:first-child {
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-start;
+}
+.tlActions {
+  flex-wrap: wrap;
+  gap: 0;
+  padding-top: 7px;
+  border-top: 1px solid var(--line);
+}
+.tlActions .dangerText {
+  margin-left: auto;
+}
+@media (max-width: 365px) {
+  .tlModes button {
+    font-size: 12px;
+  }
+  .tlModes button svg {
+    display: none;
+  }
+  .tlEditor .tlSettings select {
+    font-size: 12px;
+  }
+  .tlSettings button svg {
+    display: none;
+  }
+  .tlActions button {
+    padding: 6px;
+  }
+}
+.surface:is(.link, .pan) .tlFace {
+  pointer-events: none;
+}
+.surface.link .tlFace {
+  cursor: crosshair;
+}
+.tlHead > span {
+  white-space: nowrap;
+}
+@media (pointer: coarse) {
+  .tlTools button,
+  .tlActions button,
+  .tlSelect button,
+  .tlLinked button {
+    min-height: 36px;
+  }
+  .tlEditor input:not([type='color']),
+  .tlEditor textarea {
+    font-size: 16px;
+  }
+}
+.tlSources {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.tlSources button {
+  color: var(--accent);
+  font-weight: 610;
+  background: var(--tint);
+  min-height: 36px;
+  font-size: 13px;
+}
+.tlSources small {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.tlSources small svg {
+  color: var(--accent);
+}

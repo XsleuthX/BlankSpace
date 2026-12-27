@@ -1,3 +1,8 @@
+import { TimelineEditor } from './Timeline.tsx'
+import { NodeFields } from './NodeFields'
+import { NoteEditor, ReadSource } from './Notes'
+import { GroupFields, Membership } from './GroupFields'
+import { isFrame } from './groups'
 import {
   X,
   Link2,
@@ -40,7 +45,7 @@ export function Inspector({
     meta = c.meta || {}
   return (
     <aside
-      className="inspector panel"
+      className={'inspector panel inspector-' + c.kind}
       onKeyDown={(e) => {
         if (e.key === 'Escape') close()
       }}
@@ -87,32 +92,21 @@ export function Inspector({
               onChange={(e) => change({ title: e.target.value }, 'title')}
             />
           </label>
-          <label>
-            {c.kind === 'task'
-              ? 'Tasks · use [ ] or [x] per line'
-              : c.kind === 'shot'
-                ? 'Shot prompt'
-                : 'Content'}
-            <textarea rows={5} value={c.body} onChange={(e) => change({ body: e.target.value }, 'body')} />
-          </label>
-          {['quote', 'clip', 'story'].includes(c.kind) && (
-            <>
-              <label>
-                Speaker
-                <input
-                  value={c.speaker || ''}
-                  onChange={(e) => change({ speaker: e.target.value }, 'speaker')}
-                />
-              </label>
-              <label>
-                Translation
-                <textarea
-                  rows={3}
-                  value={c.translation || ''}
-                  onChange={(e) => change({ translation: e.target.value }, 'translation')}
-                />
-              </label>
-            </>
+
+          {c.kind === 'timeline' ? (
+            <TimelineEditor c={c} b={b} change={change} action={action} />
+          ) : isFrame(c) ? (
+            <GroupFields c={c} b={b} change={change} action={action} />
+          ) : c.kind === 'note' ? (
+            <NoteEditor c={c} change={change} />
+          ) : (
+            <NodeFields key={c.kind} c={c} b={b} change={change} action={action} />
+          )}
+          {['source', 'reference'].includes(c.kind) && <ReadSource c={c} change={change} />}
+          {['source', 'reference', 'story', 'quote', 'note'].includes(c.kind) && c.body.trim() && (
+            <button className="control" onClick={() => action('Summarise', c.id)}>
+              Summarise in workflow
+            </button>
           )}
           {Array.isArray(meta.cues) && !!meta.cues.length && (
             <details>
@@ -143,6 +137,7 @@ export function Inspector({
             <Paperclip />
             {c.assetId ? 'Replace media' : 'Attach media'}
           </button>
+          <Membership c={c} b={b} action={action} />
           <div className="fields">
             <label>
               Type
@@ -155,7 +150,7 @@ export function Inspector({
               </select>
             </label>
             <label>
-              Parent
+              Map parent
               <select value={c.parentId || ''} onChange={(e) => parent(e.target.value)}>
                 <option value="">None</option>
                 {b.cards

@@ -1,55 +1,69 @@
-# Optional local AI planning
+# BlankSpace 2.1 AI setup
 
-BlankSpace works without a model. To ask a model to suggest a workflow, start the included server and open [BlankSpace on this computer](http://127.0.0.1:4177/). The local server reads its configuration when it starts. It serves one built page and the planning API. It does not sync boards across browsers.
+**Local rules** run in the browser without an account. To plan with a model, connect the optional Node server. Opening the HTML file directly supports local rules. The Windows launchers open the app at [127.0.0.1 on port 4177](http://127.0.0.1:4177/). An HTTPS site such as GitHub Pages can use a separately hosted server.
 
-## Start the app
+The app starts in Local rules mode after reload. Model selection lasts for the current tab. A provider connection does not sync boards. Export a project backup before changing the browser, origin or port.
 
-Use Node.js 22.18 or newer. Open PowerShell in the folder containing `package.json`. If `dist/index.html` is already present, skip this build step.
+## Windows with OpenAI
 
-```powershell
+1. Install Node.js 22.18 or newer. Extract the whole project folder. Double-click **Start-with-OpenAI.cmd**.
+2. Enter your [OpenAI API key](https://platform.openai.com/api-keys) at the hidden PowerShell prompt. The launcher skips this prompt when `OPENAI_API_KEY` is already set. The prompt sets a temporary process variable. No key is written to the application or project files.
+3. Keep the terminal open. In **Settings → Workflow planner**, choose **OpenAI · gpt-5.4-mini** and select **Test & use model**.
+4. Select a few cards. Try “Summarise these interviews into three themes and list unresolved questions.” Check the selected text before submitting, then review the proposed source links and outputs.
+5. Choose **Local rules** to disconnect. Press Ctrl+C in the terminal to stop the server.
+
+The test sends one short, fixed request through the same planning endpoint without board content. It may incur API charges. Finding configured providers makes no model request. The OpenAI integration uses [GPT-5.4 mini](https://developers.openai.com/api/docs/models/gpt-5.4-mini) with Chat Completions, [strict JSON Schema](https://developers.openai.com/api/docs/guides/structured-outputs?api-mode=chat) and `store: false`. Review your organisation's provider agreements before submitting sensitive material.
+
+## Other platforms and providers
+
+Run commands from the folder containing `package.json`. If `dist/index.html` is missing, build once before setting credentials.
+
+```sh
 npm ci
 npm run build
 ```
 
-Choose one of the following options. Stop the server with Ctrl+C. Restart after changing settings. Set `$env:PORT = '4178'` before launch to change the port. Changing the host or port gives the browser a different local storage area, so export a backup first if you need to move a board.
+Set provider variables in the server environment and run `npm start`. Restart after changing settings. To choose another port, set `PORT` before launch. For local use leave both hosted access variables unset.
 
-### DeepSeek
+| Provider | Server environment |
+| --- | --- |
+| OpenAI | `OPENAI_API_KEY` connects only to the fixed OpenAI endpoint. |
+| DeepSeek | `DEEPSEEK_API_KEY` enables `deepseek-flash`. Existing `BLANKSPACE_API_KEY` configurations continue to use [DeepSeek](https://api-docs.deepseek.com/) by default. |
+| Ollama | Use **Start-with-Ollama.cmd** on Windows, or set `BLANKSPACE_OLLAMA_MODEL` to a model from `ollama list`. The local [Ollama endpoint](https://docs.ollama.com/api/openai-compatibility) defaults to `http://127.0.0.1:11434/v1`. |
+| Custom Chat Completions server | Set `BLANKSPACE_BASE_URL` to the HTTPS API base including the version path, `BLANKSPACE_MODEL` to its model and `BLANKSPACE_API_KEY` to its own key. The server appends `/chat/completions` where necessary. Loopback endpoints may use HTTP without a key. |
 
-With the default configuration, the server calls the [DeepSeek chat endpoint](https://api-docs.deepseek.com/) using `deepseek-flash`. Use the prompt below to keep the key out of your shell history.
+You can configure several providers together. Their names appear in the provider selector. An explicit compatible endpoint has priority over a dedicated variable for the same provider. Do not reuse the OpenAI key for a different provider.
 
-```powershell
-Remove-Item Env:BLANKSPACE_BASE_URL, Env:BLANKSPACE_MODEL -ErrorAction SilentlyContinue
-$secret = Read-Host 'DeepSeek API key' -AsSecureString
-$env:BLANKSPACE_API_KEY = [System.Net.NetworkCredential]::new('', $secret).Password
-try { npm start } finally {
-    Remove-Item Env:BLANKSPACE_API_KEY -ErrorAction SilentlyContinue
-    $secret.Dispose()
-}
+## Connect an HTTPS site such as GitHub Pages
+
+This is optional. The static site contains no provider keys. The server defaults to loopback mode and rejects requests from other origins. To enable a hosted API, deploy **server.mjs** as a separate Node service behind a managed HTTPS endpoint. It has no npm runtime dependencies.
+
+1. Run `node server.mjs` with Node.js 22.18 or newer. Use your host's assigned `PORT`. Keep the raw Node port private. The trusted HTTPS proxy must overwrite `X-Forwarded-Proto` with `https`, preserve `Origin` and `Authorization`, allow OPTIONS requests and permit response times of at least 90 seconds.
+2. Add provider credentials in the service's secret manager. Keep credentials out of Git, the static build, browser fields, URLs and logs.
+3. Set **both** access variables below. Providing just one or a malformed value stops startup. Hosted mode listens on the assigned port and exposes only the API. It does not serve the HTML page.
+4. On the HTTPS frontend, open **Settings → Workflow planner**. Enter the **server address** such as `https://planner.example.org` and the separate **BlankSpace access token**. If using a proxy prefix, enter the base including that prefix and configure the proxy to strip it. The app appends the API paths.
+5. Choose **Find providers**, pick a model and click **Test & use model**. Choose **Local rules** or reload the tab to forget the connection. To revoke a token server-side, replace it in the host's secret manager and restart.
+
+| Variable | Value |
+| --- | --- |
+| `BLANKSPACE_ALLOWED_ORIGIN` | One exact HTTPS origin, for example `https://xsleuthx.github.io`. Omit the repository path and trailing slash. Wildcards are rejected. All repositories on that hostname share the origin. Use a dedicated domain if they have different trust levels. |
+| `BLANKSPACE_ACCESS_TOKEN` | A separate random bearer token for the BlankSpace API. Use 32–256 URL-safe characters. Generate a fresh token locally with the command below and keep it private. Provider keys are rejected. |
+
+```sh
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 ```
 
-### Local Ollama
+The hosted API requires a matching origin and bearer on every data request. The unauthenticated browser preflight checks the exact origin, route, method and allowed headers. The frontend keeps the token in memory and omits cookies. This token grants access to every configured model and can incur charges. For an individual or small trusted pilot, rotate the token when access changes. For newsroom-wide deployment, add individual sign-in, revocation and quotas at an identity-aware gateway before inviting users. Restrict provider spending separately. The built-in limits of two simultaneous requests and 30 hosted attempts per minute are per server process.
 
-Start Ollama and use `ollama list` to find a model installed on your computer. Replace the example name with an installed local model. This uses Ollama's [OpenAI-compatible interface](https://docs.ollama.com/api/openai-compatibility).
+## API and privacy checks
 
-```powershell
-Remove-Item Env:BLANKSPACE_API_KEY -ErrorAction SilentlyContinue
-$env:BLANKSPACE_BASE_URL = 'http://127.0.0.1:11434/v1'
-$env:BLANKSPACE_MODEL = 'qwen3.5:9b'
-npm start
-```
+| Route | Behaviour |
+| --- | --- |
+| GET `/api/status` | Lists server-configured providers and model names without testing them. |
+| POST `/api/test` | Accepts only a provider choice. Sends a synthetic sample and validates the returned plan. |
+| POST `/api/plan` | Accepts a provider, prompt and text context. Returns a validated workflow proposal. |
 
-### Other compatible providers
-
-Set `BLANKSPACE_BASE_URL` to the provider's HTTPS API base, including any version path such as `/v1`. Set `BLANKSPACE_MODEL` to a chat model and `BLANKSPACE_API_KEY` to its key using the secure prompt above. The server appends `/chat/completions` if needed. Only loopback endpoints accept plain HTTP or no key. Keep credentials out of project files, browser settings and source control.
-
-## Review a plan
-
-Open [model status](http://127.0.0.1:4177/api/status) to check the configuration. An enabled status means the configuration was accepted. It does not test authentication or call the provider.
-
-For a first test, select a few interview cards and ask “Summarise these interviews into three themes and list unresolved questions in a mind map.” Review the proposed notes, source links and outputs before applying them.
-
-- The server sends the prompt and supplied card IDs, kinds, titles and body text to the configured provider. Text may contain confidential information. Use approved material and check the selected cards before requesting a model plan. Remote providers may charge for requests.
-- The browser sends up to 100 cards and limits the combined selection to 77,000 JSON characters. It sends up to 500 title characters and 5,000 body characters per card. The server limits prompts to 4,000 characters. Attached media and project settings are excluded.
-- The model cannot browse the web or run commands. It can propose filters, views, notes and handoffs. Draft requests are detected from the prompt, with support for English and Chinese. A view or export request alone should leave notes empty.
-- Each factual note needs an existing source ID. Notes without a source must be questions. These checks validate links and structure. Verify that the cited material actually supports each claim before publication.
-- If the model returns an invalid plan, try a shorter selection or ask for fewer notes. A model request times out after 90 seconds. The server does not retry automatically.
+- The browser sends the prompt and selected card IDs, kinds, titles and text. Review material such as translations, timing and timeline details included in card text. Media files, unselected cards and provider settings stay out of the model request.
+- The browser limits requests to 100 selected cards, 77,000 JSON characters of context, 500 title characters, 5,000 body characters per card and a 4,000-character prompt.
+- The planner has no web search, direct editing or publishing tools. Draft requests support English and Chinese. Notes need valid source IDs or an explicit question. Check the cited material yourself before publication. A valid reference alone cannot establish accuracy.
+- A timeout after 90 seconds ends the request. There is no automatic retry. Try fewer cards or a shorter prompt. For an unavailable provider, check its environment variables and restart the server. For hosted connection errors, check the exact frontend origin, HTTPS proxy and separate access token.
