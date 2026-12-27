@@ -461,7 +461,33 @@ function ExpandedPlayer({ c, src }: { c: Card; src: string }) {
   )
 }
 
-export function MediaPreview({ c }: { c: Card }) {
+function ZoomableImage({ c, url }: { c: Card; url: string }) {
+  const [zoom, set] = useState(false),
+    [failed, fail] = useState(false)
+  if (failed) return <p role="alert">Image unavailable. Check the link or attach the file again.</p>
+  return (
+    <div className={'bs-fullimage ' + (zoom ? 'native' : 'fit')} tabIndex={0}>
+      <img
+        src={url}
+        alt={titleOf(c)}
+        role="button"
+        title={zoom ? 'Fit image' : 'Zoom image'}
+        aria-label={zoom ? 'Fit image' : 'Zoom image'}
+        tabIndex={0}
+        onClick={() => set(!zoom)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault()
+            set(!zoom)
+          }
+        }}
+        onError={() => fail(true)}
+        referrerPolicy="no-referrer"
+      />
+    </div>
+  )
+}
+export function MediaPreview({ c, quote }: { c: Card; quote?: PdfQuote }) {
   const url = useMedia(c)
   if (url === undefined) return <p>Loading media…</p>
   if (!url) return <p>Preview unavailable. Attach a local file or check the source link.</p>
@@ -471,19 +497,22 @@ export function MediaPreview({ c }: { c: Card }) {
     const source = pdfSource(url)
     if (source === 'external')
       return (
-        <a className="pb-document" href={url} target="_blank" rel="noopener noreferrer">
-          <ArrowUpRight size={16} /> Open PDF
-        </a>
+        <>
+          <PdfReader c={c} url={url} quote={quote} />
+          <a className="pb-document" href={url} target="_blank" rel="noopener noreferrer">
+            <ArrowUpRight size={16} /> Open PDF
+          </a>
+        </>
       )
     if (source !== 'local') return <p>Use an HTTPS link or attach a PDF file.</p>
     return (
       <>
-        <PdfReader c={c} url={url} />
+        <PdfReader c={c} url={url} quote={quote} />
         <a className="pb-document" href={url} download={titleOf(c).replace(/\.pdf$/i, '') + '.pdf'}>
           <Download size={16} /> Download PDF
         </a>
       </>
     )
   }
-  return <img src={url} referrerPolicy="no-referrer" alt={c.title} />
+  return <ZoomableImage c={c} url={url} key={url} />
 }

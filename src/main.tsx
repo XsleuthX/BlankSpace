@@ -1,3 +1,5 @@
+import { MapTools, useMapView } from './MapTools'
+import { hasAsset, assetSummary } from './assets'
 import { PDFJump, type JumpRequest } from './PdfReader'
 import { childPosition } from './placement'
 import React, { useEffect, useRef, useState, useMemo, useCallback } from 'react'
@@ -42,6 +44,7 @@ import {
   SlidersHorizontal,
   GitBranch,
   ChevronLeft,
+  Focus,
   Sun,
   Moon,
 } from 'lucide-react'
@@ -82,6 +85,9 @@ import {
 import { AddMenu } from './AddMenu'
 import {
   canvasPatch,
+  groupLocks,
+  isLocked,
+  lockedByGroup,
   erase,
   fitAncestors,
   fitFrame,
@@ -227,6 +233,7 @@ function App() {
     generation = useRef(0),
     attach = useRef(''),
     importStep = useRef(false)
+  const [playlist, setPlaylist] = useState<string[]>([])
   const [pdfRequest, requestPage] = useState<JumpRequest>()
   const pendingSave = useRef(0)
   const index = useMemo(() => new Map(board.cards.map((c) => [c.id, c])), [board.cards])
@@ -238,6 +245,16 @@ function App() {
     const ids = new Set(focus)
     return focus ? board.cards.filter((c) => ids.has(c.id)) : board.cards
   }, [board.cards, focus])
+  const locks = useMemo(() => groupLocks(board.cards), [board.cards])
+  const mapModel = useMapView(board, shown, view === 'map', !!focus)
+  const mapData = mapModel.layout
+  const inCollection = view === 'table' || view === 'mood'
+  const surfaceKey = JSON.stringify([
+    board.id,
+    view,
+    focus,
+    view === 'map' && !focus ? [mapModel.choice, mapModel.focus] : null,
+  ])
   const activeView = view === 'map' || view === 'canvas'
   const toast = (s: string) => {
     clearTimeout(notice.current)
@@ -280,6 +297,7 @@ function App() {
     renaming(false)
   }
   function switchView(v: View, filter: string[] | null = null) {
+    if (v !== view || filter !== focus) select([])
     edit('')
     show(null)
     viewTo(v)
@@ -346,6 +364,21 @@ function App() {
     const before = bref.current,
       old = before.cards.find((c) => c.id === id)
     if (!old) return
+    const protectedBy = locks.get(id)
+    if (protectedBy) {
+      if (
+        p.locked !== undefined ||
+        p.groupId !== undefined ||
+        p.parentId !== undefined ||
+        p.kind !== undefined ||
+        p.x !== undefined ||
+        p.y !== undefined ||
+        (p.meta && p.meta.mapSize !== old.meta?.mapSize)
+      )
+        return toast(lockedByGroup(protectedBy))
+      const { w, h, ...safe } = p
+      p = safe
+    }
     if (p.kind && p.kind !== old.kind) {
       const meta = { ...old.meta }
       if (p.kind === 'timeline') {
@@ -382,7 +415,7 @@ function App() {
   function ungroup(ids: string[]) {
     const groups = ids.filter((id) => {
       const n = index.get(id)
-      return n && isFrame(n) && !n.locked
+      return n && isFrame(n) && !isLocked(n, locks)
     })
     if (!groups.length) return toast('Select an unlocked group on Canvas.')
     const next = erase(board, groups)
@@ -399,7 +432,7 @@ function App() {
     requestAnimationFrame(() => requestAnimationFrame(() => cam.current?.fit(ids)))
   }
   function add(kind: Kind, at?: Point, parent?: string, props: Partial<Card> = {}, quick = false) {
-    const a = at || cam.current?.center() || blank(),
+    const a = view === 'canvas' ? at || cam.current?.center() || blank() : blank(),
       par = parent && index.get(parent)
     let n = card({
       kind,
@@ -436,12 +469,14 @@ function App() {
     if (!par) {
       n.x = a.x - n.w / 2
       n.y = a.y - n.h / 2
-      if (!at) {
+      if (!at || view !== 'canvas') {
         const free = openPosition(b.cards, n)
         repositioned = free.x !== n.x || free.y !== n.y
         Object.assign(n, free)
       }
     }
+    if (par && isLocked(par, locks) && !['quote', 'clip'].includes(kind))
+      return toast(locks.get(par.id) ? lockedByGroup(locks.get(par.id)!) : 'Unlock this card first.')
     if (par && isFrame(par)) {
       if (par.locked) return toast('Unlock the group first.')
       n.parentId = undefined
@@ -451,10 +486,12 @@ function App() {
       n.y = siblings.reduce((v, s) => Math.max(v, s.y + s.h + 20), par.y + 59)
     } else if (par) {
       Object.assign(n, childPosition(b.cards, par, n))
-      if (par.groupId) n.groupId = par.groupId
+      if (par.groupId && !locks.has(par.id)) n.groupId = par.groupId
     } else if (!isFrame(n) && view === 'canvas' && at) n.groupId = dropTarget(b.cards, n, new Set())
     const updated = [...b.cards, n].map((c) =>
-      c.id === parent ? { ...c, collapsed: false, meta: { ...c.meta, folded: false } } : c,
+      c.id === parent && !isLocked(c, locks)
+        ? { ...c, collapsed: false, meta: { ...c.meta, folded: false } }
+        : c,
     )
     commit({
       ...b,
@@ -462,14 +499,16 @@ function App() {
       edges: n.parentId ? [...b.edges, { id: uid(), from: n.parentId, to: n.id }] : b.edges,
     })
     clearUI()
-    switchView(view === 'map' && !['group', 'timeline'].includes(kind) ? 'map' : 'canvas')
+    if (view === 'map' && !isFrame(n) && (!par || mapModel.focus || mapModel.choice.mode !== 'linked'))
+      mapModel.update({ mode: 'all', context: true })
+    switchView(inCollection && !isFrame(n) ? view : view === 'map' && !isFrame(n) ? 'map' : 'canvas')
     select([n.id])
     if (!quick) edit(n.id)
-    if (repositioned || parent || !activeView || kind === 'timeline' || kind === 'group')
+    if (view === 'map' || repositioned || parent || !activeView || kind === 'timeline' || kind === 'group')
       focusCards(parent ? [parent, n.id] : [n.id])
   }
   function remove(ids = picked) {
-    const set = new Set(ids.filter((id) => !index.get(id)?.locked))
+    const set = new Set(ids.filter((id) => !index.get(id)?.locked && !locks.has(id)))
     if (!set.size) return toast('Unlock this card to delete it.')
     commit(erase(board, [...set]))
     clearUI()
@@ -534,6 +573,7 @@ function App() {
     show(null)
   }
   function reparent(id: string, parentId: string) {
+    if (locks.has(id)) return toast(lockedByGroup(locks.get(id)!))
     const old = index.get(id)?.parentId
     if (old === parentId) return
     const edges = board.edges.filter((e) => !(e.from === old && e.to === id))
@@ -553,6 +593,12 @@ function App() {
   }
   function action(k: string, id: string) {
     const current = index.get(id)
+    if (
+      current &&
+      isLocked(current, locks) &&
+      ['Fit group', 'Fold', 'Ungroup', 'Capture', 'Add child', 'Add shot'].includes(k)
+    )
+      return toast(locks.has(id) ? lockedByGroup(locks.get(id)!) : 'Unlock the card first.')
     if (k === 'Another' && current) {
       const parent =
         current.parentId && current.kind === 'shot' && index.get(current.parentId)?.kind === 'scene'
@@ -656,7 +702,9 @@ function App() {
     }
     if (k === 'Lock' || k === 'Unlock') change(id, { locked: k === 'Lock' })
   }
-  function open(id: string) {
+  function open(id: string, order?: string[]) {
+    const ids = order || (mapData?.cards || shown).filter(hasAsset).map((c) => c.id)
+    setPlaylist(ids.includes(id) ? ids : [id])
     if (index.get(id)?.mediaType) {
       lightbox(id)
       show('media')
@@ -720,7 +768,7 @@ function App() {
       const targetId = attach.current,
         original = bref.current
       const target = targetId ? original.cards.find((n) => n.id === targetId) : undefined
-      const pos = position || cam.current?.center() || blank(),
+      const pos = position || (view === 'canvas' ? cam.current?.center() : undefined) || blank(),
         items: Card[] = [],
         rowHeight = Math.max(...list.map((f) => sizeFor(fileKind(f) || 'audio').h)) + 36
       for (const f of list) {
@@ -770,7 +818,8 @@ function App() {
           ),
         })
         clearUI()
-        switchView('canvas')
+        if (view === 'map') mapModel.update({ mode: 'all', context: true })
+        switchView(inCollection || view === 'map' ? view : 'canvas')
         const ids = items.map((n) => n.id)
         select(ids)
         focusCards(ids)
@@ -966,6 +1015,20 @@ function App() {
         return
       }
       if (['Enter', ' '].includes(e.key) && (e.target as HTMLElement).closest('button,summary,a')) return
+      if (
+        modal === 'media' &&
+        playlist.length > 1 &&
+        ['ArrowLeft', 'ArrowRight'].includes(e.key) &&
+        !(e.target as HTMLElement).closest('input,video,audio,.bs-scroll,.bs-fullimage')
+      ) {
+        e.preventDefault()
+        lightbox(
+          playlist[
+            (playlist.indexOf(media) + (e.key === 'ArrowLeft' ? -1 : 1) + playlist.length) % playlist.length
+          ],
+        )
+        return
+      }
       if (modal || e.isComposing || /INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement).tagName)) return
       const mod = e.ctrlKey || e.metaKey,
         k = e.key.toLowerCase()
@@ -987,7 +1050,7 @@ function App() {
       }
       if (mod && k === 'a') {
         e.preventDefault()
-        select(shown.map((n) => n.id))
+        select((mapData?.cards || shown).map((n) => n.id))
         return
       }
       if (mod && k === 'd') {
@@ -1039,14 +1102,16 @@ function App() {
       window.removeEventListener('paste', paste)
     }
   })
-  function reorder(id: string, before: string) {
-    if (id === before) return
-    const c = index.get(id)
-    if (!c) return
-    const cards = board.cards.filter((n) => n.id !== id),
-      i = cards.findIndex((n) => n.id === before)
-    cards.splice(i < 0 ? cards.length : i, 0, c)
-    commit({ ...board, cards })
+  const track = playlist.indexOf(media)
+  function showConnections(id: string) {
+    clearUI()
+    switchView('map')
+    mapModel.update(mapModel.choice, id)
+    select([id])
+  }
+  function fromPDF(id: string, body: string, page: number) {
+    const src = index.get(id)
+    if (src) add('quote', undefined, id, documentQuote(src, body, page), true)
   }
   const handoffCards = handoffIds.map((id) => index.get(id)).filter(Boolean) as Card[]
   if (!ready) return <div className="loader">Opening BlankSpace…</div>
@@ -1070,12 +1135,15 @@ function App() {
         const filesDropped = Array.from(e.dataTransfer.files)
         const onPanel =
           active &&
-          !active.locked &&
+          !isLocked(active, locks) &&
           filesDropped.length === 1 &&
           !!fileKind(filesDropped[0]) &&
           (e.target as HTMLElement).closest('.inspector')
         attach.current = onPanel ? active!.id : ''
-        void files(filesDropped, onPanel ? undefined : cam.current?.world(e.clientX, e.clientY))
+        void files(
+          filesDropped,
+          onPanel || view !== 'canvas' ? undefined : cam.current?.world(e.clientX, e.clientY),
+        )
       }}
     >
       <input
@@ -1164,6 +1232,9 @@ function App() {
               ref={cam}
               key={board.id + view + (focus ? 'scope' : 'all')}
               cards={shown}
+              cameraKey={surfaceKey}
+              locks={locks}
+              mapLayout={mapData}
               edges={board.edges}
               tool={tool}
               map={view === 'map'}
@@ -1179,10 +1250,7 @@ function App() {
               change={change}
               open={open}
               commit={(m, resize) => commit(canvasPatch(board, m, resize, shown))}
-              quote={(id, body, page) => {
-                const src = index.get(id)
-                if (src) add('quote', undefined, id, documentQuote(src, body, page), true)
-              }}
+              quote={fromPDF}
               link={connect}
               edge={edgeEdit}
               action={action}
@@ -1201,7 +1269,8 @@ function App() {
           />
         ) : (
           <Collections
-            key={board.id + view + (focus ? 'scope' : 'all')}
+            key={board.id + view}
+            boardId={board.id}
             view={view}
             cards={shown}
             all={board.cards}
@@ -1209,7 +1278,9 @@ function App() {
             selected={picked}
             edit={edit}
             change={change}
-            reorder={reorder}
+            locks={locks}
+            upload={() => picker('media')}
+            add={() => tc('add')}
             open={open}
           />
         )}
@@ -1231,6 +1302,27 @@ function App() {
                 </React.Fragment>
               )
             })}
+          </div>
+        )}
+        {mapData && !focus && <MapTools model={mapModel} picked={picked} clear={clearUI} />}
+        {mapData && shown.length > 0 && !mapData.cards.length && (
+          <div className="empty">
+            <h2>No matching cards</h2>
+            <p>Choose another file type or add material to this board.</p>
+            <div className="inline">
+              <button
+                className="control"
+                onClick={() => {
+                  clearUI()
+                  mapModel.update({ mode: 'all', context: true })
+                }}
+              >
+                All cards
+              </button>
+              <button className="primary" onClick={() => picker('media')}>
+                Upload files
+              </button>
+            </div>
           </div>
         )}
         {activeView && !shown.length && (
@@ -1358,6 +1450,7 @@ function App() {
         {active && (
           <Inspector
             key={active.id}
+            owner={locks.get(active.id)}
             b={board}
             c={active}
             close={() => edit('')}
@@ -1387,10 +1480,10 @@ function App() {
                     import: 'Import project',
                     export: 'Export',
                     settings: 'Workspace settings',
-                    media: full?.title || 'Media',
+                    media: full ? titleOf(full) : 'Media',
                     clear: 'Clear this board?',
                     edge: 'Connection',
-                    add: 'Add to canvas',
+                    add: view === 'canvas' ? 'Add to canvas' : 'Add to ' + viewName[view].toLowerCase(),
                     templates: 'Templates',
                     handoff: 'Review export',
                     help: 'Canvas shortcuts',
@@ -1791,9 +1884,57 @@ function App() {
               )}
               {modal === 'media' && full && (
                 <>
-                  <MediaPreview c={full} />
-                  {!!full.meta?.credit && <small>{String(full.meta.credit)}</small>}
-                  <p>{full.body}</p>
+                  <MediaPreview key={full.id} c={full} quote={fromPDF} />
+                  <div className="asset-details">
+                    {[assetSummary(full), full.meta?.credit, full.meta?.rights]
+                      .filter((v) => typeof v === 'string' && v)
+                      .join(' · ')}
+                  </div>
+                  {full.body && <p>{full.body}</p>}
+                  <div className="media-actions">
+                    {playlist.length > 1 && track >= 0 && (
+                      <div className="sequence">
+                        <button
+                          aria-label="Previous asset"
+                          onClick={() =>
+                            lightbox(playlist[(track + playlist.length - 1) % playlist.length])
+                          }
+                        >
+                          <ChevronLeft size={17} />
+                        </button>
+                        <span>
+                          {track + 1} / {playlist.length}
+                        </span>
+                        <button
+                          aria-label="Next asset"
+                          onClick={() => lightbox(playlist[(track + 1) % playlist.length])}
+                        >
+                          <ChevronRight size={17} />
+                        </button>
+                      </div>
+                    )}
+                    <button
+                      className="control"
+                      onClick={() => {
+                        show(null)
+                        select([full.id])
+                        edit(full.id)
+                      }}
+                    >
+                      <Pencil size={15} />
+                      Details
+                    </button>
+                    <button className="control" onClick={() => showConnections(full.id)}>
+                      <Focus size={16} />
+                      Connections
+                    </button>
+                    {view !== 'canvas' && (
+                      <button className="control" onClick={() => action('Reveal', full.id)}>
+                        <LayoutGrid size={15} />
+                        Canvas
+                      </button>
+                    )}
+                  </div>
                 </>
               )}
               {modal === 'edge' && line && (
@@ -1874,7 +2015,7 @@ function App() {
                     <ChevronRight />
                   </button>
                   <small>
-                    BlankSpace 2.1.1 · {status}. Download a project backup before changing browsers or
+                    BlankSpace 2.1.2 · {status}. Download a project backup before changing browsers or
                     clearing site data.
                   </small>
                 </>

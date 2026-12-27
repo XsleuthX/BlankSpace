@@ -1,6 +1,6 @@
-# BlankSpace 2.1.1 on GitHub Pages
+# BlankSpace 2.1.2 on GitHub Pages
 
-The `blankspace-v2.1.1` branch includes the static site in `docs/`. The build bundles Inter, the example boards and media, the PDF reader and the local planner. Publish the entire generated folder so the browser can load the reader when a PDF opens. The Node service, launchers and editable project sources stay outside the site.
+The `blankspace-v2.1.2` branch includes the static site in `docs/`. The build bundles Inter, the example boards and media, the PDF reader and the local planner. Publish the entire generated folder so the browser can load the reader when a PDF opens. The Node service, launchers and editable project sources stay outside the site.
 
 Each visitor works in their own browser storage. A public URL shares the application and its fictional demos. To exchange a board, export a BlankSpace project and send it through a channel appropriate for its contents. The backup includes attached files.
 
@@ -8,7 +8,7 @@ Each visitor works in their own browser storage. A public URL shares the applica
 
 1. Back up boards using **Export → BlankSpace project** in the browser where you made them. Record the current publishing source so you can switch back.
 2. In [BlankSpace Pages settings](https://github.com/XsleuthX/BlankSpace/settings/pages), select **Deploy from a branch**.
-3. Choose **blankspace-v2.1.1** and **/docs**. Save when you are ready to replace the current public site.
+3. Choose **blankspace-v2.1.2** and **/docs**. Save when you are ready to replace the current public site.
 4. Wait for the Pages deployment to succeed. Open the link GitHub displays and reload the page. With the default project address it will be [xsleuthx.github.io/BlankSpace/](https://xsleuthx.github.io/BlankSpace/).
 5. Open **+ → Newsroom demo**. Play the three-second clip, open the **Field log** PDF, zoom and scroll inside the card, and create a quote from a selected line. Reload and check the quote and its page reference. The [17-card field test](USABILITY.md) covers the full board.
 6. Open **+ → Timeline demo**. Drag **Interview** and check that its timecode stays fixed. Collapse and reopen **Opening sequence**, then reload to check the marker position.

@@ -1,4 +1,4 @@
-# BlankSpace 2.1.1 AI setup
+# BlankSpace 2.1.2 AI setup
 
 **Local rules** run in the browser without an account. To plan with a model, connect the optional Node server. Opening the HTML file directly supports local rules. The Windows launchers open the app at [127.0.0.1 on port 4177](http://127.0.0.1:4177/). An HTTPS site such as GitHub Pages can use a separately hosted server.
 
@@ -43,7 +43,7 @@ You can configure several providers together. Their names appear in the provider
 
 ## Connect an HTTPS site such as GitHub Pages
 
-This is optional. The static site contains no provider keys. The server defaults to loopback mode and rejects requests from other origins. For the `blankspace-v2.1.1` [Pages build](PAGES.md), deploy **server.mjs** as a separate Node service behind a managed HTTPS endpoint. It has no npm runtime dependencies.
+This is optional. The static site contains no provider keys. The server defaults to loopback mode and rejects requests from other origins. For the `blankspace-v2.1.2` [Pages build](PAGES.md), deploy **server.mjs** as a separate Node service behind a managed HTTPS endpoint. It has no npm runtime dependencies.
 
 1. Run `node server.mjs` with Node.js 22.18 or newer. Use your host's assigned `PORT`. Keep the raw Node port private. The trusted HTTPS proxy must overwrite `X-Forwarded-Proto` with `https`, preserve `Origin` and `Authorization`, allow OPTIONS requests and permit response times of at least 90 seconds.
 2. Add provider credentials in the service's secret manager. Keep credentials out of Git, the static build, browser fields, URLs and logs.

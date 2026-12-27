@@ -1,3 +1,5 @@
+import { MapFace } from './MapTools'
+import type { ViewEdge } from './mapView'
 import React, {
   forwardRef,
   memo,
@@ -26,7 +28,15 @@ import {
   X,
 } from 'lucide-react'
 import { type Edge, type Card, type Point, bounds, clip, isAxis } from './model'
-import { canvasLayout, captureAssignments, isFrame, moving, dropTarget } from './groups'
+import {
+  canvasLayout,
+  captureAssignments,
+  isFrame,
+  moving,
+  dropTarget,
+  isLocked,
+  lockedByGroup,
+} from './groups'
 import './groups.css'
 import {
   canResize,
@@ -52,6 +62,9 @@ type Args = {
   cards: Card[]
   edges: Edge[]
   map: boolean
+  locks: Map<string, Card>
+  mapLayout?: ReturnType<typeof sizedTree> & { matches: Set<string>; expandable: boolean }
+  cameraKey?: string
   tool: Tool
   selected: string[]
   select: (ids: string[]) => void
@@ -102,6 +115,8 @@ const pathData = (a: Card, b: Card, e: Edge) => {
 }
 const Wire = memo(({ a, b, e, edge }: { a: Card; b: Card; e: Edge; edge: (e: Edge) => void }) => {
   const d = pathData(a, b, e)
+  if ((e as ViewEdge).guide)
+    return <path className="guideWire" d={d.path} stroke="currentColor" strokeWidth={2} fill="none" />
   return (
     <g
       className="wire"
@@ -129,7 +144,7 @@ const Wire = memo(({ a, b, e, edge }: { a: Card; b: Card; e: Edge; edge: (e: Edg
   )
 })
 type Drag = {
-  op: 'move' | 'resize' | 'pan' | 'box' | 'pinch'
+  op: 'move' | 'resize' | 'pan' | 'box' | 'pinch' | 'idle'
   sx: number
   sy: number
   dx: number
@@ -154,6 +169,8 @@ const dragged = (d: Drag) => Math.abs(d.dx) + Math.abs(d.dy) > 2
 function listRect(c: Card, rect: { l: number; r: number; t: number; b: number }) {
   return c.x + c.w >= rect.l && c.x <= rect.r && c.y + c.h >= rect.t && c.y <= rect.b
 }
+// Per-tab viewport memory. Never serialize the camera into a project's card geometry.
+const cameras = new Map<string, { x: number; y: number; z: number; width: number; height: number }>()
 export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
   const controls = useRef<HTMLDivElement>(null),
     pinned = useRef<Card | undefined>(undefined)
@@ -171,8 +188,8 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
   const [zoom, percent] = useState(100),
     [clipRect, setRect] = useState({ l: -1000, r: 2000, t: -1000, b: 2000 })
   const all = useMemo(
-    () => (p.map ? sizedTree(p.cards, p.edges) : canvasLayout(p.cards, p.edges)),
-    [p.cards, p.edges, p.map],
+    () => (p.map ? (p.mapLayout ?? sizedTree(p.cards, p.edges)) : canvasLayout(p.cards, p.edges)),
+    [p.cards, p.edges, p.map, p.mapLayout],
   )
   const raw = useMemo(() => new Map(p.cards.map((c) => [c.id, c])), [p.cards])
   const base = useMemo(() => new Map(all.cards.map((c) => [c.id, c])), [all.cards])
@@ -202,7 +219,7 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
       w = c.w * cam.z,
       h = c.h * cam.z
     const max = el.clientHeight - (small ? 174 : 110),
-      min = small ? 118 : 80
+      min = p.map ? (small ? 165 : 126) : small ? 118 : 80
     bar.hidden = x + w < 0 || x > el.clientWidth || y + h < 0 || y > el.clientHeight
     if (bar.hidden) return
     const above = y - bar.offsetHeight - 13
@@ -246,7 +263,7 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
       w = el.clientWidth - (inspector ? inspector.clientWidth + 17 : 0),
       h = el.clientHeight
     const side = small ? 32 : inspector ? 120 : 204,
-      top = small ? 98 : 99,
+      top = p.map ? (small ? 172 : 141) : small ? 113 : 99,
       bottom = small ? 155 : 119
     let z = list.length
       ? clip(Math.min((w - side) / a.w, (h - top - bottom) / a.h), small ? 0.27 : 0.11, 1.14)
@@ -273,12 +290,35 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
   }
   useImperativeHandle(ref, () => ({ center, fit, zoom: (n) => zoomTo(camera.current.z * n), world: point }))
   useLayoutEffect(() => {
-    fit()
+    const hostEl = host.current!,
+      key = p.cameraKey
+    const saved = key && cameras.get(key)
+    if (
+      saved &&
+      saved.width === hostEl.clientWidth &&
+      saved.height === hostEl.clientHeight &&
+      all.cards.some((c) =>
+        listRect(c, {
+          l: -saved.x / saved.z,
+          r: (saved.width - saved.x) / saved.z,
+          t: -saved.y / saved.z,
+          b: (saved.height - saved.y) / saved.z,
+        }),
+      )
+    ) {
+      camera.current = { x: saved.x, y: saved.y, z: saved.z }
+      draw(true)
+    } else fit()
     return () => {
+      if (key) {
+        cameras.delete(key)
+        if (cameras.size >= 48) cameras.delete(cameras.keys().next().value!)
+        cameras.set(key, { ...camera.current, width: hostEl.clientWidth, height: hostEl.clientHeight })
+      }
       clearTimeout(timer.current)
       cancelAnimationFrame(frame.current)
     }
-  }, [p.map])
+  }, [p.map, p.cameraKey])
   useEffect(() => {
     const el = host.current!
     const wheel = (e: WheelEvent) => {
@@ -331,7 +371,7 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
   }, [])
   const start = (ev: React.PointerEvent, c?: Card, resize = false) => {
     if (ev.button > 1 || (!resize && interactive(ev.target))) return
-    if (resize && ev.button !== 0) return
+    if (resize && (ev.button !== 0 || !c || !canResize(c, p.map, p.locks))) return
     setEntry(undefined)
     if (resize) skipGripClick.current = false
     ev.stopPropagation()
@@ -383,11 +423,14 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
               ? p.selected
               : [c.id]
         p.select(ids)
-        if (!c.locked && (!p.map || resize) && ids.includes(c.id)) {
+        // A locked card is selectable. An attempted move leaves both the
+        // card and the camera still, but explicit pan and pinch still work.
+        if (isLocked(c, p.locks)) d.op = 'idle'
+        else if ((!p.map || resize) && ids.includes(c.id)) {
           d.op = resize ? 'resize' : 'move'
           d.target = c
           if (resize) d.min = minimumSize(c, p.map, p.cards)
-          d.ids = resize ? new Set(ids) : moving(p.cards, ids)
+          d.ids = resize ? new Set(ids) : moving(p.cards, ids, p.locks)
         } else if (p.map && !add) p.select([c.id])
       }
     }
@@ -395,14 +438,18 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
   }
   function patches(d: Drag) {
     const m = new Map<string, Partial<Card>>()
+    if (d.target) {
+      const current = raw.get(d.target.id)
+      if (!current || isLocked(current, p.locks)) return m
+    }
     if (d.op === 'resize' && d.target && d.min) {
-      const patch = dragSize(d.target, d.dx, d.dy, d.zoom, d.min, p.map)
+      const patch = dragSize(d.target, d.dx, d.dy, d.zoom, d.min, p.map, p.locks)
       if (patch.w != null) m.set(d.target.id, patch)
     }
     if (d.op === 'move')
       for (const id of d.ids) {
         const c = raw.get(id)
-        if (c && !c.locked) m.set(id, { x: c.x + d.dx / d.zoom, y: c.y + d.dy / d.zoom })
+        if (c && !isLocked(c, p.locks)) m.set(id, { x: c.x + d.dx / d.zoom, y: c.y + d.dy / d.zoom })
       }
     return m
   }
@@ -412,6 +459,7 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
     points.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
     d.dx = e.clientX - d.sx
     d.dy = e.clientY - d.sy
+    if (d.op === 'idle') return
     if (d.op === 'pinch') {
       const [a, b] = [...points.current.values()]
       if (!b) return
@@ -448,8 +496,8 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
   }
   function commitSize(id: string, patch?: Partial<Card>) {
     const c = raw.get(id)
-    if (!c || !canResize(c, p.map) || patch?.w == null || patch.h == null) return
-    if (p.map) p.change(id, mapSizePatch(c, patch))
+    if (!c || !canResize(c, p.map, p.locks) || patch?.w == null || patch.h == null) return
+    if (p.map) p.change(id, mapSizePatch(c, patch, p.locks))
     else p.commit(new Map([[id, patch]]), true)
   }
 
@@ -463,7 +511,12 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
       return
     }
     const origin = base.get(c.id)
-    if (!origin || !['ArrowUp', 'ArrowRight', 'ArrowDown', 'ArrowLeft'].includes(e.key)) return
+    if (
+      !origin ||
+      !canResize(origin, p.map, p.locks) ||
+      !['ArrowUp', 'ArrowRight', 'ArrowDown', 'ArrowLeft'].includes(e.key)
+    )
+      return
     e.preventDefault()
     e.stopPropagation()
     if (p.selected.length !== 1 || !selected.has(c.id)) p.select([c.id])
@@ -473,7 +526,7 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
       w: c.w + (e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0),
       h: c.h + (e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0),
     }
-    const patch = resizePatch(origin, desired, minimumSize(origin, p.map, p.cards), p.map)
+    const patch = resizePatch(origin, desired, minimumSize(origin, p.map, p.cards), p.map, p.locks)
     keyDraft.current = { id: c.id, patch }
     preview(patch.w == null ? new Map() : new Map([[c.id, patch]]))
   }
@@ -498,7 +551,10 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
         if (d.op === 'resize' && d.target) {
           skipGripClick.current = true
           commitSize(d.target.id, patches(d).get(d.target.id))
-        } else p.commit(patches(d), false)
+        } else {
+          const patch = patches(d)
+          if (patch.size) p.commit(patch, false)
+        }
       }
     }
     preview(new Map())
@@ -506,18 +562,39 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
   }
   const lookup = (id: string) => {
     const c = base.get(id)
-    return c && changes.has(id) ? { ...c, ...changes.get(id) } : c
+    // A display copy lets timeline markers and other inline controls use
+    // their existing locked state without changing the saved individual flag.
+    if (!c || c.locked) return c
+    if (p.locks.has(id)) return { ...c, locked: true }
+    return changes.has(id) ? { ...c, ...changes.get(id) } : c
   }
   const captures = useMemo(
-    () => (p.map ? new Map<string, string>() : captureAssignments(p.cards, changes)),
-    [p.cards, changes, p.map],
+    () => (p.map ? new Map<string, string>() : captureAssignments(p.cards, changes, p.locks)),
+    [p.cards, changes, p.map, p.locks],
   )
   const capturing = new Set(captures.values())
+  const currentDrag = drag.current
+  const target = currentDrag?.op === 'move' && currentDrag.target && lookup(currentDrag.target.id)
   const dest =
-    drag.current?.op === 'move' && drag.current.target && !isFrame(drag.current.target) && changes.size
-      ? dropTarget(all.cards, lookup(drag.current.target.id)!, drag.current.ids)
+    currentDrag && target && !isFrame(target) && changes.size
+      ? dropTarget(all.cards, target, currentDrag.ids, p.locks)
       : ''
   const selectedCard = p.selected.length === 1 ? lookup(p.selected[0]) : undefined
+  const lockOwner = selectedCard && p.locks.get(selectedCard.id)
+  // Undo or a board refresh can reinstate a lock during a gesture. Discard
+  // any now-stale preview before the next paint or keyboard commit.
+  useLayoutEffect(() => {
+    const d = drag.current
+    const blocked = (id: string) => !raw.has(id) || isLocked(raw.get(id)!, p.locks)
+    if ((d?.target && [...d.ids].some(blocked)) || (keyDraft.current && blocked(keyDraft.current.id))) {
+      cancelAnimationFrame(frame.current)
+      keyDraft.current = null
+      if (d) d.op = 'idle'
+      skipGripClick.current = true
+      preview(new Map())
+    }
+    if (entry && blocked(entry)) setEntry(undefined)
+  }, [raw, p.locks, entry])
   const resizing = drag.current?.op === 'resize' || !!keyDraft.current
   useEffect(() => {
     if (entry && entry !== selectedCard?.id) setEntry(undefined)
@@ -560,6 +637,7 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
           </svg>
           {visible.map((original) => {
             const c = lookup(original.id)!,
+              inherited = p.locks.get(c.id),
               sel = selected.has(c.id),
               group = isFrame(c) && !p.map,
               axis = isAxis(c) && !p.map
@@ -572,13 +650,16 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
                   'tile ' +
                   c.kind +
                   (sel ? ' selected' : '') +
+                  (c.locked ? ' isLocked' : '') +
                   (group
                     ? ' frame' + (c.meta?.folded ? ' folded' : '') + (dest === c.id ? ' receiving' : '')
                     : '') +
                   (capturing.has(c.id) ? ' capturing' : '') +
                   (captures.has(c.id) ? ' captureTarget' : '') +
                   (axis ? ' axisCard' : '') +
-                  (p.map ? ' mapCard' : '') +
+                  (p.map
+                    ? ' mapCard' + (p.mapLayout && !p.mapLayout.matches.has(c.id) ? ' mapContext' : '')
+                    : '') +
                   (c.meta?.cover ? ' hero' : '') +
                   (c.color ? ' tinted' : '') +
                   (c.meta?.legacyText ? ' legacyText' : '')
@@ -587,8 +668,17 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
                   width: c.w,
                   height: c.h,
                   transform: 'translate(' + c.x + 'px,' + c.y + 'px)',
-                  backgroundColor: group ? (c.color || '#8265db') + '10' : axis ? 'transparent' : c.color,
-                  color: !group && typeof c.meta?.textColor === 'string' ? c.meta.textColor : undefined,
+                  backgroundColor: p.map
+                    ? undefined
+                    : group
+                      ? (c.color || '#8265db') + '10'
+                      : axis
+                        ? 'transparent'
+                        : c.color,
+                  color:
+                    !p.map && !group && typeof c.meta?.textColor === 'string'
+                      ? c.meta.textColor
+                      : undefined,
                   borderColor: group ? c.color : undefined,
                 }}
                 onPointerDown={(ev) => start(ev, c)}
@@ -604,7 +694,9 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
                 }}
               >
                 <div className="face">
-                  {group ? (
+                  {p.map ? (
+                    <MapFace c={c} open={() => p.open(c.id)} />
+                  ) : group ? (
                     <GroupHeader c={c} count={all.children.get(c.id)?.length || 0} action={p.action} />
                   ) : c.kind === 'timeline' && !p.map && !axis ? (
                     <TimelineFace c={c} change={(v) => p.change(c.id, v)} edit={() => p.edit(c.id)} />
@@ -623,8 +715,24 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
                     <Plus size={16} />
                   </span>
                 )}
-                {c.locked && <LockBadge />}
-                {p.map && all.children.has(c.id) && (
+                {inherited ? (
+                  <button
+                    type="button"
+                    className="lockBadge inheritedLock"
+                    aria-label={lockedByGroup(inherited) + ' Show group.'}
+                    title={lockedByGroup(inherited) + ' Show group.'}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      p.action('Reveal', inherited.id)
+                    }}
+                  >
+                    <Lock size={13} />
+                  </button>
+                ) : (
+                  c.locked && <LockBadge />
+                )}
+                {p.map && p.mapLayout?.expandable && all.children.has(c.id) && (
                   <button
                     className="collapse"
                     onPointerDown={(e) => e.stopPropagation()}
@@ -634,7 +742,7 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
                     {c.collapsed ? <ChevronRight /> : <ChevronDown />}
                   </button>
                 )}
-                {p.tool === 'select' && canResize(c, p.map) && (
+                {p.tool === 'select' && canResize(c, p.map, p.locks) && (
                   <button
                     type="button"
                     className="grip"
@@ -683,7 +791,7 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
             onPointerDown={(e) => e.stopPropagation()}
             onDoubleClick={(e) => e.stopPropagation()}
           >
-            {entry === selectedCard.id && canResize(selectedCard, p.map) ? (
+            {entry === selectedCard.id && canResize(selectedCard, p.map, p.locks) ? (
               <SizeEntry
                 c={selectedCard}
                 minimum={minimumSize(selectedCard, p.map, p.cards)}
@@ -691,7 +799,13 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
                   if (size)
                     commitSize(
                       selectedCard.id,
-                      resizePatch(selectedCard, size, minimumSize(selectedCard, p.map, p.cards), p.map),
+                      resizePatch(
+                        selectedCard,
+                        size,
+                        minimumSize(selectedCard, p.map, p.cards),
+                        p.map,
+                        p.locks,
+                      ),
                     )
                   setEntry(undefined)
                 }}
@@ -707,7 +821,7 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
               </span>
             ) : (
               <>
-                {canResize(selectedCard, p.map) && (
+                {canResize(selectedCard, p.map, p.locks) && (
                   <button title="Resize" aria-label="Resize card" onClick={() => setEntry(selectedCard.id)}>
                     <Scaling size={16} />
                   </button>
@@ -718,16 +832,20 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
                     ['Add child', Plus],
                     ['Connect', Link2],
                     ['Duplicate', Copy],
-                    [selectedCard.locked ? 'Unlock' : 'Lock', selectedCard.locked ? Unlock : Lock],
+                    [
+                      lockOwner ? 'Reveal' : selectedCard.locked ? 'Unlock' : 'Lock',
+                      lockOwner || !selectedCard.locked ? Lock : Unlock,
+                    ],
                     ['Delete', Trash2],
                   ] as const
                 ).map(([k, I]) => (
                   <button
                     key={k}
-                    title={k}
+                    title={k === 'Reveal' && lockOwner ? lockedByGroup(lockOwner) + ' Show group.' : k}
+                    disabled={isLocked(selectedCard, p.locks) && (k === 'Delete' || k === 'Add child')}
                     onClick={(e) => {
                       e.stopPropagation()
-                      p.action(k, selectedCard.id)
+                      p.action(k, k === 'Reveal' && lockOwner ? lockOwner.id : selectedCard.id)
                     }}
                   >
                     <I size={16} />

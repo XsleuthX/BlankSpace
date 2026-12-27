@@ -1,6 +1,28 @@
-# BlankSpace 2.1.1 · A newsroom field test
+# BlankSpace 2.1.2 · A newsroom field test
 
 Open **+ → Newsroom demo**. The board follows a fictional night-shift story from the last train to a nearby shop. Everything on the board is a demonstration, including the interview, the animated eight-second video and the three-page field log. The separate audio file is a test signal. No accounts or AI requests are needed.
+
+## Results from the 2.1.2 walkthrough
+
+These checks used the 17-card Newsroom demo in desktop Chrome. The video and clip share one source, so the asset counts below count cards, including excerpts.
+
+| Task | Observed result |
+| --- | --- |
+| Lock **Opening sequence** and drag the platform recording | The frame and all three member rectangles stayed fixed. The video still played. Its resize control and the collection reorder handles were unavailable. Unlocking restored the resize control. A second drag moved the recording 15 screen pixels. Undo restored its position. |
+| Find evidence in **Mind map** | **Linked cards** showed 9 of 17 cards. **Images** with Links off showed two image cards, including a Shot. With Links on, the related scene appeared. Zooming the PDF, moving to the next image, zooming it and choosing **Connections** all worked. Exit focus restored the filter. |
+| Audit media in **Table** | **Assets** showed six cards. Adding a source credit to Field log carried over to its Mood board preview. Setting usage rights to **To check** survived a view change. The audio reference opened with playback controls. |
+| Curate **Mood board** | **Visuals** showed five cards, excluding the audio reference. Hiding Field log left its Table row intact. Restore brought it back. Moving it after the wide shot changed the preview sequence. Keyboard reordering in Table left that gallery order in place. Canvas geometry was unchanged. |
+| Play an excerpt | **Departure · 3 s** opened at 00:01 and stopped at 00:04 in the eight-second source. |
+| Switch to a phone-sized layout | At 393 × 806 in a Chrome frame the saved filters returned. The PDF zoom and navigation buttons, table row controls and map image thumbnails fit the width. Image zoom and Connections worked. This was a layout and pointer check. Physical touch and iOS Safari still need device testing. |
+
+A previously folded map branch could hide a file during filtering. In this build, media filters and Focus reveal matches regardless of folds. **All cards** and **Linked cards** keep the original branch state. Automated coverage also checks nested locks, individual lock preservation, hidden ancestors, multi-selection, malformed groups and filtered collection order.
+
+### Where the views have limits
+
+- The collection order, hidden items and search settings belong to the board in this browser. They do not sync or travel with a project export. Edits to credits, captions or source links change the underlying card in all views.
+- **Manual order** enables drag handles. Sorting by credit, title or another field determines the order until you return to Manual order. A locked card cannot be dragged. The automatic mind map places its branches for you.
+- A clip gets its own preview and duration even when it shares a file with a source card. A missing attachment, a watch-page link or a script-only shot may have no playable preview. Use **All** to find a text-only card and attach the file. Remote PDF permissions and unsupported codecs can still block playback or page rendering.
+- Group lock is a layout control. It does not secure private information or restrict access to the file. Read-only sharing and real-time multi-user sync are outside this build.
 
 ## What to try first
 
@@ -41,7 +63,7 @@ Open **+ → Newsroom demo**. The board follows a fictional night-shift story fr
 
 ## Verification and limits
 
-The browser pass used Chrome, the bundled demo files and a 393-pixel-wide layout for the mobile menu and late attachment path. All 17 types were created blank and their editors were inspected. Pointer, keyboard and numeric resizing were exercised on a PDF. Automated tests cover all 17 resize paths, map sizes, group boundaries and project import/export. The standalone build and the separate Pages bundle were both opened during testing.
+The earlier 2.1.1 browser pass used Chrome, the bundled demo files and a 393-pixel-wide layout for the mobile menu and late attachment path. All 17 types were created blank and their editors were inspected. Pointer, keyboard and numeric resizing were exercised on a PDF. Automated tests cover all 17 resize paths, map sizes, group boundaries and project import/export. The standalone build and the separate Pages bundle were both opened during testing.
 
 This was a functional walkthrough with fictional material. It did not include a physical iPhone, a large newsroom archive, every video codec or a live paid AI call. Browser and host permissions affect remote media. For private or blocked sources, attach an authorised local copy. Image-only scans need OCR before passage selection works. PDF reading and quoting leave the source file unchanged. Document viewport controls are temporary. Save a citation or a quote to keep a durable page reference.
 

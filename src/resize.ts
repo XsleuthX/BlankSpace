@@ -1,11 +1,11 @@
 import { bounds, clip, isAxis, tree, type Card, type Edge } from './model'
-import { isFrame } from './groups'
+import { isFrame, isLocked } from './groups'
 
 export type Size = Pick<Card, 'w' | 'h'>
 export const sizeLimit = 1_000_000
 
-export function canResize(c: Card, map: boolean) {
-  return !c.locked && (map || !(isFrame(c) && c.meta?.folded))
+export function canResize(c: Card, map: boolean, locks?: ReadonlyMap<string, Card>) {
+  return !isLocked(c, locks) && (map || !(isFrame(c) && c.meta?.folded))
 }
 
 export function minimumSize(c: Card, map: boolean, cards: Card[] = []): Size {
@@ -30,14 +30,20 @@ export function minimumSize(c: Card, map: boolean, cards: Card[] = []): Size {
 
 // Preserve untouched fractional dimensions on legacy boards and coerce the
 // edited dimension only. A resize never changes a card's top-left corner.
-export function resizePatch(c: Card, desired: Size, min: Size, map: boolean): Partial<Card> {
+export function resizePatch(
+  c: Card,
+  desired: Size,
+  min: Size,
+  map: boolean,
+  locks?: ReadonlyMap<string, Card>,
+): Partial<Card> {
   const dimension = (value: number, before: number, floor: number) =>
     Number.isFinite(value) && value !== before
       ? clip(Math.round(value), floor, Math.max(sizeLimit, before, floor))
       : before
   const w = dimension(desired.w, c.w, min.w)
   const h = dimension(desired.h, c.h, min.h)
-  if (!canResize(c, map) || (w === c.w && h === c.h)) return {}
+  if (!canResize(c, map, locks) || (w === c.w && h === c.h)) return {}
   if (!map && isAxis(c) && Array.isArray(c.meta?.timestamps)) {
     // Classic timelines store absolute marker positions, unlike modern timelines.
     const timestamps = c.meta.timestamps.map((t) => {
@@ -51,12 +57,20 @@ export function resizePatch(c: Card, desired: Size, min: Size, map: boolean): Pa
   return { w, h }
 }
 
-export function dragSize(c: Card, dx: number, dy: number, zoom: number, min: Size, map: boolean) {
-  return resizePatch(c, { w: c.w + dx / zoom, h: c.h + dy / zoom }, min, map)
+export function dragSize(
+  c: Card,
+  dx: number,
+  dy: number,
+  zoom: number,
+  min: Size,
+  map: boolean,
+  locks?: ReadonlyMap<string, Card>,
+) {
+  return resizePatch(c, { w: c.w + dx / zoom, h: c.h + dy / zoom }, min, map, locks)
 }
 
-export function mapSizePatch(c: Card, patch: Partial<Card>) {
-  if (!canResize(c, true) || patch.w == null || patch.h == null) return {}
+export function mapSizePatch(c: Card, patch: Partial<Card>, locks?: ReadonlyMap<string, Card>) {
+  if (!canResize(c, true, locks) || patch.w == null || patch.h == null) return {}
   return { meta: { ...c.meta, mapSize: { w: patch.w, h: patch.h } } }
 }
 

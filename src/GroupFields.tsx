@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { ArrowUpRight, Check, Focus, Group, Layers, Minus, Plus, Sparkles, Ungroup } from 'lucide-react'
 import { titleOf, type Board, type Card } from './model'
-import { captureTargets, isFrame, members } from './groups'
+import { captureTargets, isFrame, members, groupLocks, isLocked, lockedByGroup } from './groups'
 type Action = (name: string, id: string) => void
 export function GroupFields({
   c,
@@ -16,7 +16,10 @@ export function GroupFields({
 }) {
   const [q, set] = useState('')
   const children = b.cards.filter((n) => n.groupId === c.id)
-  const captured = captureTargets(b.cards, c)
+  const locks = useMemo(() => groupLocks(b.cards), [b.cards])
+  const blocked = isLocked(c, locks)
+  const owner = locks.get(c.id)
+  const captured = captureTargets(b.cards, c, locks)
   const unavailable = new Set([c.id])
   let parent = c.groupId
   while (parent && !unavailable.has(parent)) {
@@ -39,14 +42,21 @@ export function GroupFields({
         </b>
       </div>
       <small>
-        Move or resize this frame over free cards. Release to add the highlighted cards. Drag a card in or
-        out to change its group.
+        {owner
+          ? lockedByGroup(owner)
+          : c.locked
+            ? 'Unlock this group to move it or its members. Cards that were individually locked will stay locked.'
+            : 'Move or resize this frame over free cards. Release to add highlighted cards. Locking the group also locks its members in place.'}
       </small>
       <div className="wrap">
         <button className="control" onClick={() => action('Fold', c.id)}>
           {c.meta?.folded ? 'Expand' : 'Collapse'}
         </button>
-        <button className="control" disabled={!children.length} onClick={() => action('Fit group', c.id)}>
+        <button
+          className="control"
+          disabled={blocked || !children.length}
+          onClick={() => action('Fit group', c.id)}
+        >
           <Focus />
           Fit to contents
         </button>
@@ -67,7 +77,7 @@ export function GroupFields({
       <div className="inline">
         <h4>Members</h4>
         <div className="stretch" />
-        <button className="control" onClick={() => action('Add child', c.id)}>
+        <button className="control" disabled={blocked} onClick={() => action('Add child', c.id)}>
           <Plus size={15} />
           New note
         </button>
@@ -82,7 +92,7 @@ export function GroupFields({
               </button>
               <button
                 title={'Remove ' + titleOf(n) + ' from group'}
-                disabled={n.locked}
+                disabled={blocked || isLocked(n, locks)}
                 onClick={() => action('Detach', n.id)}
               >
                 <Minus />
@@ -110,7 +120,7 @@ export function GroupFields({
         {options.slice(0, 80).map((n) => (
           <div key={n.id}>
             <button
-              disabled={n.locked}
+              disabled={blocked || isLocked(n, locks)}
               onClick={() => action('Join', n.id)}
               title={n.groupId ? 'Move here from another group' : 'Add to group'}
             >
@@ -122,7 +132,7 @@ export function GroupFields({
         ))}
         {!options.length && <small>No more matching cards</small>}
       </div>
-      <button className="control" onClick={() => action('Ungroup', c.id)}>
+      <button className="control" disabled={blocked} onClick={() => action('Ungroup', c.id)}>
         <Ungroup />
         Ungroup and keep cards
       </button>
@@ -130,16 +140,21 @@ export function GroupFields({
   )
 }
 export function Membership({ c, b, action }: { c: Card; b: Board; action: Action }) {
+  const locks = useMemo(() => groupLocks(b.cards), [b.cards])
   const blocked = members(b.cards, [c.id])
   const choices = b.cards.filter((n) => isFrame(n) && !blocked.has(n.id))
   if (!choices.length) return null
   return (
     <label>
       Canvas group
-      <select value={c.groupId || ''} onChange={(e) => action('Move into', e.target.value)}>
+      <select
+        disabled={isLocked(c, locks)}
+        value={c.groupId || ''}
+        onChange={(e) => action('Move into', e.target.value)}
+      >
         <option value="">No group</option>
         {choices.map((g) => (
-          <option key={g.id} disabled={g.locked} value={g.id}>
+          <option key={g.id} disabled={isLocked(g, locks)} value={g.id}>
             {titleOf(g)}
           </option>
         ))}
@@ -173,7 +188,7 @@ export function GroupHeader({ c, count, action }: { c: Card; count: number; acti
         !count && (
           <div className="groupHint">
             <Check size={15} />
-            Move over cards or drag them here
+            {c.locked ? 'Unlock to add or move cards' : 'Move over cards or drag them here'}
           </div>
         )
       )}

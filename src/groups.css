@@ -145,3 +145,33 @@
     font-size: 16px;
   }
 }
+
+/* The badge links to the actual owner. Keep playback and document controls
+   interactive, including the timeline's horizontal scrolling area. */
+.surface.select .tile.isLocked,
+.surface.select .tile.isLocked:active {
+  cursor: default;
+}
+.surface .tile.frame.isLocked .groupTitle {
+  padding-right: 38px;
+}
+.surface .tile button.inheritedLock {
+  display: grid;
+  place-content: center;
+  width: 26px;
+  height: 26px;
+  top: 0;
+  right: 5px;
+  padding: 0;
+  z-index: 3;
+  background: var(--paper);
+  color: var(--accent);
+  border: 1px solid var(--line);
+}
+.surface .tile.frame button.inheritedLock {
+  top: 20px;
+}
+.surface .tile button.inheritedLock:is(:hover, :focus-visible) {
+  background: var(--tint);
+  border-color: var(--accent);
+}

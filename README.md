@@ -1,4 +1,4 @@
-# BlankSpace 2.1.1
+# BlankSpace 2.1.2
 
 BlankSpace is a local-first research canvas for video teams. Arrange interviews, questions, sources and visual references on one board. Switch between Canvas, Mind map, Table, Mood board and Workflow to work with the same cards.
 
@@ -8,7 +8,7 @@ BlankSpace is a local-first research canvas for video teams. Arrange interviews,
 
 - **Windows with OpenAI** — Extract the release ZIP, install Node.js 22.18 or newer and double-click `Start-with-OpenAI.cmd`. Enter the API key at the hidden prompt. In **Settings → Workflow planner**, select **OpenAI → Test & use model**. The test makes a small billable request. [AI setup](AI.md) covers the server, other providers and privacy.
 - **Local without AI** — On Windows with Node.js 22.18 or newer, run `Start-BlankSpace.cmd`. It opens [BlankSpace on this computer](http://127.0.0.1:4177/). Alternatively, open `dist/index.html` in the release ZIP after extracting it. The single-file version includes fonts, sample media and the local planner. Export a backup before closing, especially when using a file URL.
-- **GitHub Pages** — The `blankspace-v2.1.1` branch includes the compiled frontend in `docs/`. See the [publishing guide](PAGES.md) for the branch settings, rebuild command and hosted API option.
+- **GitHub Pages** — The `blankspace-v2.1.2` branch includes the compiled frontend in `docs/`. See the [publishing guide](PAGES.md) for the branch settings, rebuild command and hosted API option.
 - **From source** — Use `npm ci`, `npm test`, `npm run build` and `npm start`. Use `npm run dev` while editing the frontend. Start the Node server with the built app to exercise local AI.
 
 Choose the board title to create a blank board, rename it, switch boards or browse templates. The Tokyo projects use fictional interviews and AI-generated reference images.
@@ -19,6 +19,21 @@ Choose the board title to create a blank board, rename it, switch boards or brow
 - Try pasting `00:00:01,000 --> 00:00:04,000` followed by a line of dialogue. Choose **Quote** to keep the text and both time points. For a checklist, enter one task per line and choose **Task**.
 - Double-click a card’s title to open its inspector. The **Add another** button (**+** beside **Done**) creates a blank card of the same type. **Ctrl/Cmd + Enter** finishes editing. A new shot added this way keeps the current shot’s scene.
 - In **Canvas** or **Mind map**, select an unlocked card and drag its bottom-right handle. Expand collapsed groups first on Canvas. To enter an exact size, click the handle or choose **Resize** in the floating toolbar, enter **W** and **H** in pixels and press **Enter**. Mind map keeps its own sizes. With the handle focused, arrow keys adjust one pixel at a time, or ten with **Shift**.
+
+## Choose a view for the job
+
+Each card has one title, attachment, caption, credit and set of links. Update these wherever you are. Switching views leaves the positions on Canvas intact.
+
+| View | A practical starting point | Controls |
+| --- | --- | --- |
+| Canvas | Arrange a recording, a clip and the notes from a shoot. | Move, resize, group and connect. Lock the frame to protect all members, including nested groups. |
+| Mind map | Find the evidence behind a claim. Select **PDFs** and toggle **Links** to see each document with its immediate neighbours. | **Linked cards** omits isolated items when the board has relationships. **All cards** reveals everything. Dashed lines indicate implicit membership, hierarchy or source relationships. Select one card and choose **Focus connections** to trace its neighbours. |
+| Table | Check footage permissions and missing credits before a cut. | Choose **Assets**, search by title or source, edit **Credit & rights** in the row and sort by usage rights. Choose **All** to include blank records, notes and transcript passages. |
+| Mood board | Compare a location still, a selected shot, an interview excerpt and a page of a visual brief. | **Visuals** shows images, videos, PDFs and palettes. **Audio** includes recordings and audio excerpts. Use **Manual order** to drag the grip or focus it and press an arrow key. Use the eye icon to hide a reference and **Hidden** to restore it. |
+
+Choose a thumbnail to zoom an image, page through a document or play a recording. Previous and next follow the visible results. **Details** edits the shared card, **Connections** opens its local map and **Canvas** locates the original. Add a file directly from Table or Mood board with **Upload**. Filters use each card’s attachment, so a Shot with an image appears in Images. A shot description with no file is available under **All** or by card type.
+
+Table and Mood board remember separate filters, searches, sort orders, manual arrangements, hidden cards, density and pages for each board in this browser. Mind map remembers its content filter and Links setting. Pan and zoom are temporary. A BlankSpace project export includes board content, links, map node sizes and locks. It omits these personal browser preferences. To undo a view-only change, move the card back, restore it or change the filter. Undo and redo apply to board edits.
 
 ## Work with recordings and documents
 
@@ -48,6 +63,7 @@ Open **+ → Timeline demo** to create a separate board. Drag the **Interview** 
 - Shift-click cards or Shift-drag a selection box. Choose **Group** or press **Ctrl/Cmd + G**. With nothing selected, choose **+ → Group** for an empty frame.
 - Move or resize an expanded frame until it touches free cards. Release to capture the highlighted cards. Even edge contact counts. Locked cards and cards already in another group stay put. When dragging a card into or out of a frame, move its centre across the frame boundary.
 - Double-click the group header to manage members, **Fit to contents**, collapse the frame, add a note or **Ask about group**. Use **Canvas group** to nest groups explicitly. Group membership preserves mind-map parents, evidence links and scene relationships.
+- Select the group and choose **Lock**. Members stay in place during individual drags, multi-selection, resizing and collection reordering. They can still be previewed. Select an inherited padlock to find the responsible group. **Unlock** removes that group’s protection while preserving individual locks and locked subgroups. Only group membership passes on a lock. A research link alone does not.
 - Choose **Ungroup and keep cards** or press **Ctrl/Cmd + Shift + G** to release a selected group. On touch screens use the **+** menu and inspector controls.
 
 ## Card editors
@@ -72,7 +88,7 @@ Open **+ → Timeline demo** to create a separate board. Drag the **Interview** 
 2. In the prompt bar, enter “Show only quotes in a table, export to First Cut”. Use the arrow to build the workflow. Open **Configure** to change the source, types, layout or destination.
 3. Run the input, filter and view steps. The demo contains 19 cards, including three bilingual quotes. Review each excerpt, speaker and time range. Read the original and translation side by side in Table. Edit the text or add visual instructions for a shot prompt.
 4. Choose **Back to workflow → Approve → Review export**. Reorder or exclude shots, then choose **Download JSON**. Save your current First Cut project before loading the new file. First Cut gets an idle storyboard draft. Image generation stays off.
-5. Try the First Cut demo in **Mood board**. It includes two scenes and four shots. Open **Mind map** to see the scene branches. Use **Export → Transcriber** to create a new Story draft.
+5. Try the First Cut demo in **Mood board**. Choose **All** to include both scenes and all four shots, including any missing visuals. Open **Mind map** to see the scene branches. Use **Export → Transcriber** to create a new Story draft.
 
 You can also start with a file input using “Import Transcriber, show only quotes in a table, export to First Cut”. Pick a JSON file when the first step requests it. During an import step the imported cards are added to the open board. To avoid mixing projects, begin with a blank board. Step changes can be undone within this session.
 
@@ -106,6 +122,7 @@ First Cut and Transcriber exchange project files with BlankSpace. Back up your w
 - `src/timeline.ts`, `src/groups.ts` and `src/nodes.ts` contain the event, membership and editorial logic.
 - `src/capture.ts` handles pasted text, media attachments and excerpt sources. `src/media.ts` handles playback ranges. `src/newsroom.ts` creates the 17-card demo.
 - `src/PdfReader.tsx` renders PDF pages and captures selected passages. `src/resize.ts` manages Canvas and Mind map dimensions.
+- `src/mapView.ts` builds a temporary map of the selected cards. `src/collectionState.ts` keeps collection filtering and ordering separate from the board. `src/AssetPreview.tsx` prepares thumbnails as they approach the viewport.
 - `src/Surface.tsx` handles pointer gestures, viewport culling and SVG connections. Cards, inspector, collections and the workflow panel have dedicated components.
 - `src/workflow.ts` constructs and advances reviewable steps. `server.mjs` is the optional local or hosted AI service.
 - `tests/` covers migrations, native file exchange, layouts, approval steps and model response validation. Provider tests use mock responses.

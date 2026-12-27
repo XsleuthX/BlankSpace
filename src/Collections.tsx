@@ -1,6 +1,13 @@
-import { timelineSummary } from './timeline'
-import { nodeSummary } from './nodes'
-import { useEffect, useMemo, useRef, useState, type MouseEvent, type DragEvent } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type DragEvent,
+  type MouseEvent,
+  type PointerEvent,
+} from 'react'
 import {
   ArrowDown,
   ArrowUp,
@@ -11,154 +18,149 @@ import {
   ChevronRight,
   Circle,
   ExternalLink,
+  Eye,
+  EyeOff,
+  Grid2X2,
+  Grid3X3,
   GripVertical,
   Images,
   ListFilter,
   LockKeyhole,
-  Maximize2,
   Pencil,
-  Play,
+  Plus,
   Search,
   SearchX,
   Table2,
+  Upload,
   X,
 } from 'lucide-react'
-import { type Card, type Kind, kinds, time, titleOf, web } from './model'
-import { icons, label, Photo } from './Cards'
+import { type Card, kinds, time, titleOf, web } from './model'
+import { icons, label } from './Cards'
+import { timelineSummary } from './timeline'
+import { nodeSummary, text, withMeta } from './nodes'
+import { AssetPreview } from './AssetPreview'
+import { isLocked } from './groups'
+import { hasAsset, assetSummary } from './assets'
+import {
+  collectionKey,
+  filterLabels,
+  matchesFilter,
+  moveInCollection,
+  orderedIds,
+  orderLabels,
+  paletteColors,
+  preferences,
+  revealFilter,
+  type Category,
+  type Collection,
+  type Filter,
+  type Order,
+  type Preferences,
+} from './collectionState'
 import './collections.css'
 
 type Props = {
-  view: 'table' | 'mood'
+  boardId: string
+  view: Collection
   cards: Card[]
   all: Card[]
+  locks: Map<string, Card>
   selected: string[]
   select: (ids: string[]) => void
   edit: (id: string) => void
   change: (id: string, patch: Partial<Card>) => void
-  open: (id: string) => void
-  reorder: (fromId: string, beforeId: string) => void
+  open: (id: string, ids?: string[]) => void
+  upload: () => void
+  add: () => void
 }
 
-type Order = 'board' | 'title' | 'kind' | 'group' | 'start' | 'speaker'
-type Filter = Kind | 'all' | 'visual'
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
-const orderLabels: Record<Order, string> = {
-  board: 'Board order',
-  title: 'Title',
-  kind: 'Type',
-  group: 'Group',
-  start: 'Timecode',
-  speaker: 'Speaker',
+const categories: Record<Collection, Category[]> = {
+  table: ['all', 'assets', 'image', 'video', 'pdf', 'audio'],
+  mood: ['visual', 'image', 'video', 'pdf', 'palette', 'audio', 'assets', 'all'],
 }
-const isVisual = (c: Card) =>
-  !!c.mediaType || ['shot', 'image', 'video', 'reference', 'source', 'pdf'].includes(c.kind)
-const hasPhoto = (c: Card) => c.mediaType === 'image' && !!(c.assetId || web(c.url))
-const hasPreview = (c: Card) => !!c.mediaType && !!(c.assetId || (c.mediaType !== 'pdf' && web(c.url)))
-const cardCount = (n: number) => n.toLocaleString() + (n === 1 ? ' card' : ' cards')
+const rightsOptions = ['To check', 'Cleared', 'Restricted', 'Do not use']
 
-function details(c: Card, byId: Map<string, Card>, index: number) {
+function details(c: Card, byId: Map<string, Card>) {
   const parent = (c.groupId && byId.get(c.groupId)) || (c.parentId && byId.get(c.parentId))
-  const group = parent ? titleOf(parent) : typeof c.meta?.sceneName === 'string' ? c.meta.sceneName : ''
+  const group = parent ? titleOf(parent) : text(c, 'sceneName')
   const url = c.url ? web(c.url) : ''
   const host = url ? new URL(url).hostname.replace(/^www\./i, '') : ''
   const title = titleOf(c)
-  const summary =
-    (c.title ? c.body : c.body.slice(title.length)).trim() ||
-    (c.kind === 'timeline' ? timelineSummary(c) : nodeSummary(c)) ||
-    c.translation ||
-    host
+  const extra = c.kind === 'timeline' ? timelineSummary(c) : nodeSummary(c)
+  const summary = (c.title ? c.body : c.body.slice(title.length)).trim() || extra || c.translation || host
   return {
     c,
-    index,
     title,
     summary,
+    extra,
     url,
     host,
     group,
-    groupId: parent ? parent.id : group,
     kind: label(c.kind),
     speaker: c.speaker || '',
+    file: assetSummary(c),
+    credit: text(c, 'credit'),
+    rights: text(c, 'rights'),
   }
 }
 type Item = ReturnType<typeof details>
 
-function Thumbnail({ item, open }: { item: Item; open: Props['open'] }) {
-  const { c, title, host } = item
-  if (hasPhoto(c)) return <Photo c={c} open={() => open(c.id)} />
-  const swatches = c.meta?.palette && c.body.match(/#[\da-f]{6}/gi)
-  if (Array.isArray(swatches))
-    return (
-      <div className="bc-swatches">
-        {swatches.map((color, i) => (
-          <div style={{ backgroundColor: color }} title={color} key={i} />
-        ))}
-      </div>
-    )
-  const Icon = icons[c.kind]
-  const caption = host || (c.kind === 'shot' ? 'Awaiting frame' : label(c.kind))
-  if (c.kind === 'shot' && !hasPreview(c) && c.body.trim())
-    return (
-      <div className="bc-placeholder bc-shot">
-        <p title={c.body}>{c.body}</p>
-        <span>{caption}</span>
-      </div>
-    )
-  return (
-    <div className="bc-placeholder" style={c.color ? { backgroundColor: c.color + '40' } : undefined}>
-      {hasPreview(c) ? (
-        <button
-          type="button"
-          className="bc-play"
-          aria-label={'Preview ' + title}
-          onClick={(e) => {
-            e.stopPropagation()
-            open(c.id)
-          }}
-        >
-          {c.mediaType === 'pdf' ? <Maximize2 size={20} /> : <Play size={20} />}
-        </button>
-      ) : (
-        <Icon size={26} strokeWidth={1.5} />
-      )}
-      <span>{caption}</span>
-    </div>
-  )
+function load(key: string, view: Collection) {
+  try {
+    return preferences(view, JSON.parse(localStorage.getItem(key) || '{}'))
+  } catch {
+    return preferences(view)
+  }
 }
 
 export function Collections(props: Props) {
-  return <CollectionView key={props.view} {...props} />
+  return <CollectionView key={collectionKey(props.boardId, props.view)} {...props} />
 }
 
-function CollectionView({ view, cards, all, selected, select, edit, change, open, reorder }: Props) {
+function CollectionView({
+  boardId,
+  view,
+  cards,
+  all,
+  locks,
+  selected,
+  select,
+  edit,
+  change,
+  open,
+  add,
+  upload,
+}: Props) {
   const mood = view === 'mood'
+  const name = mood ? 'Mood board' : 'Table'
   const pageSize = mood ? 48 : 80
-  const [query, setQuery] = useState('')
-  const [filter, setFilter] = useState<Filter>(mood ? 'visual' : 'all')
-  const [order, setOrder] = useState<Order>('board')
-  const [descending, setDescending] = useState(false)
-  const [page, setPage] = useState(0)
+  const storageKey = collectionKey(boardId, view)
+  const [prefs, setPrefs] = useState(() => load(storageKey, view))
+  const { filter, order, descending, compact } = prefs
+  const [restore, setRestore] = useState<{ query: string; page: number } | null>(null)
+  const { query, page } = restore || prefs
+  const search = query.trim().toLocaleLowerCase()
   const [drop, setDrop] = useState<{ id: string; after: boolean }>()
   const dragging = useRef('')
   const anchor = useRef('')
   const scroll = useRef<HTMLDivElement>(null)
+  const previous = useRef(all)
+  const reveal = useRef('')
   const selectedIds = useMemo(() => new Set(selected), [selected])
+  const hidden = useMemo(() => new Set(prefs.hidden), [prefs.hidden])
+  const sequence = useMemo(() => orderedIds(all, prefs.manual), [all, prefs.manual])
   const items = useMemo(() => {
     const byId = new Map(all.map((c) => [c.id, c]))
-    return cards.map((c, i) => details(c, byId, i))
-  }, [cards, all])
-  const types = useMemo(() => new Set(cards.map((c) => c.kind)), [cards])
-  const hasGroup = items.some((i) => i.group)
-  const hasTime = items.some((i) => i.c.start != null)
-  const hasSpeaker = items.some((i) => i.speaker)
-  const hasTags = items.some((i) => i.c.tags?.length)
-  const bilingual = !mood && items.some((i) => i.c.translation?.trim())
-  const search = query.trim().toLocaleLowerCase()
-  const manual = order === 'board' && !search && filter === 'all'
-
-  // Keep the underlying board order intact. Sorting and filtering are view-only.
+    const scope = new Set(cards.map((c) => c.id))
+    return sequence.filter((id) => scope.has(id)).map((id) => details(byId.get(id)!, byId))
+  }, [cards, all, sequence])
+  const hiddenCount = items.filter((i) => hidden.has(i.c.id)).length
+  const manual = order === 'manual' && !restore
+  const types = new Set(cards.map((c) => c.kind))
   const rows = useMemo(() => {
-    const result = items.filter(({ c, title, kind, group, url }) => {
-      if (filter === 'visual' ? !isVisual(c) : filter !== 'all' && c.kind !== filter) return false
+    const result = items.filter(({ c, title, kind, group, url, file, extra, credit, rights }) => {
+      if (restore ? !hidden.has(c.id) : hidden.has(c.id) || !matchesFilter(c, filter)) return false
       if (!search) return true
       return [
         title,
@@ -170,79 +172,132 @@ function CollectionView({ view, cards, all, selected, select, edit, change, open
         group,
         url,
         time(c),
+        file,
+        credit,
+        rights,
+        c.meta?.licence,
         c.meta?.assetName,
-        c.kind === 'timeline' ? timelineSummary(c) : nodeSummary(c),
+        c.meta?.creator,
+        extra,
       ].some((s) => typeof s === 'string' && s.toLocaleLowerCase().includes(search))
     })
-    if (order !== 'board')
+    if (order !== 'manual')
       result.sort((a, b) => {
         const x = order === 'start' ? a.c.start : a[order]
         const y = order === 'start' ? b.c.start : b[order]
         if (x == null || x === '') return y == null || y === '' ? 0 : 1
         if (y == null || y === '') return -1
-        const comparison =
+        const diff =
           typeof x === 'number' && typeof y === 'number' ? x - y : collator.compare(String(x), String(y))
-        return descending ? -comparison : comparison
+        return descending ? -diff : diff
       })
-    if (!mood) return result
-    // Group before pagination so Shift-selection follows the gallery's actual reading order.
-    const groups = new Map<string, Item[]>()
-    for (const item of result) {
-      if (!groups.has(item.groupId)) groups.set(item.groupId, [])
-      groups.get(item.groupId)!.push(item)
-    }
-    return [...groups.values()].flat()
-  }, [items, filter, search, order, descending, mood])
-
+    return result
+  }, [items, hidden, !!restore, filter, search, order, descending])
+  const playable = useMemo(() => rows.filter((r) => hasAsset(r.c)).map((r) => r.c.id), [rows])
+  const hasGroup = rows.some((i) => i.group)
+  const hasTime = rows.some((i) => i.c.start != null)
+  const hasSpeaker = rows.some((i) => i.speaker)
+  const hasTags = rows.some((i) => i.c.tags?.length)
+  const hasFiles = !!playable.length
+  const bilingual = !mood && rows.some((i) => i.c.translation?.trim())
   const pages = Math.ceil(rows.length / pageSize)
   const current = Math.min(page, Math.max(0, pages - 1))
   const start = current * pageSize
   const visible = rows.slice(start, start + pageSize)
-  const sections: Item[][] = []
-  if (mood)
-    for (const row of visible) {
-      const last = sections.at(-1)
-      if (!last || last[0].groupId !== row.groupId) sections.push([row])
-      else last.push(row)
-    }
-  useEffect(() => {
-    if (scroll.current) scroll.current.scrollTop = 0
-  }, [current, search, filter, order, descending])
-  useEffect(() => {
-    if (page !== current) setPage(current)
-  }, [page, current])
   const checked = visible.filter((r) => selectedIds.has(r.c.id)).length
-  const selectedHere = items.reduce((total, row) => total + Number(selectedIds.has(row.c.id)), 0)
   const pageChecked = checked > 0 && checked === visible.length
-  const headerCheck = (
-    <input
-      className="bc-check"
-      type="checkbox"
-      aria-label="Select all cards on this page"
-      checked={pageChecked}
-      disabled={!visible.length}
-      ref={(el) => {
-        if (el) el.indeterminate = checked > 0 && !pageChecked
-      }}
-      onChange={() => toggleList(visible, !pageChecked)}
-    />
-  )
+  const locked = (c: Card) => isLocked(c, locks)
+  const update = (patch: Partial<Preferences>) => setPrefs((prev) => ({ ...prev, ...patch }))
+  const setPage = (page: number) => (restore ? setRestore({ ...restore, page }) : update({ page }))
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(prefs))
+    } catch {
+      /* Keep view changes in memory when browser storage is unavailable. */
+    }
+  }, [storageKey, prefs])
+
+  useLayoutEffect(() => {
+    if (scroll.current) scroll.current.scrollTop = 0
+    anchor.current = ''
+  }, [current, search, filter, !!restore, order, descending])
+
+  // A new, selected upload may be outside the current search or page. Reveal it without
+  // resetting a saved filter just because someone reopened the board.
+  useLayoutEffect(() => {
+    if (restore && !hiddenCount) setRestore(null)
+    if (previous.current !== all) {
+      const prior = previous.current
+      previous.current = all
+      if (selected.length) {
+        const old = new Set(prior.map((c) => c.id))
+        const added = cards.filter((c) => selectedIds.has(c.id) && !old.has(c.id))
+        if (added.length) {
+          reveal.current = added[0].id
+          const matching = new Set(rows.map((r) => r.c.id))
+          if (restore || added.some((c) => !matching.has(c.id))) {
+            setRestore(null)
+            update({
+              filter: revealFilter(view, filter, added),
+              query: '',
+              page: 0,
+              hidden: prefs.hidden.filter((id) => !selectedIds.has(id)),
+            })
+            return
+          }
+        }
+      }
+    }
+    if (reveal.current) {
+      const index = rows.findIndex((r) => r.c.id === reveal.current)
+      if (index >= 0 && Math.floor(index / pageSize) !== current) {
+        setPage(Math.floor(index / pageSize))
+        return
+      }
+      scroll.current?.querySelectorAll<HTMLElement>('[data-collection-id]').forEach((el) => {
+        if (el.dataset.collectionId === reveal.current)
+          el.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+      })
+      reveal.current = ''
+    }
+    if (selected.length) {
+      const eligible = new Set(restore ? [] : rows.map((r) => r.c.id))
+      const next = selected.filter((id) => eligible.has(id))
+      if (next.length !== selected.length) select(next)
+    }
+  }, [all, cards, rows, current, selected, restore, hiddenCount])
+
+  function clearSelection() {
+    anchor.current = ''
+    edit('')
+    if (selected.length) select([])
+  }
+  function chooseFilter(filter: Filter) {
+    clearSelection()
+    setRestore(null)
+    update({ filter, page: 0 })
+  }
+  function hide(ids: string[], yes: boolean) {
+    const next = new Set(hidden)
+    for (const id of ids) yes ? next.add(id) : next.delete(id)
+    clearSelection()
+    update({ hidden: [...next] })
+  }
   function toggleList(list: Item[], yes: boolean) {
+    if (restore) return
     const next = new Set(selected)
     for (const entry of list) yes ? next.add(entry.c.id) : next.delete(entry.c.id)
     edit('')
     select([...next])
   }
   function pick(row: Item, e: MouseEvent, toggle = false) {
+    if (restore) return
     const id = row.c.id
     if (e.shiftKey && anchor.current) {
       const a = rows.findIndex((r) => r.c.id === anchor.current)
       const b = rows.indexOf(row)
-      if (a >= 0 && b >= 0) {
-        toggleList(rows.slice(Math.min(a, b), Math.max(a, b) + 1), true)
-        return
-      }
+      if (a >= 0 && b >= 0) return toggleList(rows.slice(Math.min(a, b), Math.max(a, b) + 1), true)
     }
     anchor.current = id
     if (toggle || e.metaKey || e.ctrlKey) toggleList([row], !selectedIds.has(id))
@@ -252,6 +307,7 @@ function CollectionView({ view, cards, all, selected, select, edit, change, open
     }
   }
   function checkbox(row: Item) {
+    if (restore) return null
     return (
       <input
         className="bc-check"
@@ -266,17 +322,29 @@ function CollectionView({ view, cards, all, selected, select, edit, change, open
       />
     )
   }
+  const headerCheck = !restore && (
+    <input
+      className="bc-check"
+      type="checkbox"
+      aria-label="Select all cards on this page"
+      checked={pageChecked}
+      disabled={!visible.length}
+      ref={(el) => {
+        if (el) el.indeterminate = checked > 0 && !pageChecked
+      }}
+      onChange={() => toggleList(visible, !pageChecked)}
+    />
+  )
   function inspect(row: Item, e: MouseEvent) {
     e.stopPropagation()
     if (e.ctrlKey || e.metaKey || e.shiftKey) return pick(row, e)
     edit(row.c.id)
   }
   function sort(by: Order) {
-    setDescending(by === order && by !== 'board' ? !descending : false)
-    setOrder(by)
-    setPage(0)
+    update({ order: by, descending: by === order && by !== 'manual' && !descending, page: 0 })
+    if (restore) setRestore({ ...restore, page: 0 })
   }
-  function heading(by: Order, text: string) {
+  function heading(by: Order, title: string) {
     const active = order === by
     return (
       <th
@@ -285,131 +353,272 @@ function CollectionView({ view, cards, all, selected, select, edit, change, open
         aria-sort={active ? (descending ? 'descending' : 'ascending') : undefined}
       >
         <button onClick={() => sort(by)}>
-          {text}
+          {title}
           {active && (descending ? <ArrowDown size={13} /> : <ArrowUp size={13} />)}
         </button>
       </th>
     )
   }
-  function dragTarget(e: DragEvent<HTMLTableRowElement>) {
-    const bounds = e.currentTarget.getBoundingClientRect()
-    return e.clientY > bounds.top + bounds.height / 2
-  }
-  function move(source: string, before: string) {
-    if (manual && source && source !== before) reorder(source, before)
+
+  function endDrag() {
     dragging.current = ''
     setDrop(undefined)
   }
-
-  function tableRow(row: Item) {
-    const { c, title, summary, group, index } = row
-    const active = selectedIds.has(c.id),
-      movable = manual && !c.locked
-    const Icon = icons[c.kind]
-    const mark = drop?.id === c.id ? (drop.after ? 'bc-below' : 'bc-above') : ''
+  function move(source: string, target: string, after: boolean) {
+    endDrag()
+    if (!manual) return
+    const movable = rows.filter((r) => !locked(r.c)).map((r) => r.c.id)
+    const next = moveInCollection(sequence, movable, source, target, after)
+    if (next !== sequence) {
+      reveal.current = source
+      update({ manual: next })
+    }
+  }
+  function dragTarget(el: HTMLElement, e: DragEvent | PointerEvent) {
+    const rect = el.getBoundingClientRect()
+    const id = el.dataset.collectionId!
+    const ratio = mood ? (e.clientX - rect.left) / rect.width : (e.clientY - rect.top) / rect.height
+    // The middle of a neighbour should move it past the source in either direction.
+    const after =
+      Math.abs(ratio - 0.5) < 0.1 ? sequence.indexOf(dragging.current) < sequence.indexOf(id) : ratio > 0.5
+    return { id, after }
+  }
+  function targetProps(c: Card) {
+    const allowed = manual && !locked(c)
+    return {
+      'data-collection-id': c.id,
+      'data-movable': allowed || undefined,
+      onDragOver(e: DragEvent<HTMLElement>) {
+        if (!dragging.current || !allowed) return
+        e.preventDefault()
+        e.dataTransfer.dropEffect = 'move'
+        const next = dragTarget(e.currentTarget, e)
+        if (next.id !== drop?.id || next.after !== drop.after) setDrop(next)
+      },
+      onDrop(e: DragEvent<HTMLElement>) {
+        if (!dragging.current || !allowed) return
+        e.preventDefault()
+        e.stopPropagation()
+        move(dragging.current, c.id, dragTarget(e.currentTarget, e).after)
+      },
+    }
+  }
+  function touchTarget(e: PointerEvent) {
+    const el = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-movable]')
+    return el && scroll.current?.contains(el) ? dragTarget(el, e) : undefined
+  }
+  function grip({ c, title }: Item) {
+    if (locked(c))
+      return (
+        <span className="bc-grip" title={locks.has(c.id) ? 'Locked by group' : 'Locked'}>
+          <LockKeyhole size={13} />
+        </span>
+      )
+    if (!manual) return mood ? null : <span className="bc-grip" title="Choose Manual order to move cards" />
     return (
-      <tr
-        key={c.id}
-        className={(active ? 'bc-active ' : '') + mark}
-        onClick={(e) => pick(row, e)}
-        onDragOver={(e) => {
-          if (!dragging.current || !manual) return
-          e.preventDefault()
-          e.dataTransfer.dropEffect = 'move'
-          const after = dragTarget(e)
-          if (drop?.id !== c.id || drop.after !== after) setDrop({ id: c.id, after })
-        }}
-        onDrop={(e) => {
-          if (!dragging.current || !manual) return
-          e.preventDefault()
+      <button
+        type="button"
+        draggable
+        className="bc-grip"
+        title="Drag or use arrow keys to reorder this view"
+        aria-label={'Move ' + title}
+        aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight"
+        onClick={(e) => e.stopPropagation()}
+        onDragStart={(e) => {
           e.stopPropagation()
-          move(dragging.current, dragTarget(e) ? rows[index + 1]?.c.id || '' : c.id)
+          dragging.current = c.id
+          e.dataTransfer.effectAllowed = 'move'
+          e.dataTransfer.setData('application/x-blankspace-card', c.id)
+        }}
+        onDragEnd={endDrag}
+        onPointerDown={(e) => {
+          if (e.pointerType === 'mouse' || !e.isPrimary) return
+          e.preventDefault()
+          e.currentTarget.setPointerCapture(e.pointerId)
+          dragging.current = c.id
+        }}
+        onPointerMove={(e) => {
+          if (e.currentTarget.hasPointerCapture(e.pointerId)) setDrop(touchTarget(e))
+        }}
+        onPointerUp={(e) => {
+          if (!e.currentTarget.hasPointerCapture(e.pointerId)) return
+          const next = touchTarget(e)
+          if (next) move(c.id, next.id, next.after)
+          else endDrag()
+        }}
+        onPointerCancel={(e) => {
+          if (e.pointerType !== 'mouse') endDrag()
+        }}
+        onKeyDown={(e) => {
+          if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) return
+          e.stopPropagation()
+          e.preventDefault()
+          const after = e.key === 'ArrowDown' || e.key === 'ArrowRight'
+          const movable = rows.filter((r) => !locked(r.c))
+          const target = movable[movable.findIndex((r) => r.c.id === c.id) + (after ? 1 : -1)]
+          if (target) move(c.id, target.c.id, after)
         }}
       >
+        <GripVertical size={16} />
+      </button>
+    )
+  }
+  function stateClass(c: Card) {
+    return (
+      (selectedIds.has(c.id) ? ' bc-active' : '') +
+      (drop?.id === c.id ? (drop.after ? ' bc-below' : ' bc-above') : '')
+    )
+  }
+  function visibility(row: Item) {
+    const Action = restore ? Eye : EyeOff
+    const hint = restore ? 'Restore to ' + name : 'Hide from ' + name + ' only'
+    return (
+      <button
+        title={hint}
+        aria-label={hint + ' · ' + row.title}
+        onClick={(e) => {
+          e.stopPropagation()
+          hide([row.c.id], !restore)
+        }}
+      >
+        <Action size={15} />
+      </button>
+    )
+  }
+  function actions(row: Item) {
+    return (
+      <>
+        {row.url && (
+          <a
+            title={'Open ' + row.host}
+            aria-label={'Open ' + row.host}
+            onClick={(e) => e.stopPropagation()}
+            href={row.url}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <ExternalLink size={15} />
+          </a>
+        )}
+        <button title="Card details" aria-label={'Edit ' + row.title} onClick={(e) => inspect(row, e)}>
+          <Pencil size={15} />
+        </button>
+        {!mood && visibility(row)}
+      </>
+    )
+  }
+  function preview(row: Item) {
+    const { c } = row
+    if (hasAsset(c))
+      return (
+        <div className={mood ? 'bc-media' : 'bc-thumb'} onClick={(e) => e.stopPropagation()}>
+          <AssetPreview c={c} variant={mood ? 'gallery' : 'row'} open={() => open(c.id, playable)} />
+        </div>
+      )
+    const colors = paletteColors(c)
+    if (colors.length)
+      return (
+        <div className="bc-swatches" aria-label="Colour palette">
+          {colors.map((color, i) => (
+            <div style={{ backgroundColor: color }} title={color} key={i} />
+          ))}
+        </div>
+      )
+    if (!mood && c.kind === 'task')
+      return (
+        <button
+          className="bc-task"
+          disabled={c.locked}
+          title={c.done ? 'Reopen task' : 'Complete task'}
+          onClick={(e) => {
+            e.stopPropagation()
+            change(c.id, { done: !c.done, body: c.body.replace(/^\[[ xX]\]/gm, c.done ? '[ ]' : '[x]') })
+          }}
+        >
+          {c.done ? <CheckCircle2 size={19} /> : <Circle size={19} />}
+        </button>
+      )
+    const Icon = icons[c.kind]
+    const tint = c.color ? { backgroundColor: c.color + '55' } : undefined
+    if (!mood)
+      return (
+        <span className="bc-chip" style={tint}>
+          <Icon size={17} />
+        </span>
+      )
+    return (
+      <div className="bc-placeholder" style={tint}>
+        {c.body.trim() ? <p dir="auto">{c.body}</p> : <Icon size={28} strokeWidth={1.5} />}
+        {row.host && <span>{row.host}</span>}
+      </div>
+    )
+  }
+  function rightsEditor({ c, title, credit, rights }: Item) {
+    if (!hasAsset(c)) return null
+    return (
+      <div className="bc-rights-editor" onClick={(e) => e.stopPropagation()}>
+        <input
+          key={credit}
+          defaultValue={credit}
+          disabled={c.locked}
+          aria-label={'Credit for ' + title}
+          title={credit || 'Creator or provider'}
+          placeholder="Add credit"
+          onBlur={(e) => {
+            const next = e.currentTarget.value.trim()
+            if (!c.locked && next !== credit) change(c.id, withMeta(c, { credit: next }))
+          }}
+          onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing) return
+            if (e.key === 'Escape') e.currentTarget.value = credit
+            if (e.key === 'Enter' || e.key === 'Escape') {
+              e.stopPropagation()
+              e.currentTarget.blur()
+            }
+          }}
+        />
+        <select
+          value={rights}
+          aria-label={'Usage rights for ' + title}
+          disabled={c.locked}
+          title={text(c, 'licence') || 'Usage rights'}
+          data-rights={rights}
+          onChange={(e) => change(c.id, withMeta(c, { rights: e.target.value }))}
+        >
+          <option value="">Set rights</option>
+          {rights && !rightsOptions.includes(rights) && <option>{rights}</option>}
+          {rightsOptions.map((option) => (
+            <option key={option}>{option}</option>
+          ))}
+        </select>
+      </div>
+    )
+  }
+  function tableRow(row: Item) {
+    const { c, title, group, summary, file } = row
+    const caption = bilingual ? row.host : summary
+    return (
+      <tr key={c.id} className={stateClass(c)} onClick={(e) => pick(row, e)} {...targetProps(c)}>
         <td className="bc-checkcol">
           <div>
-            {movable ? (
-              <button
-                type="button"
-                draggable
-                className="bc-grip"
-                title="Drag to reorder or use the arrow keys"
-                aria-label={'Move ' + title}
-                aria-keyshortcuts="ArrowUp ArrowDown"
-                onClick={(e) => e.stopPropagation()}
-                onDragStart={(e) => {
-                  e.stopPropagation()
-                  dragging.current = c.id
-                  e.dataTransfer.effectAllowed = 'move'
-                  e.dataTransfer.setData('application/x-blankspace-card', c.id)
-                }}
-                onDragEnd={() => {
-                  dragging.current = ''
-                  setDrop(undefined)
-                }}
-                onKeyDown={(e) => {
-                  if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
-                  e.preventDefault()
-                  e.stopPropagation()
-                  if (e.key === 'ArrowUp' && index > 0) move(c.id, rows[index - 1].c.id)
-                  if (e.key === 'ArrowDown' && index < rows.length - 1)
-                    move(c.id, rows[index + 2]?.c.id || '')
-                }}
-              >
-                <GripVertical size={16} />
-              </button>
-            ) : (
-              <span
-                className="bc-grip"
-                title={c.locked ? 'Locked' : 'Clear filters and choose Board order to move cards'}
-              >
-                {c.locked && <LockKeyhole size={13} />}
-              </span>
-            )}
+            {grip(row)}
             {checkbox(row)}
           </div>
         </td>
         <td className="bc-title">
           <div className="bc-cell">
-            {hasPhoto(c) ? (
-              <button
-                className="bc-thumb"
-                aria-label={'Preview ' + title}
-                onClick={(e) => {
-                  e.stopPropagation()
-                  open(c.id)
-                }}
-              >
-                <Photo c={c} />
-              </button>
-            ) : c.kind === 'task' ? (
-              <button
-                className="bc-task"
-                disabled={c.locked}
-                title={c.done ? 'Reopen task' : 'Complete task'}
-                onClick={(e) => {
-                  e.stopPropagation()
-                  change(c.id, {
-                    done: !c.done,
-                    body: c.body.replace(/^\[[ xX]\]/gm, c.done ? '[ ]' : '[x]'),
-                  })
-                }}
-              >
-                {c.done ? <CheckCircle2 size={19} /> : <Circle size={19} />}
-              </button>
-            ) : (
-              <span className="bc-chip" style={c.color ? { backgroundColor: c.color + '55' } : undefined}>
-                <Icon size={17} />
-              </span>
-            )}
+            {preview(row)}
             <div className="bc-copy">
               <button className="bc-cardname" onClick={(e) => inspect(row, e)} title={title}>
                 {bilingual && !c.title ? row.kind : title}
               </button>
+              {file && (
+                <span className="bc-file" title={file}>
+                  {file}
+                </span>
+              )}
               {bilingual && time(c) && <time className="quote-time">{time(c)}</time>}
-              {bilingual
-                ? row.host && <span title={row.host}>{row.host}</span>
-                : summary && <span title={summary}>{summary}</span>}
+              {caption && <span title={caption}>{caption}</span>}
               <small>
                 {[row.kind, group, time(c), row.speaker, c.tags?.join(', ')].filter(Boolean).join(' · ')}
               </small>
@@ -426,6 +635,7 @@ function CollectionView({ view, cards, all, selected, select, edit, change, open
             </td>
           </>
         )}
+        {hasFiles && <td className="bc-credit">{rightsEditor(row)}</td>}
         <td className="bc-kind">
           <span>{row.kind}</span>
         </td>
@@ -453,108 +663,68 @@ function CollectionView({ view, cards, all, selected, select, edit, change, open
           </td>
         )}
         <td className="bc-actions">
-          <div>
-            {sourceLink(row)}
-            <button title="Card details" aria-label={'Edit ' + title} onClick={(e) => inspect(row, e)}>
-              <Pencil size={15} />
-            </button>
-          </div>
+          <div>{actions(row)}</div>
         </td>
       </tr>
     )
   }
-
-  function sourceLink(row: Item) {
-    if (row.url)
-      return (
-        <a
-          title={'Open ' + row.host}
-          aria-label={'Open ' + row.host}
-          onClick={(e) => e.stopPropagation()}
-          href={row.url}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <ExternalLink size={15} />
-        </a>
-      )
-    if (!mood && hasPreview(row.c))
-      return (
-        <button
-          title="Open media"
-          onClick={(e) => {
-            e.stopPropagation()
-            open(row.c.id)
-          }}
-        >
-          <Maximize2 size={15} />
-        </button>
-      )
-  }
   function tile(row: Item) {
-    const { c, title, summary } = row
+    const { c, title, summary, file } = row
     const Icon = icons[c.kind]
-    const shotInfo =
-      c.kind === 'shot' && !hasPreview(c)
-        ? [
-            typeof c.meta?.duration === 'number' && c.meta.duration + ' s',
-            typeof c.meta?.width === 'number' &&
-              typeof c.meta?.height === 'number' &&
-              c.meta.width + ' × ' + c.meta.height,
-          ]
-            .filter(Boolean)
-            .join(' · ')
-        : undefined
-    const subtitle = shotInfo ?? summary
+    const caption = file || (c.meta?.palette ? '' : summary)
     return (
       <article
         key={c.id}
-        className={'bc-tile' + (selectedIds.has(c.id) ? ' bc-active' : '')}
+        className={'bc-tile' + stateClass(c)}
         onClick={(e) => pick(row, e, true)}
+        {...targetProps(c)}
       >
         <div className="bc-frame">
-          <Thumbnail item={row} open={open} />
-          <div className="bc-selecttile">{checkbox(row)}</div>
-          <span className="bc-badge">
-            <Icon size={13} />
-            {row.kind}
-            {c.locked && <LockKeyhole size={12} />}
-          </span>
+          {preview(row)}
+          {!restore && <div className="bc-selecttile">{checkbox(row)}</div>}
+          <div className="bc-tiletools">
+            {grip(row)}
+            {visibility(row)}
+          </div>
         </div>
         <div className="bc-tilefoot">
           <div className="bc-copy">
             <button className="bc-cardname" onClick={(e) => inspect(row, e)} title={title}>
               {title}
             </button>
-            {subtitle && !c.meta?.palette && <span title={subtitle}>{subtitle}</span>}
+            <span title={caption || row.kind}>
+              <Icon size={12} />
+              {caption || row.kind}
+            </span>
           </div>
-          <div className="bc-actions">
-            {sourceLink(row)}
-            <button title="Card details" aria-label={'Edit ' + title} onClick={(e) => inspect(row, e)}>
-              <Pencil size={15} />
-            </button>
-          </div>
+          <div className="bc-actions">{actions(row)}</div>
         </div>
       </article>
     )
   }
 
-  const noVisuals = filter === 'visual' && !search
   const Empty = !items.length ? (mood ? Images : Table2) : SearchX
+  const noVisuals = !restore && filter === 'visual' && !search
   const PageIcon = mood ? Images : Table2
+  const Density = compact ? Grid2X2 : Grid3X3
   const orders = (Object.keys(orderLabels) as Order[]).filter(
-    (k) => (k !== 'group' || hasGroup) && (k !== 'start' || hasTime) && (k !== 'speaker' || hasSpeaker),
+    (k) =>
+      k === order ||
+      ((k !== 'group' || hasGroup) &&
+        (k !== 'start' || hasTime) &&
+        (k !== 'speaker' || hasSpeaker) &&
+        (!['credit', 'rights'].includes(k) || hasFiles)),
   )
   return (
     <section
       className={'bc-collection ' + (mood ? 'bc-mood' : 'bc-table')}
-      aria-label={mood ? 'Mood board' : 'Table'}
+      aria-label={name}
       onKeyDown={(e) => {
         if (e.key === 'Enter' && (e.target as HTMLElement).closest('button,a')) e.stopPropagation()
         if (
           (e.ctrlKey || e.metaKey) &&
           e.key.toLowerCase() === 'a' &&
-          !(e.target as HTMLElement).closest('input[type=search],select')
+          !(e.target as HTMLElement).closest('input:not([type=checkbox]),select')
         ) {
           e.preventDefault()
           e.stopPropagation()
@@ -565,50 +735,26 @@ function CollectionView({ view, cards, all, selected, select, edit, change, open
       <div className="bc-toolbar">
         <div className="bc-heading">
           <PageIcon size={20} />
-          <h2>{mood ? 'Mood board' : 'Table'}</h2>
-          <span aria-live="polite">{cardCount(rows.length)}</span>
-          {selectedHere > 0 && (
-            <button title="Clear selection" className="bc-count" onClick={() => toggleList(items, false)}>
-              {selectedHere} selected
-              <X size={13} />
-            </button>
-          )}
+          <h2>{name}</h2>
+          <span aria-live="polite">
+            {rows.length.toLocaleString()} {rows.length === 1 ? 'card' : 'cards'}
+          </span>
         </div>
         <div className="bc-tools">
           <label className="bc-find">
             <Search size={16} />
             <input
               type="search"
-              placeholder="Search cards"
+              placeholder={restore ? 'Search hidden' : 'Search cards'}
               aria-label="Search cards"
               value={query}
               onChange={(e) => {
-                setQuery(e.target.value)
-                setPage(0)
+                clearSelection()
+                const next = { query: e.target.value, page: 0 }
+                if (restore) setRestore(next)
+                else update(next)
               }}
             />
-          </label>
-          <label className="bc-select">
-            <ListFilter size={16} />
-            <select
-              value={filter}
-              aria-label="Filter by type"
-              onChange={(e) => {
-                setFilter(e.target.value as Filter)
-                setPage(0)
-              }}
-            >
-              {mood && <option value="visual">Visuals</option>}
-              <option value="all">{mood ? 'All cards' : 'All types'}</option>
-              {kinds
-                .filter((k) => types.has(k) || filter === k)
-                .map((k) => (
-                  <option key={k} value={k}>
-                    {label(k)}
-                  </option>
-                ))}
-            </select>
-            <ChevronDown size={14} />
           </label>
           <div className="bc-order">
             <label className="bc-select">
@@ -622,31 +768,120 @@ function CollectionView({ view, cards, all, selected, select, edit, change, open
               </select>
               <ChevronDown size={14} />
             </label>
-            {order !== 'board' && (
+            {order !== 'manual' && (
               <button title={descending ? 'Sort ascending' : 'Sort descending'} onClick={() => sort(order)}>
                 {descending ? <ArrowDown size={16} /> : <ArrowUp size={16} />}
               </button>
             )}
           </div>
+          {mood && (
+            <button
+              className="bc-density"
+              title={compact ? 'Larger tiles' : 'Smaller tiles'}
+              aria-label="Compact grid"
+              aria-pressed={compact}
+              onClick={() => update({ compact: !compact })}
+            >
+              <Density size={17} />
+            </button>
+          )}
+        </div>
+        <div className="bc-create">
+          <button type="button" onClick={add}>
+            <Plus size={16} />
+            Add
+          </button>
+          <button type="button" onClick={upload}>
+            <Upload size={15} />
+            Upload
+          </button>
         </div>
       </div>
+      <div className="bc-filters">
+        <div className="bc-tabs" role="group" aria-label="Filter cards">
+          {categories[view].map((id) => (
+            <button key={id} aria-pressed={!restore && filter === id} onClick={() => chooseFilter(id)}>
+              {filterLabels[id]}
+            </button>
+          ))}
+          <label className="bc-select" data-active={!restore && filter.startsWith('kind:')}>
+            <ListFilter size={15} />
+            <select
+              aria-label="Filter by type"
+              value={!restore && filter.startsWith('kind:') ? filter : 'all'}
+              onChange={(e) => chooseFilter(e.target.value as Filter)}
+            >
+              <option value="all">Card type</option>
+              {kinds
+                .filter((k) => types.has(k) || filter === 'kind:' + k)
+                .map((k) => (
+                  <option key={k} value={'kind:' + k}>
+                    {label(k)}
+                  </option>
+                ))}
+            </select>
+            <ChevronDown size={14} />
+          </label>
+        </div>
+        {hiddenCount > 0 && (
+          <button
+            className="bc-hidden"
+            aria-pressed={!!restore}
+            onClick={() => {
+              clearSelection()
+              setRestore(restore ? null : { query: '', page: 0 })
+            }}
+          >
+            {restore ? <ChevronLeft size={15} /> : <EyeOff size={15} />}
+            {restore ? 'Back' : 'Hidden (' + hiddenCount + ')'}
+          </button>
+        )}
+      </div>
+      {(!!selected.length || restore) && (
+        <div className="bc-selection">
+          {restore ? (
+            <>
+              <span>Hidden from this {name.toLowerCase()} only</span>
+              <button
+                onClick={() =>
+                  hide(
+                    items.filter((i) => hidden.has(i.c.id)).map((i) => i.c.id),
+                    false,
+                  )
+                }
+              >
+                Restore all
+              </button>
+            </>
+          ) : (
+            <>
+              <button title="Clear selection" onClick={clearSelection}>
+                {selected.length} selected <X size={14} />
+              </button>
+              <button onClick={() => hide(selected, true)}>
+                <EyeOff size={14} /> Hide from {name.toLowerCase()}
+              </button>
+            </>
+          )}
+        </div>
+      )}
       {!rows.length ? (
         <div className="bc-empty">
           <Empty size={30} strokeWidth={1.5} />
           <h3>{!items.length ? 'No cards yet' : noVisuals ? 'No visuals yet' : 'No matching cards'}</h3>
           <p>
             {!items.length
-              ? 'Add a card on the canvas or import a project to get started.'
+              ? 'Add a card or upload your first file.'
               : noVisuals
-                ? 'Add images, references or shots on the canvas. A shot can start with a written prompt.'
-                : 'Try another search or choose a different card type.'}
+                ? 'Upload images, video or PDFs, or add a colour palette.'
+                : 'Try a different search or filter.'}
           </p>
           {!!items.length && (
             <button
               onClick={() => {
-                setQuery('')
-                setFilter('all')
-                setPage(0)
+                clearSelection()
+                setRestore(null)
+                update({ query: '', filter: 'all', page: 0 })
               }}
             >
               Show all cards
@@ -657,23 +892,18 @@ function CollectionView({ view, cards, all, selected, select, edit, change, open
         <div ref={scroll} className="bc-scroll" tabIndex={bilingual ? 0 : undefined}>
           {mood ? (
             <div className="bc-gallery">
-              {sections.map((group) => (
-                <section key={group[0].groupId}>
-                  {(group[0].group || sections.length > 1) && (
-                    <h3>
-                      {group[0].group || 'Ungrouped'}
-                      <span>{group.length}</span>
-                    </h3>
-                  )}
-                  <div
-                    className={
-                      'bc-grid' + (group.length === 4 && group[0].c.meta?.cover ? ' bc-featured' : '')
-                    }
-                  >
-                    {group.map(tile)}
-                  </div>
-                </section>
-              ))}
+              <div
+                className={
+                  'bc-grid' +
+                  (compact
+                    ? ' bc-compact'
+                    : visible.length === 4 && visible[0].c.meta?.cover
+                      ? ' bc-featured'
+                      : '')
+                }
+              >
+                {visible.map(tile)}
+              </div>
             </div>
           ) : (
             <table aria-label="Board cards" className={bilingual ? 'bc-bilingual' : undefined}>
@@ -693,6 +923,7 @@ function CollectionView({ view, cards, all, selected, select, edit, change, open
                       </th>
                     </>
                   )}
+                  {hasFiles && heading('credit', 'Credit & rights')}
                   {heading('kind', 'Type')}
                   {hasGroup && heading('group', 'Group')}
                   {hasSpeaker && heading('speaker', 'Speaker')}
@@ -710,9 +941,9 @@ function CollectionView({ view, cards, all, selected, select, edit, change, open
           )}
         </div>
       )}
-      {!!rows.length && (pages > 1 || mood) && (
+      {!!rows.length && (pages > 1 || (mood && !restore)) && (
         <footer className="bc-pager">
-          {mood && (
+          {mood && !restore && (
             <label>
               {headerCheck}
               {pages > 1 ? 'Select page' : 'Select all'}
@@ -728,11 +959,7 @@ function CollectionView({ view, cards, all, selected, select, edit, change, open
               <span>
                 {start + 1}–{start + visible.length} of {rows.length.toLocaleString()}
               </span>
-              <button
-                aria-label="Previous page"
-                disabled={current === 0}
-                onClick={() => setPage(current - 1)}
-              >
+              <button aria-label="Previous page" disabled={!current} onClick={() => setPage(current - 1)}>
                 <ChevronLeft size={16} />
               </button>
               <button

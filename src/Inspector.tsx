@@ -4,7 +4,7 @@ import { TimelineEditor } from './Timeline.tsx'
 import { NodeFields } from './NodeFields'
 import { NoteEditor, ReadSource } from './Notes'
 import { GroupFields, Membership } from './GroupFields'
-import { isFrame } from './groups'
+import { isFrame, lockedByGroup } from './groups'
 import {
   X,
   Link2,
@@ -157,6 +157,7 @@ function Assets({
 export const tones = ['#ffffff', '#fff3bb', '#ffdeda', '#eae4ff', '#dceefa', '#ddf5df', '#f2ede5']
 export function Inspector({
   c,
+  owner,
   b,
   close,
   action,
@@ -174,6 +175,7 @@ export function Inspector({
   attach: () => void
   open: () => void
   edge: (v: Edge) => void
+  owner?: Card
   parent: (id: string) => void
 }) {
   const blocked = branch(b.cards, [c.id]),
@@ -201,17 +203,28 @@ export function Inspector({
         <Icon size={18} />
         <b>{label(c.kind)}</b>
         <div className="stretch" />
-        <button
-          onClick={() => action(c.locked ? 'Unlock' : 'Lock', c.id)}
-          title={c.locked ? 'Unlock' : 'Lock'}
-        >
-          {c.locked ? <Lock /> : <Unlock />}
-        </button>
+        {!owner && (
+          <button
+            onClick={() => action(c.locked ? 'Unlock' : 'Lock', c.id)}
+            title={c.locked ? 'Unlock' : 'Lock'}
+          >
+            {c.locked ? <Lock /> : <Unlock />}
+          </button>
+        )}
         <button onClick={close} aria-label="Close inspector">
           <X />
         </button>
       </div>
       <div className="inscroll">
+        {owner && (
+          <button className="inherited-info" onClick={() => action('Reveal', owner.id)}>
+            <Lock />
+            {lockedByGroup(owner)} Show group
+          </button>
+        )}
+        {isFrame(c) && c.locked && (
+          <small>This frame and all nested cards are locked in place. Unlock the frame to move them.</small>
+        )}
         {c.mediaType && (
           <button className="mediaBar" onClick={open}>
             {c.mediaType === 'image' ? (
@@ -277,7 +290,11 @@ export function Inspector({
               <div className="fields">
                 <label>
                   Type
-                  <select value={c.kind} onChange={(e) => change({ kind: e.target.value as Kind })}>
+                  <select
+                    disabled={!!owner}
+                    value={c.kind}
+                    onChange={(e) => change({ kind: e.target.value as Kind })}
+                  >
                     {kinds.map((k) => (
                       <option key={k} value={k}>
                         {label(k)}
@@ -287,7 +304,11 @@ export function Inspector({
                 </label>
                 <label>
                   Map parent
-                  <select value={c.parentId || ''} onChange={(e) => parent(e.target.value)}>
+                  <select
+                    disabled={!!owner}
+                    value={c.parentId || ''}
+                    onChange={(e) => parent(e.target.value)}
+                  >
                     <option value="">None</option>
                     {b.cards
                       .filter((n) => !blocked.has(n.id))
@@ -343,7 +364,11 @@ export function Inspector({
           <button className="control" onClick={() => action('Connect', c.id)}>
             <Link2 /> Connect
           </button>
-          <button className="control" onClick={() => action('Add child', c.id)}>
+          <button
+            className="control"
+            disabled={!!owner || c.locked}
+            onClick={() => action('Add child', c.id)}
+          >
             <Plus /> Child
           </button>
         </div>
@@ -353,7 +378,11 @@ export function Inspector({
           <Copy />
           Duplicate
         </button>
-        <button className="dangerText" disabled={c.locked} onClick={() => action('Delete', c.id)}>
+        <button
+          className="dangerText"
+          disabled={!!owner || c.locked}
+          onClick={() => action('Delete', c.id)}
+        >
           <Trash2 />
           Delete
         </button>
