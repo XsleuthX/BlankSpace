@@ -1,3 +1,5 @@
+import { LivePanel, LiveButton } from './LivePanel'
+import { Room, invite, type RoomInfo } from './room'
 import { researchBoard } from './researchBoard'
 import { storyboardView, moveShot, newShot, withShots } from './storyboard'
 import type { MenuState } from './QuickMenu'
@@ -220,6 +222,10 @@ function App() {
     history = useRef<Board[]>([]),
     future = useRef<Board[]>([]),
     coalesce = useRef({ time: 0, key: '' })
+  const [guest] = useState(() => !!invite(location.hash))
+  const [sharing, setSharing] = useState(guest)
+  const [session, showSession] = useState<RoomInfo>()
+  const room = useRef<Room | null>(null)
   const [ready, setReady] = useState(false),
     [status, saveStatus] = useState('Opening…'),
     [view, viewTo] = useState<View>('canvas'),
@@ -303,10 +309,124 @@ function App() {
     bref.current = b
     render(b)
   }
+  function resetHistory() {
+    history.current = []
+    future.current = []
+    coalesce.current.key = ''
+  }
+  function disconnect(end = false) {
+    const r = room.current
+    room.current = null
+    r?.dispose(end)
+    showSession(undefined)
+    resetHistory()
+    setSharing(false)
+    if (guest) window.history.replaceState(null, '', location.pathname)
+    toast(
+      guest
+        ? 'Disconnected. Export this page to keep a copy.'
+        : 'Sharing stopped. Changes stay on this page.',
+    )
+  }
+  function joinPage(name: string, link: ReturnType<typeof invite>) {
+    if (link && !guest) {
+      window.open(
+        location.origin + location.pathname + '#live=' + link.key + '.' + link.secret,
+        '_blank',
+        'noopener,noreferrer',
+      )
+      setSharing(false)
+      return
+    }
+    if (guest && !link) return toast('Ask the host for a new link.')
+    if (room.current || mutating.current || fileBusy || busy) return
+    let opened = false
+    const next = new Room(
+      name,
+      (state) => {
+        if (room.current !== next) return
+        showSession(state)
+        if (state.state === 'Ended') {
+          room.current = null
+          resetHistory()
+          toast(
+            (state.error || 'Session ended.') +
+              (guest ? ' Export a copy to keep your work.' : ' Your local page is still here.'),
+          )
+        }
+        if (state.state === 'Live' && !opened) {
+          opened = true
+          if (guest) setSharing(false)
+        }
+      },
+      () => {
+        if (room.current !== next) return
+        const current = bref.current
+        const received = next.page.read(current)
+        if (!opened && guest) {
+          activate(received, 'canvas')
+          requestAnimationFrame(() => cam.current?.fit())
+        } else {
+          // Preserve the local caret when another editor changes the same field.
+          const el = document.activeElement
+          const focused = el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement ? el : null
+          const oldValue = focused?.value || '',
+            pos = focused?.selectionStart,
+            finish = focused?.selectionEnd
+          update(received)
+          if (focused && pos != null && finish != null)
+            requestAnimationFrame(() => {
+              if (document.activeElement !== focused || focused.value === oldValue) return
+              let offset = 0
+              while (offset < oldValue.length && oldValue[offset] === focused.value[offset]) offset++
+              const adjust = (n: number) =>
+                n > offset ? Math.max(offset, n + focused.value.length - oldValue.length) : n
+              focused.setSelectionRange(adjust(pos), adjust(finish))
+            })
+        }
+      },
+    )
+    clearUI()
+    resetHistory()
+    room.current = next
+    showSession({ ...next.info, owner: !link })
+    void next.start(link, link ? undefined : bref.current)
+  }
+  useEffect(() => {
+    room.current?.point(view, picked[0] || '')
+  }, [view, picked, session?.state, session?.peers.length])
+  useEffect(() => {
+    const guard = (e: BeforeUnloadEvent) => {
+      if (room.current && (room.current.info.pending || room.current.info.owner || guest)) {
+        e.preventDefault()
+        e.returnValue = true
+      }
+    }
+    const stop = () => {
+      room.current?.dispose()
+      room.current = null
+      showSession(undefined)
+    }
+    window.addEventListener('beforeunload', guard)
+    window.addEventListener('pagehide', stop)
+    return () => {
+      stop()
+      window.removeEventListener('beforeunload', guard)
+      window.removeEventListener('pagehide', stop)
+    }
+  }, [])
   function commit(b: Board, key = '') {
     const now = Date.now(),
       prev = bref.current
     if (b === prev) return
+    if (room.current) {
+      if (room.current.info.state === 'Starting' || !room.current.info.url)
+        return toast('Wait for the live page to connect.')
+      if (b.id !== prev.id) return toast('Leave this session before changing pages.')
+      room.current.page.edit(prev, b, key)
+      update({ ...b, updated: now })
+      return
+    }
     if (!key || coalesce.current.key !== key || now - coalesce.current.time > 850)
       history.current = [...history.current.slice(-69), prev]
     coalesce.current = { key, time: now }
@@ -314,6 +434,14 @@ function App() {
     update({ ...b, updated: now })
   }
   function undo(redo = false) {
+    if (room.current) {
+      const page = room.current.page
+      if (redo) page.undo.redo()
+      else page.undo.undo()
+      update(page.read(bref.current))
+      clearUI()
+      return
+    }
     const src = redo ? future : history,
       dst = redo ? history : future
     const old = src.current.pop()
@@ -382,6 +510,7 @@ function App() {
   }
   const reading = (id: string) => (id === bref.current.id ? Promise.resolve(bref.current) : readBoard(id))
   async function transact(a: WorkspaceAction, settings?: Package['pages']) {
+    if (room.current) throw Error('Leave the live session before changing projects or pages.')
     if (mutating.current) throw Error('Wait for the previous change to finish.')
     const start = bref.current
     const l = structuredClone(live.current)
@@ -455,9 +584,10 @@ function App() {
   useEffect(() => {
     async function boot() {
       try {
-        const catalog = await loadLibrary()
+        if (guest) useTemporaryStorage()
+        const catalog = guest ? emptyLibrary() : await loadLibrary()
         if (!catalog.activeProject) {
-          const b = sample()
+          const b = guest ? fresh('Shared page') : sample()
           const changes = await planWorkspace(
             catalog,
             {
@@ -1016,6 +1146,7 @@ function App() {
     }
   }
   function openBoards() {
+    if (room.current) return setSharing(true)
     if (busy || fileBusy || mutating.current) return
     const next = structuredClone(live.current)
     remember(next, bref.current, liveView.current)
@@ -1364,6 +1495,10 @@ function App() {
   }
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
+      if (sharing) {
+        if (e.key === 'Escape') setSharing(false)
+        return
+      }
       if (e.defaultPrevented || mutating.current || fileBusy) return
       if (e.key === 'Escape') {
         if (modal) show(null)
@@ -1440,7 +1575,12 @@ function App() {
         tc(({ v: 'select', h: 'pan', n: 'note', t: 'text', c: 'link' } as const)[k as 'v'])
     }
     const paste = (e: ClipboardEvent) => {
-      if (modal || /INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement).tagName) || !e.clipboardData)
+      if (
+        sharing ||
+        modal ||
+        /INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement).tagName) ||
+        !e.clipboardData
+      )
         return
       if (e.clipboardData.files.length) {
         attach.current = ''
@@ -1526,10 +1666,18 @@ function App() {
         </button>
         <div className="inline toolsHist">
           <i className="divider" />
-          <button title="Undo (Ctrl Z)" disabled={!history.current.length} onClick={() => undo()}>
+          <button
+            title="Undo (Ctrl Z)"
+            disabled={room.current ? !room.current.page.undo.canUndo() : !history.current.length}
+            onClick={() => undo()}
+          >
             <Undo2 />
           </button>
-          <button title="Redo" disabled={!future.current.length} onClick={() => undo(true)}>
+          <button
+            title="Redo"
+            disabled={room.current ? !room.current.page.undo.canRedo() : !future.current.length}
+            onClick={() => undo(true)}
+          >
             <Redo2 />
           </button>
         </div>
@@ -1538,6 +1686,25 @@ function App() {
           {status}
         </span>
         <div className="stretch" />
+        {guest && !room.current && !invite(location.hash) ? (
+          <button
+            className="liveButton"
+            onClick={() =>
+              window.open(location.origin + location.pathname, '_blank', 'noopener,noreferrer')
+            }
+          >
+            Open library
+          </button>
+        ) : (
+          <LiveButton
+            room={session}
+            disabled={switching || busy || fileBusy}
+            open={() => {
+              clearUI()
+              setSharing(true)
+            }}
+          />
+        )}
         <button className="settings" title="Settings" onClick={() => goModal('settings')}>
           <Settings2 />
         </button>
@@ -1553,7 +1720,7 @@ function App() {
       <PageStrip
         project={project}
         view={view}
-        disabled={fileBusy || busy || switching}
+        disabled={fileBusy || busy || switching || !!room.current}
         open={(id) => void transact({ type: 'selectPage', id }).catch(fail)}
         newPage={() => goModal('newPage')}
         manage={() => goModal('pages')}
@@ -1585,6 +1752,14 @@ function App() {
           <PDFJump.Provider value={pdfRequest}>
             <Surface
               ref={cam}
+              presence={
+                session?.state === 'Live'
+                  ? {
+                      people: session.peers.map((p) => (p.id === session.id ? { ...p, id: '' } : p)),
+                      move: (pt) => room.current?.point(view, picked[0] || '', pt),
+                    }
+                  : undefined
+              }
               key={board.id + view + (focus ? 'scope' : 'all')}
               cards={view === 'map' ? shown : stageCards.cards}
               scenes={stageCards.scenes}
@@ -2333,7 +2508,7 @@ function App() {
                     <ChevronRight />
                   </button>
                   <small>
-                    BlankSpace 2.3.1 · {status}. Download a project backup before changing browsers or
+                    BlankSpace 2.4.0 · {status}. Download a project backup before changing browsers or
                     clearing site data.
                   </small>
                 </>
@@ -2409,6 +2584,24 @@ function App() {
             </div>
           </section>
         </div>
+      )}
+      {sharing && (
+        <LivePanel
+          info={session}
+          incoming={guest}
+          title={board.title}
+          count={board.cards.length}
+          close={() => setSharing(false)}
+          join={joinPage}
+          stop={disconnect}
+          locate={(id) => {
+            setSharing(false)
+            switchView('canvas')
+            const target = stageCards.owner.get(id) || id
+            select([target])
+            focusCards([target])
+          }}
+        />
       )}
       {switching && <div className="pg-wait" />}
       {dragging && (

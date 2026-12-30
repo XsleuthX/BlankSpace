@@ -1,3 +1,4 @@
+import { Pointers, type Presence } from './LivePanel'
 import { Storyboard } from './Storyboard'
 import { wirePath, sides, port, shifted, type Side, type Route } from './wires'
 import { QuickMenu, type MenuState } from './QuickMenu'
@@ -65,6 +66,7 @@ export interface Camera {
   world: (a: number, b: number) => Point
 }
 type Args = {
+  presence?: Presence
   scenes: Map<string, Card[]>
   reorder: (id: string, to: string) => void
   activeShot?: string
@@ -694,7 +696,11 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
         className={'surface ' + p.tool}
         onPointerDown={(ev) => start(ev)}
         onContextMenu={(e) => context(e)}
-        onPointerMove={move}
+        onPointerMove={(e) => {
+          move(e)
+          p.presence?.move(point(e.clientX, e.clientY))
+        }}
+        onPointerLeave={() => p.presence?.move()}
         onPointerUp={finish}
         onPointerCancel={finish}
         onLostPointerCapture={finish}
@@ -890,6 +896,9 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
               </article>
             )
           })}
+          {p.presence && (
+            <Pointers people={p.presence.people} view={p.map ? 'map' : 'canvas'} find={lookup} />
+          )}
           {marquee && (
             <div
               className="marquee"
