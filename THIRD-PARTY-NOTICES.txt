@@ -316,7 +316,7 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 
 
-pdfjs-dist 5.7.284, including the worker and text selection styles adapted for BlankSpace
+pdfjs-dist 6.5.438, including the worker and text selection styles adapted for BlankSpace
 Copyright Mozilla Foundation and contributors
 
                                  Apache License

@@ -1,4 +1,6 @@
-# BlankSpace 2.3
+# BlankSpace 2.3.1
+
+[Open BlankSpace on Render](https://blankspace-studio.onrender.com/)
 
 BlankSpace is a local-first research canvas for video teams. Arrange interviews, questions, sources and visual references on one board. Switch between Canvas, Mind map, Table, Mood board and Workflow to work with the same cards.
 
@@ -13,6 +15,8 @@ BlankSpace is a local-first research canvas for video teams. Arrange interviews,
 - **Build a research board.** In Research, choose OpenAI and enable **Web** for current sources. **Visuals** adds up to three chosen snapshots. Select **Build board** and review the request before sending. The resulting new page connects your question to draft findings and cited sources. Start with a public topic and check the originals before publishing.
 
 ## Open BlankSpace
+
+- **Render** — The public site builds from `blankspace-v2.3` with `npm ci --include=dev && npm run build:pages` and publishes only `docs/`. Render serves the browser app. There is no shared API key or hosted project store. To move existing pages and media, export a BlankSpace project from the original browser and import it on Render. The local chat history stays on the original site. See [AI setup and privacy](AI.md) for provider options.
 
 - **Local launcher** — Extract the release ZIP on Windows, install Node.js 22.18 or newer and run `Start-BlankSpace.cmd`. Open [BlankSpace on this computer](http://127.0.0.1:4177/). Use **Settings → Use my API key** for OpenAI, Anthropic (Claude) or DeepSeek. Choose **Connect** to avoid a test request. Tests and prompts may incur API charges.
 - **Server credentials** — Run `Start-with-OpenAI.cmd` for a hidden key prompt, or configure an environment key and use the local launcher. In Settings select **BlankSpace server**, the model and **Test & use model**. See [AI setup and privacy](AI.md) for Claude, DeepSeek, Ollama, compatible providers and hosted access.

@@ -1,7 +1,7 @@
 {
   "name": "blankspace-studio",
   "private": true,
-  "version": "2.3.0",
+  "version": "2.3.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -15,10 +15,10 @@
   },
   "dependencies": {
     "@fontsource-variable/inter": "^6.0.0",
-    "htmlparser2": "^10.1.0",
+    "htmlparser2": "12.0.0",
     "idb-keyval": "^6.2.2",
     "lucide-react": "^0.545.0",
-    "pdfjs-dist": "5.7.284",
+    "pdfjs-dist": "6.5.438",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"
   },
