@@ -1,4 +1,4 @@
-# BlankSpace 2.2 AI setup
+# BlankSpace 2.3 AI setup
 
 The **AI assistant** helps you question sources, compare accounts and revise outlines across pages. The **workflow planner** proposes steps such as filtering quotes, arranging a mind map and preparing a First Cut export. You review any proposed changes.
 
@@ -46,11 +46,19 @@ Only use this mode in a browser and a copy of BlankSpace you trust. Extensions o
 | Selected | The selected cards on the current page. Select specific group members if you want to include their text. |
 | This page | Cards across the active page, including cards hidden by view filters. |
 | Whole project | All pages in the current project, starting with the active page. Other projects and templates stay outside this scope. |
-| No cards | No new project context. Turn **Memory** off too if the request should contain only your new message. |
+| No cards | No new card text. Remove visual selections and turn **Memory** off if the request should contain only your new message. |
 
-The assistant initially uses **Selected** when cards are selected, otherwise **This page**. The preview can include titles, excerpts, translations, speaker names, timecodes, timeline events, connection labels, credit and rights information, page names and source links. The assistant works from text. For video or audio, add transcript excerpts. For a PDF, create quotes from relevant passages. No raw PDF, image, recording or video is sent by the assistant. Opening a remote file in BlankSpace can separately contact its host.
+The assistant initially uses **Selected** when cards are selected, otherwise **This page**. The preview can include titles, excerpts, translations, speaker names, timecodes, timeline events, connection labels, credit and rights information, page names and source links. By default, the assistant uses text. For spoken material, add transcript excerpts with timecodes. Opening a remote file separately can contact its host.
 
-The assistant has no live web search or direct access to external apps. It can propose search terms and identify gaps. A source label such as **[S1]** refers to the supplied text for that particular request. Numbers can change when you switch scope. Verify quotations, citations and conclusions before using them.
+### Web search, visual evidence and new pages
+
+1. Choose OpenAI with a model that supports Responses, web search and image input. The ordinary chat connection test exercises a different endpoint. Claude and DeepSeek keep their text chat and workflow features.
+2. Switch on **Web** to request a public search. Search queries may disclose information from the request to external search providers. Review the prompt, source scope and earlier conversation. Keep sensitive material out. Search and image inputs can incur additional charges.
+3. Use **Visuals → Add snapshot** to choose up to three images, PDF pages or video frames on this page. Select a page or a time in seconds. Use a local attachment if a remote link is absent from the list. The review shows the exact JPEG previews. These are separate from the card text selection. No whole recording, audio track or original PDF is uploaded by this feature.
+4. Choose **Build board** and ask “How have Singapore’s late-night transport options changed since 2020? Separate official timetables, operator claims and unanswered questions. Include dates and primary sources.” Review the message, then choose **Send & build with OpenAI**. A successful reply opens as an editable new canvas in the same project. Your original page remains available. **Create page** on an existing response also works without an extra API call.
+5. Review each link. **[S1]** refers to a card excerpt in that request, **[V1]** to a snapshot and **[W1]** to an annotated web source. A search needs a completed search call and usable URL annotations. Citations identify sources and do not guarantee that the source supports the claim. Cards and links are laid out locally. No external app jobs are started.
+
+The request sets `store: false` on the OpenAI Responses endpoint. Review your provider’s data policies before sending confidential work. BlankSpace retains source labels, response text and links in local conversation history. Snapshot bytes are excluded. Pages made from replies contain the saved research and source links and can be exported.
 
 ### Memory, privacy and limits
 
@@ -118,6 +126,7 @@ The service validates the allowed origin and bearer token on every hosted data r
 | GET `/api/status` | Lists available providers and models. Only direct loopback connections advertise `personal: true`. |
 | POST `/api/test` | Sends a synthetic planning sample and validates the response. |
 | POST `/api/chat` | Accepts `provider`, `prompt`, `history` and `context`. Returns `answer`. The personal connection test uses this route with no project context or prior messages when launched locally. |
+| POST `/api/research` | OpenAI only. Accepts the chat fields and a `research` object with `web`, `board` and `visuals`. Maximum 3 MiB per request. Returns `answer` and `links`. |
 | POST `/api/plan` | Accepts a prompt and card text. Returns a validated workflow proposal. |
 
 Only the direct local launcher accepts an optional `personal` object containing `key` and `model` on POST requests. It requires a matching browser origin. Hosted mode rejects personal credentials. The app’s personal-key routes use fixed provider URLs and reject redirects.

@@ -113,6 +113,8 @@ export function newsroom(): Board {
     meta: { publication: 'Example Domain' },
   })
   const scene = add('scene', 'Scene 01 · Last train', 0, 965, {
+    w: 595,
+    h: 246,
     body: 'The station empties. The kitchen fills.',
     meta: { duration: 5, location: 'Station platform', timeOfDay: 'Night' },
   })

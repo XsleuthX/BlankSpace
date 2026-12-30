@@ -1,3 +1,4 @@
+import { Other } from './OtherOptions'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent } from 'react'
 import {
   ArrowDown,
@@ -532,48 +533,51 @@ export function TimelineEditor({
           )
         })}
       </div>
-      <div className="tlSettings">
-        <select
-          aria-label="Timeline spacing"
-          value={spacingOf(t)}
-          onChange={(ev) => save(setSpacing(t, ev.target.value as Spacing))}
-        >
-          <option value="free">Free placement</option>
-          <option value="equal">Equal spacing</option>
-          <option value="proportional">Proportional</option>
-        </select>
-        {t.mode === 'media' && (
+      <Other>
+        {' '}
+        <div className="tlSettings">
           <select
-            aria-label="Frame rate"
-            value={t.fps}
-            onChange={(ev) => save(changeRate(t, +ev.target.value))}
+            aria-label="Timeline spacing"
+            value={spacingOf(t)}
+            onChange={(ev) => save(setSpacing(t, ev.target.value as Spacing))}
           >
-            {rates.map((r) => (
-              <option value={r} key={r}>
-                {r} fps
-              </option>
-            ))}
+            <option value="free">Free placement</option>
+            <option value="equal">Equal spacing</option>
+            <option value="proportional">Proportional</option>
           </select>
+          {t.mode === 'media' && (
+            <select
+              aria-label="Frame rate"
+              value={t.fps}
+              onChange={(ev) => save(changeRate(t, +ev.target.value))}
+            >
+              {rates.map((r) => (
+                <option value={r} key={r}>
+                  {r} fps
+                </option>
+              ))}
+            </select>
+          )}
+          <button
+            disabled={!list.length || t.proportional}
+            title="Sort by date or time"
+            onClick={() => save(orderEvents(t, chronological(t)))}
+          >
+            <ListOrdered size={16} />
+            Sort
+          </button>
+        </div>
+        {t.proportional && (
+          <label className="tlRetime">
+            <input
+              type="checkbox"
+              checked={t.retime}
+              onChange={(ev) => save({ ...t, retime: ev.target.checked })}
+            />
+            {t.mode === 'media' ? 'Change timecodes when dragging' : 'Change dates when dragging'}
+          </label>
         )}
-        <button
-          disabled={!list.length || t.proportional}
-          title="Sort by date or time"
-          onClick={() => save(orderEvents(t, chronological(t)))}
-        >
-          <ListOrdered size={16} />
-          Sort
-        </button>
-      </div>
-      {t.proportional && (
-        <label className="tlRetime">
-          <input
-            type="checkbox"
-            checked={t.retime}
-            onChange={(ev) => save({ ...t, retime: ev.target.checked })}
-          />
-          {t.mode === 'media' ? 'Change timecodes when dragging' : 'Change dates when dragging'}
-        </label>
-      )}
+      </Other>{' '}
       <small className="tlHelp">
         {t.retime
           ? 'Dragging now changes the event time.'

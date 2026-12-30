@@ -22,7 +22,7 @@ export function migrateGroups(cards: Card[]) {
 export function groupLocks(cards: Card[]): Map<string, Card> {
   const owners = new Map<string, Card>()
   const groups = cards.filter((c) => c.kind === 'group')
-  if (!groups.some((c) => c.locked)) return owners
+  if (!groups.some((c) => c.locked) && !cards.some((c) => c.kind === 'scene' && c.locked)) return owners
   const parentIds = new Set(groups.map((g) => g.id))
   const children = new Map<string, Card[]>()
   for (const c of cards) {
@@ -49,11 +49,24 @@ export function groupLocks(cards: Card[]): Map<string, Card> {
   // An unrepaired import might still contain a cycle. A group must never
   // inherit its own lock, which would make it impossible to unlock.
   for (const group of groups) if (group.locked && !seen.has(group.id)) visit(group)
+  const scenes = new Map(cards.filter((c) => c.kind === 'scene').map((c) => [c.id, c]))
+  for (const shot of cards)
+    if (shot.kind === 'shot' && shot.parentId) {
+      const scene = scenes.get(shot.parentId)
+      if (scene && (scene.locked || owners.has(scene.id)))
+        owners.set(shot.id, owners.get(scene.id) || scene)
+    }
   return owners
 }
 
 export function lockedByGroup(group: Card) {
-  return 'Locked by “' + titleOf(group) + '”. Unlock the group to move or resize this card.'
+  return (
+    'Locked by “' +
+    titleOf(group) +
+    '”. Unlock the ' +
+    (group.kind === 'scene' ? 'scene' : 'group') +
+    ' to move or resize this card.'
+  )
 }
 
 export function isLocked(c: Card, locks?: ReadonlyMap<string, Card>) {

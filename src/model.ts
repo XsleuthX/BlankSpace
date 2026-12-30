@@ -1,3 +1,4 @@
+import type { Route } from './wires'
 export type Kind =
   | 'note'
   | 'source'
@@ -43,7 +44,16 @@ export type Card = {
   meta?: Record<string, unknown>
 }
 export type Point = { x: number; y: number }
-export type Edge = { id: string; from: string; to: string; label?: string; c1?: Point; c2?: Point }
+export type Edge = {
+  id: string
+  from: string
+  to: string
+  label?: string
+  c1?: Point
+  c2?: Point
+  route?: Route
+  mapRoute?: Route
+}
 export type ImportResult = {
   title: string
   cards: Card[]

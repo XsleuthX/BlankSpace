@@ -18,3 +18,11 @@ export function readAnswer(id: string, data: unknown): string
 export function planRequest(config: Personal, input: { prompt: string; context: Reviewed[] }): Wire
 
 export function instructions(allowDraft: boolean): string
+export type WebLink = { url: string; title: string }
+export type Research = { web: boolean; board: boolean; visuals: { label: string; data: string }[] }
+export type ResearchInput = ChatInput & { research: Research }
+export type ResearchAnswer = { answer: string; links: WebLink[] }
+export const researchURL: string
+export function validResearch(o: unknown): boolean
+export function researchRequest(config: Personal, input: ResearchInput): Wire
+export function researchAnswer(data: unknown, web: boolean): ResearchAnswer

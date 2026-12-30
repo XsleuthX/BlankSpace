@@ -1,3 +1,5 @@
+import { annotate } from './researchBoard'
+import type { WebLink } from './personal.mjs'
 import type { ChatInput } from './personal.mjs'
 export type Exchange = {
   question: string
@@ -5,6 +7,8 @@ export type Exchange = {
   model: string
   page: string
   sources: string[]
+  links?: WebLink[]
+  date?: string
 }
 
 export const appendExchange = (turns: Exchange[], turn: Exchange) => [...turns.slice(-39), turn]
@@ -20,7 +24,8 @@ export function recentHistory(turns: Exchange[], memory: boolean): ChatInput['hi
   const result: ChatInput['history'] = []
   if (!memory) return result
   let remaining = 24000
-  for (const { question, answer } of turns.slice(-8).reverse()) {
+  for (const { question, answer: raw, links } of turns.slice(-8).reverse()) {
+    const answer = annotate(raw, links)
     if (result.length && question.length + answer.length > remaining) break
     if (!question.trim() || !answer.trim() || question.length >= remaining) break
     const content = shorten(answer, remaining - question.length)
@@ -73,7 +78,7 @@ export function workflowDraft(turn: Exchange, previous: Exchange[] = []) {
 }
 export function noteBody(turn: Exchange) {
   return (
-    turn.answer +
+    annotate(turn.answer, turn.links) +
     (turn.sources.length ? '\n\n' + turn.sources.join('\n') : '') +
     '\n\nAI draft · ' +
     turn.model

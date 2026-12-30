@@ -1,3 +1,4 @@
+import { OptionsTarget } from './OtherOptions'
 import { useState, useEffect } from 'react'
 import { linkFields, isMedia, borrowedMedia } from './capture'
 import { TimelineEditor } from './Timeline.tsx'
@@ -97,12 +98,17 @@ function Assets({
               ? 'Choose ' + (c.kind === 'pdf' ? 'PDF' : label(c.kind).toLowerCase()) + ' file'
               : 'Attach media'}
         </button>
-        {isMedia(c.kind) && c.assetId && (
+        {(isMedia(c.kind) || c.kind === 'shot') && c.assetId && (
           <button
             className="control"
             onClick={() => {
               const { duration, width, height, assetName, posterId, ...rest } = c.meta || {}
-              change({ assetId: undefined, mediaType: undefined, media: undefined, meta: rest })
+              change({
+                assetId: undefined,
+                mediaType: undefined,
+                media: undefined,
+                meta: c.kind === 'shot' ? { ...rest, duration } : rest,
+              })
             }}
           >
             Detach
@@ -178,11 +184,12 @@ export function Inspector({
   owner?: Card
   parent: (id: string) => void
 }) {
+  const [drawer, mount] = useState<HTMLDivElement | null>(null)
   const blocked = branch(b.cards, [c.id]),
     links = b.edges.filter((e) => e.from === c.id || e.to === c.id),
     Icon = icons[c.kind],
     meta = c.meta || {}
-  const primaryAsset = isMedia(c.kind) || c.kind === 'clip' || c.kind === 'quote'
+  const primaryAsset = isMedia(c.kind) || c.kind === 'clip' || c.kind === 'shot'
   const primaryURL = c.kind === 'source' || c.kind === 'reference'
   const fastBody = ['question', 'quote', 'claim', 'story', 'note', 'task', 'clip'].includes(c.kind)
   return (
@@ -225,6 +232,13 @@ export function Inspector({
         </button>
       </div>
       <div className="inscroll">
+        {c.kind === 'shot' &&
+          c.parentId &&
+          b.cards.some((n) => n.id === c.parentId && n.kind === 'scene') && (
+            <button className="control" onClick={() => action('Reveal', c.parentId!)}>
+              ← Back to storyboard
+            </button>
+          )}
         {owner && (
           <button className="inherited-info" onClick={() => action('Reveal', owner.id)}>
             <Lock />
@@ -265,36 +279,42 @@ export function Inspector({
             />
           </label>
 
-          {c.kind === 'timeline' ? (
-            <TimelineEditor c={c} b={b} change={change} action={action} />
-          ) : isFrame(c) ? (
-            <GroupFields c={c} b={b} change={change} action={action} />
-          ) : c.kind === 'note' ? (
-            <NoteEditor c={c} change={change} />
-          ) : (
-            <NodeFields key={c.kind} c={c} b={b} change={change} action={action} />
-          )}
-          {['source', 'reference'].includes(c.kind) && <ReadSource c={c} change={change} />}
-          {['source', 'reference', 'story', 'quote', 'note'].includes(c.kind) && c.body.trim() && (
-            <button className="control" onClick={() => action('Summarise', c.id)}>
-              Summarise in workflow
-            </button>
-          )}
-          {Array.isArray(meta.cues) && !!meta.cues.length && (
-            <details>
-              <summary>Original cues</summary>
-              {meta.cues.map((a: any, i) => (
-                <p key={i}>
-                  {String(a?.start)}s · {String(a?.text || '')}
-                </p>
-              ))}
-            </details>
-          )}
-          {!primaryAsset && <Assets c={c} b={b} change={change} action={action} attach={attach} />}
-          <Membership c={c} b={b} action={action} />
-          <details className="cardOptions">
-            <summary>Tags and card settings</summary>
-            <div>
+          <OptionsTarget.Provider value={drawer}>
+            {c.kind === 'timeline' ? (
+              <TimelineEditor c={c} b={b} change={change} action={action} />
+            ) : isFrame(c) ? (
+              <GroupFields c={c} b={b} change={change} action={action} />
+            ) : c.kind === 'note' ? (
+              <NoteEditor c={c} change={change} />
+            ) : (
+              <NodeFields key={c.kind} c={c} b={b} change={change} action={action} />
+            )}
+          </OptionsTarget.Provider>
+        </fieldset>
+        <details className="cardOptions" key={c.kind}>
+          <summary>Other Options</summary>
+          <div>
+            <fieldset disabled={c.locked}>
+              <div className="nf-fields" ref={mount} />
+              {['source', 'reference'].includes(c.kind) && <ReadSource c={c} change={change} />}
+              {['source', 'reference', 'story', 'quote', 'note'].includes(c.kind) && c.body.trim() && (
+                <button className="control" onClick={() => action('Summarise', c.id)}>
+                  Summarise in workflow
+                </button>
+              )}
+              {Array.isArray(meta.cues) && !!meta.cues.length && (
+                <details>
+                  <summary>Original cues</summary>
+                  {meta.cues.map((a: any, i) => (
+                    <p key={i}>
+                      {String(a?.start)}s · {String(a?.text || '')}
+                    </p>
+                  ))}
+                </details>
+              )}
+              {!primaryAsset && <Assets c={c} b={b} change={change} action={action} attach={attach} />}
+              <Membership c={c} b={b} action={action} />
+              <h4>Tags and card settings</h4>
               {!primaryURL && !isMedia(c.kind) && <Address c={c} change={change} />}
               <div className="fields">
                 <label>
@@ -304,11 +324,13 @@ export function Inspector({
                     value={c.kind}
                     onChange={(e) => change({ kind: e.target.value as Kind })}
                   >
-                    {kinds.map((k) => (
-                      <option key={k} value={k}>
-                        {label(k)}
-                      </option>
-                    ))}
+                    {kinds
+                      .filter((k) => k !== 'shot' || c.kind === 'shot')
+                      .map((k) => (
+                        <option key={k} value={k}>
+                          {label(k)}
+                        </option>
+                      ))}
                   </select>
                 </label>
                 <label>
@@ -345,31 +367,31 @@ export function Inspector({
                   }
                 />
               </label>
+            </fieldset>
+            <h4>Connections</h4>
+            {links.map((e) => (
+              <button className="linkRow" key={e.id} onClick={() => edge(e)}>
+                <Link2 size={15} />
+                <span>
+                  {e.label ? e.label + ' · ' : ''}
+                  {b.cards.find((n) => n.id === (e.from === c.id ? e.to : e.from))?.title || 'Untitled'}
+                </span>
+              </button>
+            ))}
+            <div className="inline">
+              <button className="control" onClick={() => action('Connect', c.id)}>
+                <Link2 /> Connect
+              </button>
+              <button
+                className="control"
+                disabled={!!owner || c.locked}
+                onClick={() => action('Add child', c.id)}
+              >
+                <Plus /> Child
+              </button>
             </div>
-          </details>
-        </fieldset>
-        <h4>Connections</h4>
-        {links.map((e) => (
-          <button className="linkRow" key={e.id} onClick={() => edge(e)}>
-            <Link2 size={15} />
-            <span>
-              {e.label ? e.label + ' · ' : ''}
-              {b.cards.find((n) => n.id === (e.from === c.id ? e.to : e.from))?.title || 'Untitled'}
-            </span>
-          </button>
-        ))}
-        <div className="inline">
-          <button className="control" onClick={() => action('Connect', c.id)}>
-            <Link2 /> Connect
-          </button>
-          <button
-            className="control"
-            disabled={!!owner || c.locked}
-            onClick={() => action('Add child', c.id)}
-          >
-            <Plus /> Child
-          </button>
-        </div>
+          </div>
+        </details>
       </div>
       <div className="panelFoot">
         <button className="control" onClick={() => action('Duplicate', c.id)}>

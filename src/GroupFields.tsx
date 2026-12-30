@@ -1,3 +1,4 @@
+import { Other } from './OtherOptions'
 import { useMemo, useState } from 'react'
 import { ArrowUpRight, Check, Focus, Group, Layers, Minus, Plus, Sparkles, Ungroup } from 'lucide-react'
 import { titleOf, type Board, type Card } from './model'
@@ -107,35 +108,38 @@ export function GroupFields({
           Include {captured.length} touching {captured.length === 1 ? 'card' : 'cards'}
         </button>
       )}
-      <label>
-        Add existing cards
-        <input
-          type="search"
-          value={q}
-          placeholder="Filter by title, type or content"
-          onChange={(e) => set(e.target.value)}
-        />
-      </label>
-      <div className="memberList">
-        {options.slice(0, 80).map((n) => (
-          <div key={n.id}>
-            <button
-              disabled={blocked || isLocked(n, locks)}
-              onClick={() => action('Join', n.id)}
-              title={n.groupId ? 'Move here from another group' : 'Add to group'}
-            >
-              <Plus />
-              <span>{titleOf(n)}</span>
-              <small>{n.groupId ? 'Move' : n.kind}</small>
-            </button>
-          </div>
-        ))}
-        {!options.length && <small>No more matching cards</small>}
-      </div>
-      <button className="control" disabled={blocked} onClick={() => action('Ungroup', c.id)}>
-        <Ungroup />
-        Ungroup and keep cards
-      </button>
+      <Other>
+        {' '}
+        <label>
+          Add existing cards
+          <input
+            type="search"
+            value={q}
+            placeholder="Filter by title, type or content"
+            onChange={(e) => set(e.target.value)}
+          />
+        </label>
+        <div className="memberList">
+          {options.slice(0, 80).map((n) => (
+            <div key={n.id}>
+              <button
+                disabled={blocked || isLocked(n, locks)}
+                onClick={() => action('Join', n.id)}
+                title={n.groupId ? 'Move here from another group' : 'Add to group'}
+              >
+                <Plus />
+                <span>{titleOf(n)}</span>
+                <small>{n.groupId ? 'Move' : n.kind}</small>
+              </button>
+            </div>
+          ))}
+          {!options.length && <small>No more matching cards</small>}
+        </div>
+        <button className="control" disabled={blocked} onClick={() => action('Ungroup', c.id)}>
+          <Ungroup />
+          Ungroup and keep cards
+        </button>
+      </Other>
     </div>
   )
 }

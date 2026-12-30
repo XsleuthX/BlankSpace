@@ -1,3 +1,8 @@
+import { researchBoard } from './researchBoard'
+import { storyboardView, moveShot, newShot, withShots } from './storyboard'
+import type { MenuState } from './QuickMenu'
+import type { Route } from './wires'
+import type { ViewEdge } from './mapView'
 import { MapTools, useMapView } from './MapTools'
 import { hasAsset, assetSummary } from './assets'
 import { PDFJump, type JumpRequest } from './PdfReader'
@@ -277,6 +282,7 @@ function App() {
     return focus ? board.cards.filter((c) => ids.has(c.id)) : board.cards
   }, [board.cards, focus])
   const locks = useMemo(() => groupLocks(board.cards), [board.cards])
+  const stageCards = useMemo(() => storyboardView(shown, board.edges), [shown, board.edges])
   const mapModel = useMapView(board, shown, view === 'map', !!focus)
   const mapData = mapModel.layout
   const inCollection = view === 'table' || view === 'mood'
@@ -548,6 +554,9 @@ function App() {
     }
     if (p.kind && p.kind !== old.kind) {
       const meta = { ...old.meta }
+      if (old.kind === 'scene' && before.cards.some((c) => c.kind === 'shot' && c.parentId === id))
+        return toast('Move the shots out of this scene first.')
+      if (p.kind === 'scene') p = { ...p, w: Math.max(350, old.w), h: Math.max(250, old.h) }
       if (p.kind === 'timeline') {
         const init = timelineDefaults()
         p = { ...p, w: init.w, h: init.h, meta: { ...init.meta, ...meta }, color: undefined }
@@ -598,9 +607,22 @@ function App() {
   function focusCards(ids: string[]) {
     requestAnimationFrame(() => requestAnimationFrame(() => cam.current?.fit(ids)))
   }
+  function shotEditor(shot: Card) {
+    clearUI()
+    select([shot.id])
+    edit(shot.id)
+    if (shot.parentId && view === 'canvas') focusCards([shot.parentId])
+  }
   function add(kind: Kind, at?: Point, parent?: string, props: Partial<Card> = {}, quick = false) {
     const a = view === 'canvas' ? at || cam.current?.center() || blank() : blank(),
       par = parent && index.get(parent)
+    if (kind === 'shot' && par && par.kind === 'scene') {
+      if (isLocked(par, locks)) return toast('Unlock the storyboard first.')
+      const shot = newShot(par)
+      commit({ ...board, cards: [...board.cards, shot] })
+      shotEditor(shot)
+      return
+    }
     let n = card({
       kind,
       parentId: parent,
@@ -614,21 +636,15 @@ function App() {
             ? { title: 'New group', w: 412, h: 315, color: '#855cf0', meta: { frame: true } }
             : kind === 'timeline'
               ? timelineDefaults()
-              : isMedia(kind)
-                ? sizeFor(kind)
-                : [
-                      'quote',
-                      'clip',
-                      'story',
-                      'question',
-                      'claim',
-                      'reference',
-                      'scene',
-                      'shot',
-                      'source',
-                    ].includes(kind)
-                  ? { w: 300, h: 218 }
-                  : {}),
+              : kind === 'scene'
+                ? { w: 710, h: 330 }
+                : isMedia(kind)
+                  ? sizeFor(kind)
+                  : ['quote', 'clip', 'story', 'question', 'claim', 'reference', 'shot', 'source'].includes(
+                        kind,
+                      )
+                    ? { w: 300, h: 218 }
+                    : {}),
       ...props,
     })
     const b = bref.current
@@ -677,11 +693,15 @@ function App() {
   function remove(ids = picked) {
     const set = new Set(ids.filter((id) => !index.get(id)?.locked && !locks.has(id)))
     if (!set.size) return toast('Unlock this card to delete it.')
-    commit(erase(board, [...set]))
+    const expanded = withShots(board.cards, [...set])
+    if (board.cards.some((c) => expanded.has(c.id) && isLocked(c, locks)))
+      return toast('Unlock all storyboard shots before deleting the scene.')
+    commit(erase(board, [...expanded]))
+    if (expanded.size > set.size) toast('Scene and shots removed. Use Undo to restore them.')
     clearUI()
   }
   function duplicate(ids = picked) {
-    const selected = members(board.cards, ids),
+    const selected = withShots(board.cards, [...members(board.cards, ids)]),
       part = remap(
         board.cards.filter((c) => selected.has(c.id)),
         board.edges,
@@ -697,9 +717,93 @@ function App() {
       ),
       edges: board.edges.concat(part.edges),
     })
-    select(part.cards.map((c) => c.id))
+    select((view === 'canvas' ? storyboardView(part.cards, part.edges).cards : part.cards).map((c) => c.id))
     edit('')
     setFocus(null)
+  }
+  function drawLink(from: string, to: string, route: Route) {
+    if (!index.has(from) || !index.has(to) || from === to) return
+    if (board.edges.some((e) => e.from === from && e.to === to)) {
+      toast('Already connected.')
+      return
+    }
+    commit({
+      ...board,
+      edges: [...board.edges, { id: uid(), from, to, [view === 'map' ? 'mapRoute' : 'route']: route }],
+    })
+    clearUI()
+  }
+  function reroute(e: ViewEdge, r?: Route) {
+    if (e.guide) {
+      const target = index.get(e.to)
+      if (target) change(e.to, { meta: { ...target.meta, ['guide' + e.guide]: r } })
+    } else {
+      const map = view === 'map'
+      const edges = board.edges.map((old) =>
+        old.id !== e.id
+          ? old
+          : map
+            ? { ...old, mapRoute: r }
+            : { ...old, route: r, ...(!r ? { c1: undefined, c2: undefined } : {}) },
+      )
+      commit({ ...board, edges })
+    }
+    show(null)
+  }
+  function quick(k: string, { ids, card: c, at }: MenuState) {
+    switch (k) {
+      case 'Undo':
+        return undo(false)
+      case 'Redo':
+        return undo(true)
+      case 'Add note':
+        return add('note', at)
+      case 'Add task':
+        return add('task', at)
+      case 'New scene':
+        return add('scene', at)
+      case 'Upload media':
+        return picker('media')
+      case 'Duplicate':
+        return duplicate(ids)
+      case 'Delete':
+        return remove(ids)
+      case 'Style':
+        return goModal('appearance')
+      case 'Group selection':
+        return makeGroup()
+      case 'Ask AI':
+        setMode('chat')
+        expand(true)
+        requestAnimationFrame(() => command.current?.focus())
+        return
+      case 'Reset position':
+      case 'Reset map layout': {
+        const all = k === 'Reset map layout'
+        commit({
+          ...board,
+          cards: board.cards.map((n) =>
+            (all || ids.includes(n.id)) && !isLocked(n, locks)
+              ? {
+                  ...n,
+                  meta: {
+                    ...n.meta,
+                    mapOffset: undefined,
+                    ...(all
+                      ? { guideGroup: undefined, guideParent: undefined, guideSource: undefined }
+                      : {}),
+                  },
+                }
+              : n,
+          ),
+          edges: all ? board.edges.map((e) => ({ ...e, mapRoute: undefined })) : board.edges,
+        })
+        if (all) requestAnimationFrame(() => cam.current?.fit())
+        return
+      }
+      default:
+        if (c) action(k, c.id)
+    }
   }
   function connect(id: string) {
     if (!source) {
@@ -725,6 +829,7 @@ function App() {
     show('edge')
   }, [])
   function alterEdge(l: Edge, remove = false) {
+    l = board.edges.find((e) => e.id === l.id) || l
     const real = board.edges.some((e) => e.id === l.id)
     commit({
       ...board,
@@ -742,15 +847,32 @@ function App() {
   function reparent(id: string, parentId: string) {
     if (locks.has(id)) return toast(lockedByGroup(locks.get(id)!))
     const old = index.get(id)?.parentId
+    if (
+      parentId &&
+      index.get(id)?.kind === 'shot' &&
+      index.get(parentId)?.kind === 'scene' &&
+      isLocked(index.get(parentId)!, locks)
+    )
+      return toast('Unlock the storyboard first.')
     if (old === parentId) return
+    const shot = index.get(id)
+    const previous = old ? index.get(old) : undefined
+    const detached =
+      shot?.kind === 'shot' && previous?.kind === 'scene' && index.get(parentId)?.kind !== 'scene'
+        ? openPosition(stageCards.cards, { ...shot, x: previous.x + previous.w + 38, y: previous.y })
+        : undefined
     const edges = board.edges.filter((e) => !(e.from === old && e.to === id))
-    if (parentId && !edges.some((e) => e.from === parentId && e.to === id))
+    if (
+      parentId &&
+      !(index.get(id)?.kind === 'shot' && index.get(parentId)?.kind === 'scene') &&
+      !edges.some((e) => e.from === parentId && e.to === id)
+    )
       edges.push({ id: uid(), from: parentId, to: id })
     commit({
       ...board,
       cards: board.cards.map((c) =>
         c.id === id
-          ? { ...c, parentId: parentId || undefined }
+          ? { ...c, ...detached, parentId: parentId || undefined }
           : c.id === parentId
             ? { ...c, collapsed: false }
             : c,
@@ -771,6 +893,8 @@ function App() {
       ['Fit group', 'Fold', 'Ungroup', 'Capture', 'Add child', 'Add shot'].includes(k)
     )
       return toast(locks.has(id) ? lockedByGroup(locks.get(id)!) : 'Unlock the card first.')
+    if (k === 'Edit shot' && current) return shotEditor(current)
+    if (k === 'Attach shot') return picker('one', id)
     if (k === 'Another' && current) {
       const parent =
         current.parentId && current.kind === 'shot' && index.get(current.parentId)?.kind === 'scene'
@@ -791,6 +915,12 @@ function App() {
     if (k === 'Add shot') return add('shot', undefined, id)
     if (k === 'Parent' && active) return reparent(active.id, id)
     if (k === 'Reveal' && current) {
+      if (current.kind === 'shot' && current.parentId && index.get(current.parentId)?.kind === 'scene') {
+        switchView('canvas')
+        shotEditor(current)
+        focusCards([current.parentId])
+        return
+      }
       if (
         current.mediaType === 'pdf' &&
         active?.meta?.sourceId === current.id &&
@@ -980,7 +1110,9 @@ function App() {
         const current = b.cards.find((n) => n.id === targetId)
         if (!current || current.locked || current.kind !== target?.kind)
           throw Error('The original card changed. Please choose it again.')
-        change(targetId, attachedFields(current, items[0]))
+        const fields = attachedFields(current, items[0])
+        if (current.kind === 'shot') fields.meta = { ...fields.meta, duration: current.meta?.duration || 5 }
+        change(targetId, fields)
       } else {
         if (position) for (const item of items) item.groupId = dropTarget(b.cards, item, new Set())
         else {
@@ -1043,7 +1175,11 @@ function App() {
   }
 
   function exportPreview(k: Output, ids: string[], step = false) {
-    const valid = ids.filter((id) => index.has(id))
+    const full = withShots(board.cards, ids)
+    const valid =
+      k === 'firstcut' && full.size > ids.length
+        ? board.cards.filter((c) => full.has(c.id)).map((c) => c.id)
+        : ids.filter((id) => index.has(id))
     if (!valid.length) return toast('No cards to export.')
     setHandoff(k)
     setIds(valid)
@@ -1271,7 +1407,7 @@ function App() {
       }
       if (mod && k === 'a') {
         e.preventDefault()
-        select((mapData?.cards || shown).map((n) => n.id))
+        select((mapData?.cards || stageCards.cards).map((n) => n.id))
         return
       }
       if (mod && k === 'd') {
@@ -1450,12 +1586,15 @@ function App() {
             <Surface
               ref={cam}
               key={board.id + view + (focus ? 'scope' : 'all')}
-              cards={shown}
+              cards={view === 'map' ? shown : stageCards.cards}
+              scenes={stageCards.scenes}
+              activeShot={active?.kind === 'shot' ? active.id : undefined}
+              reorder={(id, to) => commit(moveShot(board, id, to))}
               allCards={board.cards}
               cameraKey={surfaceKey}
               locks={locks}
               mapLayout={mapData}
-              edges={board.edges}
+              edges={view === 'map' ? board.edges : stageCards.edges}
               tool={tool}
               map={view === 'map'}
               selected={picked}
@@ -1469,7 +1608,12 @@ function App() {
               }}
               change={change}
               open={open}
-              commit={(m, resize) => commit(canvasPatch(board, m, resize, shown))}
+              drawLink={drawLink}
+              route={reroute}
+              menu={quick}
+              commit={(m, resize) =>
+                view === 'map' ? patch(m) : commit(canvasPatch(board, m, resize, stageCards.cards))
+              }
               quote={fromPDF}
               link={connect}
               edge={edgeEdit}
@@ -1611,6 +1755,17 @@ function App() {
           project={project}
           board={board}
           chosen={chosen}
+          build={async (turn) => {
+            if (live.current.activeProject !== project.id || bref.current.id !== board.id)
+              throw Error('The page changed. Use Build board on the saved reply.')
+            const seed = researchBoard(turn)
+            await transact({ type: 'newPage', name: seed.title, view: 'canvas', seed })
+            toast(
+              'Created a research page with ' +
+                seed.cards.length +
+                ' cards. Review AI drafts against the sources.',
+            )
+          }}
           ai={ai}
           expanded={promptOpen}
           expand={expand}
@@ -1635,7 +1790,11 @@ function App() {
             owner={locks.get(active.id)}
             b={board}
             c={active}
-            close={() => edit('')}
+            close={() => {
+              edit('')
+              const container = view === 'canvas' && stageCards.owner.get(active.id)
+              if (container) select([container])
+            }}
             change={(p, field) => change(active.id, p, field)}
             attach={() => picker('one', active.id)}
             open={() => open(active.id)}
@@ -2088,29 +2247,42 @@ function App() {
                   <p>
                     {index.get(line.from)?.title || 'Card'} · {index.get(line.to)?.title || 'Card'}
                   </p>
-                  <label>
-                    Relationship
-                    <input
-                      autoFocus
-                      value={form}
-                      onChange={(e) => setForm(e.target.value)}
-                      placeholder="Add a label"
-                    />
-                  </label>
-                  <div className="wrap">
-                    {['Supports', 'Contradicts', 'Needs checking', 'Reference'].map((v) => (
-                      <button key={v} onClick={() => setForm(v)}>
-                        {v}
-                      </button>
-                    ))}
-                  </div>
+                  {(line as ViewEdge).guide ? (
+                    <p>Automatic {(line as ViewEdge).guide} link. Drag this wire to adjust its path.</p>
+                  ) : (
+                    <>
+                      <label>
+                        Relationship
+                        <input
+                          autoFocus
+                          value={form}
+                          onChange={(e) => setForm(e.target.value)}
+                          placeholder="Add a label"
+                        />
+                      </label>
+                      <div className="wrap">
+                        {['Supports', 'Contradicts', 'Needs checking', 'Reference'].map((v) => (
+                          <button key={v} onClick={() => setForm(v)}>
+                            {v}
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  )}
                   <div className="end">
-                    <button className="dangerText" onClick={() => alterEdge(line, true)}>
-                      Disconnect
+                    <button className="control" onClick={() => reroute(line)}>
+                      Reset bend
                     </button>
-                    <button className="primary" onClick={() => alterEdge(line)}>
-                      Save link
-                    </button>
+                    {!(line as ViewEdge).guide && (
+                      <>
+                        <button className="dangerText" onClick={() => alterEdge(line, true)}>
+                          Disconnect
+                        </button>
+                        <button className="primary" onClick={() => alterEdge(line)}>
+                          Save link
+                        </button>
+                      </>
+                    )}
                   </div>
                 </>
               )}
@@ -2161,7 +2333,7 @@ function App() {
                     <ChevronRight />
                   </button>
                   <small>
-                    BlankSpace 2.2.0 · {status}. Download a project backup before changing browsers or
+                    BlankSpace 2.3.0 · {status}. Download a project backup before changing browsers or
                     clearing site data.
                   </small>
                 </>

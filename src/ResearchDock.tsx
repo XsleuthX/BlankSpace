@@ -11,7 +11,13 @@ import {
   StickyNote,
   Trash2,
 } from 'lucide-react'
-import { requestChat, type ChatInput } from './ai'
+import { requestChat, requestResearch, currentAI, type ChatInput } from './ai'
+import { Globe, Images, PanelsTopLeft } from 'lucide-react'
+import { VisualPicker } from './VisualPicker'
+import { snapshot, type SnapshotChoice } from './visuals'
+import type { Research } from './personal.mjs'
+import { CitedText } from './CitedText'
+import { withShots } from './storyboard'
 import {
   appendExchange,
   citedSources,
@@ -45,9 +51,10 @@ type Props = {
   choose: (s: string) => void
   busy: boolean
   settings: () => void
+  build: (turn: Exchange) => Promise<void>
   saveNote: (title: string, body: string) => void
 }
-type Preview = { input: ChatInput; summary: string; page: string; truncated: boolean }
+type Preview = { input: ChatInput; research: Research; summary: string; page: string; truncated: boolean }
 const starters = [
   ['Find gaps', 'Review the evidence, flag unsupported claims and suggest three ways to verify them.'],
   [
@@ -78,6 +85,7 @@ export function ResearchDock({
   busy,
   settings,
   saveNote,
+  build,
 }: Props) {
   const [turns, show] = useState<Exchange[]>([]),
     [loaded, ready] = useState(false)
@@ -97,6 +105,18 @@ export function ResearchDock({
   const text = chat ? draft : prompt
   const update = chat ? setDraft : compose
   const title = ai.split(' · ')[0]
+  const openAI = currentAI()?.id === 'openai'
+  const [online, search] = useState(false),
+    [autoBoard, auto] = useState(false),
+    [visualPanel, toggleVisuals] = useState(false)
+  const [shots, setShots] = useState<SnapshotChoice[]>([])
+  const [preparing, prepare] = useState(false)
+  const generation = useRef(0)
+  useEffect(() => {
+    search(false)
+    toggleVisuals(false)
+    setShots([])
+  }, [ai, board.id])
   const page = project.pages.find((p) => p.id === board.id)?.name || board.title
   const selected = chosen.map((c) => c.id).join('|')
   const history = recentHistory(turns, memory)
@@ -104,6 +124,7 @@ export function ResearchDock({
   const stop = () => {
     task.current?.abort()
     task.current = null
+    prepare(false)
     wait(false)
   }
 
@@ -127,10 +148,11 @@ export function ResearchDock({
     }
   }, [project.id])
   useEffect(() => {
+    generation.current++
     preview(undefined)
     confirmClear(false)
     report('')
-  }, [ai, board, project, selected, current, memory, expanded, mode])
+  }, [ai, board, project, selected, current, memory, expanded, mode, online, autoBoard, shots])
   useEffect(() => {
     if (!expanded || !chat || !log.current) return
     const box = log.current
@@ -187,10 +209,30 @@ export function ResearchDock({
       if (!review) {
         if (current === 'selection' && !chosen.length)
           throw Error('Select cards first or choose another source.')
-        const source = await buildContext(current, project, board, chosen, read)
+        const start = generation.current
+        prepare(true)
+        const selectedIds = withShots(
+          board.cards,
+          chosen.map((c) => c.id),
+        )
+        const source = await buildContext(
+          current,
+          project,
+          board,
+          board.cards.filter((c) => selectedIds.has(c.id)),
+          read,
+        )
+        const visuals: Research['visuals'] = []
+        if (openAI)
+          for (const item of shots) {
+            const asset = board.cards.find((c) => c.id === item.id)
+            if (!asset) throw Error('A selected visual has changed. Remove it or select it again.')
+            visuals.push(await snapshot(asset, item.at, action.signal))
+          }
+        if (generation.current !== start) throw Error('The page changed. Review your request again.')
         if (action.signal.aborted) return
         const summary = !source.text
-          ? 'No cards'
+          ? 'No card text'
           : source.cards +
             ' of ' +
             source.total +
@@ -199,6 +241,7 @@ export function ResearchDock({
             (source.pages === 1 ? ' page' : ' pages')
         preview({
           input: { prompt: question, history, context: source.text },
+          research: { web: openAI && online, visuals, board: autoBoard },
           summary,
           page,
           truncated: source.truncated,
@@ -206,28 +249,42 @@ export function ResearchDock({
         return
       }
       preview(undefined)
-      const answer = await requestChat(review.input, action.signal)
+      const { research } = review
+      const { answer, links } =
+        openAI && (research.web || research.visuals.length || research.board)
+          ? await requestResearch({ ...review.input, research }, action.signal)
+          : { answer: await requestChat(review.input, action.signal), links: [] }
       if (action.signal.aborted) return
       const next = appendExchange(turns, {
         question: review.input.prompt,
         answer,
         model: ai,
         page: review.page,
-        sources: citedSources(answer, review.input.context),
+        links,
+        date: new Date().toISOString().slice(0, 10),
+        sources: [
+          ...citedSources(answer, review.input.context),
+          ...research.visuals.map((v, i) => '[V' + (i + 1) + '] ' + v.label),
+        ],
       })
       show(next)
       setDraft('')
+      setShots([])
+      toggleVisuals(false)
+      auto(false)
       try {
         await store(next)
       } catch {
         warn('This chat could not be saved. Keep a copy of replies and reopen the project.')
       }
+      if (research.board && !action.signal.aborted) await build(next[next.length - 1])
     } catch (e) {
       if (!action.signal.aborted)
         report(e instanceof Error ? e.message : 'Request failed. Review your connection.')
     } finally {
       if (task.current === action) {
         task.current = null
+        prepare(false)
         wait(false)
       }
     }
@@ -307,6 +364,43 @@ export function ResearchDock({
                   )}
                 </div>
               )}
+              {!review && (
+                <div className="rv-tools">
+                  <button
+                    disabled={pending}
+                    aria-pressed={openAI && online}
+                    title={openAI ? 'Search public web sources' : 'Requires OpenAI'}
+                    onClick={() => (openAI ? search(!online) : settings())}
+                  >
+                    <Globe size={14} />
+                    Web{openAI && online ? ' on' : ''}
+                  </button>
+                  <button
+                    disabled={pending}
+                    aria-pressed={openAI && (visualPanel || !!shots.length)}
+                    title={openAI ? 'Choose images, PDF pages and video frames' : 'Requires OpenAI'}
+                    onClick={() => (openAI ? toggleVisuals(!visualPanel) : settings())}
+                  >
+                    <Images size={14} />
+                    Visuals{shots.length ? ' · ' + shots.length : ''}
+                  </button>
+                  <button
+                    disabled={pending}
+                    aria-pressed={autoBoard}
+                    title="Create a new canvas page from this reply"
+                    onClick={() => auto(!autoBoard)}
+                  >
+                    <PanelsTopLeft size={14} />
+                    Build board
+                  </button>
+                </div>
+              )}
+              {openAI && visualPanel && !review && !pending && (
+                <VisualPicker cards={board.cards} chosen={chosen} items={shots} change={setShots} />
+              )}
+              {!openAI && ai && !review && (
+                <div className="rs-status">Connect OpenAI for web search and snapshots.</div>
+              )}
               {clearing && (
                 <div className="rs-clear">
                   Erase this project’s local chat?
@@ -327,6 +421,29 @@ export function ResearchDock({
                       {review.input.history.length === 2 ? 'exchange' : 'exchanges'}
                     </div>
                     <div className="rs-question">{review.input.prompt}</div>
+                    {review.research.web && (
+                      <p>
+                        <b>Live web search.</b> OpenAI may send search queries based on this material to
+                        search providers. Additional charges may apply.
+                      </p>
+                    )}
+                    {review.research.board && (
+                      <p>
+                        A new canvas page will be built from the reply. Your original page will stay intact.
+                      </p>
+                    )}
+                    {!!review.research.visuals.length && (
+                      <div className="rv-preview">
+                        {review.research.visuals.map((v, i) => (
+                          <figure key={i}>
+                            <img src={v.data} alt={v.label} />
+                            <figcaption>
+                              [V{i + 1}] {v.label}
+                            </figcaption>
+                          </figure>
+                        ))}
+                      </div>
+                    )}
                     {review.truncated && (
                       <p>Some sources were shortened or omitted. Select fewer cards for more detail.</p>
                     )}
@@ -361,7 +478,10 @@ export function ResearchDock({
                         <strong>{loaded ? 'What are you researching?' : 'Opening conversation…'}</strong>
                         <div className="rs-caption">
                           Ask about your cards or develop a story angle. You can review the text before
-                          sending. No live web search or attachments.
+                          sending.{' '}
+                          {openAI
+                            ? 'Turn on Web for live sources or Visuals to attach snapshots.'
+                            : 'Connect OpenAI for live web search and visual analysis.'}
                         </div>
                         <div className="rs-options">
                           {starters.map(([name, value]) => (
@@ -384,7 +504,27 @@ export function ResearchDock({
                         <div className="rs-caption">
                           {turn.model} · {turn.page}
                         </div>
-                        <div className="rs-answer">{turn.answer}</div>
+                        <div className="rs-answer">
+                          <CitedText value={turn.answer} links={turn.links} />
+                        </div>
+                        {!!turn.links?.length && (
+                          <details>
+                            <summary>Web sources ({turn.links.length})</summary>
+                            <div>
+                              {turn.links.map((s, i) => (
+                                <a
+                                  className="rv-link"
+                                  key={i}
+                                  href={s.url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                >
+                                  [W{i + 1}] {s.title}
+                                </a>
+                              ))}
+                            </div>
+                          </details>
+                        )}
                         {!!turn.sources.length && (
                           <details>
                             <summary>Sources ({turn.sources.length})</summary>
@@ -400,6 +540,22 @@ export function ResearchDock({
                             Add note
                           </button>
                           <button
+                            disabled={pending}
+                            onClick={async () => {
+                              wait(true)
+                              try {
+                                await build(turn)
+                              } catch (e) {
+                                report(e instanceof Error ? e.message : 'Unable to create page.')
+                              } finally {
+                                wait(false)
+                              }
+                            }}
+                          >
+                            <PanelsTopLeft size={14} />
+                            Create page
+                          </button>
+                          <button
                             onClick={() => choose(workflowDraft(turn, memory ? turns.slice(0, i) : []))}
                           >
                             <GitBranch size={14} />
@@ -410,7 +566,7 @@ export function ResearchDock({
                     ))}
                     {pending && !clearing && (
                       <div className="rs-caption" role="status">
-                        Waiting for {title}…
+                        {preparing ? 'Preparing preview…' : 'Waiting for ' + title + '…'}
                       </div>
                     )}
                   </>
@@ -468,7 +624,8 @@ export function ResearchDock({
           </button>
           <button className="primary" disabled={pending} onClick={submit}>
             <ArrowUp size={16} />
-            Send to {title}
+            {review.research.board ? 'Send & build with ' : 'Send to '}
+            {title}
           </button>
         </div>
       ) : (
@@ -506,7 +663,9 @@ export function ResearchDock({
             placeholder={
               chat
                 ? pending
-                  ? 'Waiting for reply…'
+                  ? preparing
+                    ? 'Preparing preview…'
+                    : 'Waiting for reply…'
                   : turns.length
                     ? 'Ask a follow-up…'
                     : 'Ask about your research…'

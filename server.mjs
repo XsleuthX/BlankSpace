@@ -6,6 +6,10 @@ import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   chatRequest,
+  researchRequest,
+  researchURL,
+  researchAnswer,
+  validResearch,
   defaults,
   endpoints,
   instructions,
@@ -37,7 +41,7 @@ const kinds = [
 ]
 const views = ['canvas', 'map', 'table', 'mood']
 const outputs = ['firstcut', 'transcriber', 'csv']
-const postRoutes = ['/api/plan', '/api/test', '/api/chat']
+const postRoutes = ['/api/plan', '/api/test', '/api/chat', '/api/research']
 const isObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v)
 const only = (v, keys) => isObject(v) && Object.keys(v).every((k) => keys.includes(k))
 const text = (v, limit, blank = false) =>
@@ -243,17 +247,17 @@ const planFormat = {
   },
 }
 
-async function readJSON(stream, modelError) {
+async function readJSON(stream, modelError, limit = 512 * 1024) {
   const chunks = []
   let bytes = 0
   if (!stream) throw modelError ? modelError() : new RequestError(400, 'Send a valid JSON request.')
   const source = modelError ? stream : stream.iterator({ destroyOnReturn: false })
   for await (const chunk of source) {
     bytes += chunk.length
-    if (bytes > 512 * 1024) {
+    if (bytes > limit) {
       if (modelError) throw modelError()
       stream.resume()
-      throw new RequestError(413, 'Choose fewer cards. The request is over 512 KiB.')
+      throw new RequestError(413, 'Reduce the number of cards or attachments.')
     }
     chunks.push(chunk)
   }
@@ -394,6 +398,24 @@ async function plan(config, input, send, signal) {
   }
 }
 
+function validateResearch(body) {
+  const { research, ...rest } = body
+  return { ...validateChat(rest), research }
+}
+async function investigate(config, input, send, signal) {
+  const data = await requestProvider(
+    { ...config, url: new URL(researchURL) },
+    researchRequest(config, input),
+    send,
+    signal,
+    invalidReply,
+  )
+  try {
+    return researchAnswer(data, input.research.web)
+  } catch {
+    throw new RequestError(422, 'Incomplete research or missing web citations.')
+  }
+}
 async function chat(config, input, send, signal) {
   const data = await requestProvider(config, chatRequest(config, input), send, signal, invalidReply)
   try {
@@ -524,9 +546,10 @@ export function createHandler(env = process.env, send = globalThis.fetch) {
       if (req.method !== 'POST') throw new RequestError(405, 'Use POST.')
       if (req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json')
         throw new RequestError(415, 'Use application/json.')
-      if (Number(req.headers['content-length']) > 512 * 1024)
-        throw new RequestError(413, 'Choose fewer cards.')
-      const body = await readJSON(req)
+      const researching = path === '/api/research'
+      const limit = researching ? 3 * 1024 * 1024 : 512 * 1024
+      if (Number(req.headers['content-length']) > limit) throw new RequestError(413, 'Choose fewer cards.')
+      const body = await readJSON(req, undefined, limit)
       const testing = path === '/api/test'
       const chatting = path === '/api/chat'
       const personal = isObject(body) && Object.hasOwn(body, 'personal')
@@ -543,11 +566,15 @@ export function createHandler(env = process.env, send = globalThis.fetch) {
           : providers.get(body.provider)
       if (!config) throw new RequestError(400, 'Choose a configured provider.')
       // A fixed test exercises the model and response format with no board data.
-      const input = testing
-        ? { prompt: 'Show my cards on the canvas. Leave all arrays empty.', context: [] }
-        : chatting
-          ? validateChat(body)
-          : validateRequest(body)
+      if (researching && (config.id !== 'openai' || !validResearch(body?.research)))
+        throw new RequestError(400, 'Check the provider and attachments.')
+      const input = researching
+        ? validateResearch(body)
+        : testing
+          ? { prompt: 'Show my cards on the canvas. Leave all arrays empty.', context: [] }
+          : chatting
+            ? validateChat(body)
+            : validateRequest(body)
       const protectedValues = personal ? [...secrets, config.key] : secrets
       if (containsSecret(JSON.stringify(input), protectedValues))
         throw new RequestError(400, 'Remove credentials from the supplied material before sending.')
@@ -563,14 +590,14 @@ export function createHandler(env = process.env, send = globalThis.fetch) {
       res.once('close', () => abort.abort())
       pending++
       try {
-        const result = await (chatting ? chat : plan)(
+        const result = await (researching ? investigate : chatting ? chat : plan)(
           config,
           input,
           send,
           AbortSignal.any([abort.signal, AbortSignal.timeout(90000)]),
         )
         if (containsSecret(JSON.stringify(result), protectedValues))
-          throw chatting ? invalidReply() : invalidPlan()
+          throw chatting || researching ? invalidReply() : invalidPlan()
         if (!res.destroyed)
           json(200, testing ? { ok: true, provider: config.id, model: config.model } : result)
       } finally {

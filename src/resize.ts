@@ -22,6 +22,7 @@ export function minimumSize(c: Card, map: boolean, cards: Card[] = []): Size {
     return size
   }
   if (isAxis(c)) return c.meta?.direction === 'v' ? { w: 2, h: 64 } : { w: 64, h: 2 }
+  if (c.kind === 'scene') return { w: 268, h: 190 }
   if (c.kind === 'timeline') return { w: 320, h: 220 }
   if (c.kind === 'pdf' || c.mediaType === 'pdf') return { w: 230, h: 175 }
   if (c.kind === 'video' || c.mediaType === 'video') return { w: 222, h: 155 }

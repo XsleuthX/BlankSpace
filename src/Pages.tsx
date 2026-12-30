@@ -1,3 +1,4 @@
+import { withShots } from './storyboard'
 import { useState, useRef, useEffect } from 'react'
 import {
   Layers,
@@ -137,7 +138,7 @@ export function Pages({
   const [menu, more] = useState('')
   const others = library.projects.filter((p) => p.id !== project.id && !p.template)
   const [destination, moveTo] = useState(others[0]?.id || '')
-  const neighbours = members(board.cards, selected)
+  const neighbours = withShots(board.cards, [...members(board.cards, selected)])
   const page = project.pages.find((t) => t.id === target) || currentPage(project)
   const edit = (mode: Edit, t: Page = page) => {
     more('')

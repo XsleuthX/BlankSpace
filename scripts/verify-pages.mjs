@@ -14,6 +14,7 @@ function files(dir) {
 // Keep this allowlist independent of the client. A change in a provider destination
 // needs a matching review here, even when the app still builds successfully.
 const providerUrls = [
+  'https://api.openai.com/v1/responses',
   'https://api.openai.com/v1/chat/completions',
   'https://api.anthropic.com/v1/messages',
   'https://api.deepseek.com/chat/completions',

@@ -1,3 +1,4 @@
+import { Other } from './OtherOptions'
 import { checkItems, excerpt } from './capture'
 import { useRef, useState } from 'react'
 import {
@@ -628,11 +629,13 @@ export function NodeFields(props: Props) {
         return (
           <>
             <TaskFields {...props} />
-            {input('Assignee', 'assignee')}
-            <div className="nf-pair">
-              {date('Due date', 'dueDate')}
-              {select('Priority', 'priority', ['Low', 'Normal', 'High', 'Urgent'], 'Normal')}
-            </div>
+            <Other>
+              {input('Assignee', 'assignee')}
+              <div className="nf-pair">
+                {date('Due date', 'dueDate')}
+                {select('Priority', 'priority', ['Low', 'Normal', 'High', 'Urgent'], 'Normal')}
+              </div>
+            </Other>
           </>
         )
       case 'question':
@@ -641,7 +644,7 @@ export function NodeFields(props: Props) {
             {body('Question or context', 3)}
             {select('Status', 'questionStatus', ['Open', 'Researching', 'Answered', 'Deferred'], 'Open')}
             {area('Answer', 'answer', 4)}
-            {input('Assigned to', 'assignee')}
+            <Other>{input('Assigned to', 'assignee')}</Other>
           </>
         )
       case 'claim':
@@ -655,11 +658,13 @@ export function NodeFields(props: Props) {
               'Unchecked',
             )}
             <Evidence {...props} />
-            {area('Verification notes', 'verificationNotes')}
-            <div className="nf-pair">
-              {input('Checked by', 'checkedBy')}
-              {date('Checked on', 'checkedOn')}
-            </div>
+            <Other>
+              {area('Verification notes', 'verificationNotes')}
+              <div className="nf-pair">
+                {input('Checked by', 'checkedBy')}
+                {date('Checked on', 'checkedOn')}
+              </div>
+            </Other>
           </>
         )
       case 'reference':
@@ -672,20 +677,22 @@ export function NodeFields(props: Props) {
               c.meta?.palette ? 'Palette colours' : c.kind === 'reference' ? 'Reference notes' : 'Excerpt',
             )}
             {!!c.meta?.palette && <Palette {...props} />}
-            {input('Author or creator', 'creator')}
-            {input('Publication', 'publication', 'Outlet or publisher')}
-            <div className="nf-pair">
-              {date('Published', 'publishedOn')}
-              {date('Accessed', 'accessedOn')}
-            </div>
-            {c.kind !== 'source' && number('Page', 'page', '1', true)}
-            {input('Attribution', 'attribution')}
-            <div className="nf-section">
-              <strong>Citation</strong>
-              <div className="nf-cite">{cite || 'Add a title, link or author.'}</div>
-              <CopyText value={cite} label="Copy citation" />
-            </div>
-            {area('Research notes', 'notes')}
+            <Other>
+              {input('Author or creator', 'creator')}
+              {input('Publication', 'publication', 'Outlet or publisher')}
+              <div className="nf-pair">
+                {date('Published', 'publishedOn')}
+                {date('Accessed', 'accessedOn')}
+              </div>
+              {c.kind !== 'source' && number('Page', 'page', '1', true)}
+              {input('Attribution', 'attribution')}
+              <div className="nf-section">
+                <strong>Citation</strong>
+                <div className="nf-cite">{cite || 'Add a title, link or author.'}</div>
+                <CopyText value={cite} label="Copy citation" />
+              </div>
+              {area('Research notes', 'notes')}
+            </Other>
           </>
         )
       }
@@ -716,10 +723,13 @@ export function NodeFields(props: Props) {
               </>
             )}
             {speaker}
-            {translation}
-            <RangeFields {...props} />
-            {input('Attribution', 'attribution')}
-            {area('Producer notes', 'notes')}
+            {c.kind === 'clip' && <RangeFields {...props} />}
+            <Other>
+              {translation}
+              {c.kind !== 'clip' && <RangeFields {...props} />}
+              {input('Attribution', 'attribution')}
+              {area('Producer notes', 'notes')}
+            </Other>
           </>
         )
       }
@@ -727,69 +737,77 @@ export function NodeFields(props: Props) {
         return (
           <>
             {body('Scene description')}
-            {input('Location', 'location')}
-            <div className="nf-pair">
-              {select('Time of day', 'timeOfDay', ['Dawn', 'Day', 'Dusk', 'Night'])}
-              {number('Target seconds', 'duration')}
-            </div>
+            <Other>
+              {input('Location', 'location')}
+              <div className="nf-pair">
+                {select('Time of day', 'timeOfDay', ['Dawn', 'Day', 'Dusk', 'Night'])}
+                {number('Target seconds', 'duration')}
+              </div>
+            </Other>
             <SceneFields {...props} />
-            {select('Scene status', 'sceneStatus', ['Planned', 'In production', 'Filmed', 'Edited'])}
+            <Other>
+              {select('Scene status', 'sceneStatus', ['Planned', 'In production', 'Filmed', 'Edited'])}
+            </Other>
           </>
         )
       case 'shot':
         return (
           <>
             {body('Shot prompt', 5)}
-            <div className="nf-pair">
-              {select('Shot size', 'shotSize', [
-                'Extreme wide',
-                'Wide',
-                'Full',
-                'Medium wide',
-                'Medium',
-                'Medium close-up',
-                'Close-up',
-                'Extreme close-up',
-                'Insert',
-              ])}
-              {select('Angle', 'cameraAngle', [
-                'Eye level',
-                'High angle',
-                'Low angle',
-                'Overhead',
-                'Over the shoulder',
-                'Dutch angle',
-                'POV',
-              ])}
-              {select('Movement', 'cameraMove', [
-                'Static',
-                'Handheld',
-                'Pan',
-                'Tilt',
-                'Push in',
-                'Pull out',
-                'Tracking',
-                'Orbit',
-                'Crane',
-                'Zoom',
-              ])}
-              {input('Lens', 'lens', '35 mm')}
-              {number('Duration (s)', 'duration', '5')}
-              {select('Status', 'productionStatus', ['Planned', 'Ready', 'Filmed', 'Approved', 'Retake'])}
-              {number('Width (px)', 'width', '1280', true, 16384)}
-              {number('Height (px)', 'height', '720', true, 16384)}
-            </div>
-            <ShotFields {...props} />
+            {number('Duration (s)', 'duration', '5')}
+            <Other>
+              <div className="nf-pair">
+                {select('Shot size', 'shotSize', [
+                  'Extreme wide',
+                  'Wide',
+                  'Full',
+                  'Medium wide',
+                  'Medium',
+                  'Medium close-up',
+                  'Close-up',
+                  'Extreme close-up',
+                  'Insert',
+                ])}
+                {select('Angle', 'cameraAngle', [
+                  'Eye level',
+                  'High angle',
+                  'Low angle',
+                  'Overhead',
+                  'Over the shoulder',
+                  'Dutch angle',
+                  'POV',
+                ])}
+                {select('Movement', 'cameraMove', [
+                  'Static',
+                  'Handheld',
+                  'Pan',
+                  'Tilt',
+                  'Push in',
+                  'Pull out',
+                  'Tracking',
+                  'Orbit',
+                  'Crane',
+                  'Zoom',
+                ])}
+                {input('Lens', 'lens', '35 mm')}
+                {select('Status', 'productionStatus', ['Planned', 'Ready', 'Filmed', 'Approved', 'Retake'])}
+                {number('Width (px)', 'width', '1280', true, 16384)}
+                {number('Height (px)', 'height', '720', true, 16384)}
+              </div>
+              <ShotFields {...props} />
+            </Other>
           </>
         )
       case 'image':
         return (
           <>
             {body('Caption', 3)}
-            {area('Alternative text', 'altText', 2)}
-            {input('Location', 'location')}
-            {date('Captured', 'recordedOn')}
-            {rights}
+            <Other>
+              {area('Alternative text', 'altText', 2)}
+              {input('Location', 'location')}
+              {date('Captured', 'recordedOn')}
+              {rights}
+            </Other>
           </>
         )
       case 'audio':
@@ -797,17 +815,19 @@ export function NodeFields(props: Props) {
         return (
           <>
             {body('Transcript or description')}
-            {speaker}
-            {translation}
-            <div className="nf-pair">
-              {number('Duration (s)', 'duration')}
-              {c.kind === 'video'
-                ? number('Frame rate', 'frameRate', '25')
-                : number('Sample rate (Hz)', 'sampleRate', '48000', true)}
-            </div>
-            <RangeFields {...props} />
-            {date('Recorded', 'recordedOn')}
-            {rights}
+            <Other>
+              {speaker}
+              {translation}
+              <div className="nf-pair">
+                {number('Duration (s)', 'duration')}
+                {c.kind === 'video'
+                  ? number('Frame rate', 'frameRate', '25')
+                  : number('Sample rate (Hz)', 'sampleRate', '48000', true)}
+              </div>
+              <RangeFields {...props} />
+              {date('Recorded', 'recordedOn')}
+              {rights}
+            </Other>
           </>
         )
       default:

@@ -1,7 +1,14 @@
+import { web } from './model'
 import type { Card, Plan } from './model'
 import { validPlan } from './workflow'
 import {
   chatRequest,
+  researchURL,
+  researchAnswer,
+  researchRequest,
+  validResearch,
+  type ResearchInput,
+  type ResearchAnswer,
   endpoints,
   planRequest,
   readAnswer,
@@ -100,6 +107,9 @@ function transportError(status: number, route: Route, ownKey: boolean) {
     return ownKey
       ? 'Check your API key and access to the selected model.'
       : 'Check the BlankSpace access token for this server.'
+  if (status === 502)
+    return 'The provider could not complete this request. Check key, model permissions and input size.'
+  if (status === 504) return 'The model timed out. Try a narrower request.'
   if (status === 503) return 'Unavailable AI service. Check the server configuration or try again later.'
   if (status === 429) return 'The request limit was reached. Check your quota or try again later.'
   if (status === 413) return 'This request is too large. Use fewer cards or shorter messages.'
@@ -181,7 +191,7 @@ async function sendJSON(
 
 async function api(
   target: Server,
-  endpoint: 'status' | 'test' | 'plan' | 'chat',
+  endpoint: 'status' | 'test' | 'plan' | 'chat' | 'research',
   payload?: object,
   signal?: AbortSignal,
 ) {
@@ -249,6 +259,7 @@ async function personalAnswer(
   connection: Personal,
   request:
     | { kind: 'chat'; input: ChatInput }
+    | { kind: 'research'; input: ResearchInput }
     | { kind: 'plan'; input: { prompt: string; context: Pick<Card, 'id' | 'title' | 'body' | 'kind'>[] } },
   signal?: AbortSignal,
 ) {
@@ -272,6 +283,11 @@ async function personalAnswer(
     )
   }
   const credentials = { id, key, model }
+  if (request.kind === 'research') {
+    const { headers, payload } = researchRequest(credentials, request.input)
+    const data = await sendJSON(researchURL, headers, payload, 'direct', key, true, signal)
+    return researchAnswer(data, request.input.research.web)
+  }
   const { headers, payload } =
     request.kind === 'plan'
       ? planRequest(credentials, request.input)
@@ -338,10 +354,7 @@ export async function testPersonal(signal?: AbortSignal) {
   selected.tested = true
 }
 
-export async function requestChat(input: ChatInput, signal?: AbortSignal): Promise<string> {
-  const selected = active
-  if (!selected) throw Error('Connect an AI provider in Settings first.')
-  checkAbort(signal)
+function chatContent(input: ChatInput) {
   const { prompt, context, history } = input
   if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > 4000)
     throw Error('Use a message of 1 to 4,000 characters.')
@@ -360,7 +373,41 @@ export async function requestChat(input: ChatInput, signal?: AbortSignal): Promi
     history.reduce((count, item) => count + item.content.length, 0) > 24000
   )
     throw Error('Use up to 16 recent messages totalling 24,000 characters.')
-  const clean = { prompt, context, history: history.map(({ role, content }) => ({ role, content })) }
+  return { prompt, context, history: history.map(({ role, content }) => ({ role, content })) }
+}
+export async function requestResearch(input: ResearchInput, signal?: AbortSignal): Promise<ResearchAnswer> {
+  const selected = active
+  if (selected?.id !== 'openai' || !validResearch(input.research))
+    throw Error('Connect OpenAI and check the chosen visuals.')
+  checkAbort(signal)
+  const clean = { ...chatContent(input), research: input.research }
+  let result
+  try {
+    result = selected.personal
+      ? await personalAnswer(selected, { kind: 'research', input: clean }, signal)
+      : await api(selected, 'research', { provider: 'openai', ...clean }, signal)
+  } catch (e) {
+    if (e instanceof Error && e.message.includes('Check the provider, model name'))
+      throw Error('No complete research result. Check model support and try a narrower question.')
+    throw e
+  }
+  checkSelection(selected, signal)
+  const answer = readChat(result)
+  const links = (result as ResearchAnswer)?.links
+  if (
+    !Array.isArray(links) ||
+    links.length > 64 ||
+    (!links.length && input.research.web) ||
+    links.some((l) => typeof l?.title !== 'string' || typeof l?.url !== 'string' || !web(l.url))
+  )
+    throw Error('Missing or invalid source references.')
+  return { answer, links: links.map(({ title, url }) => ({ title: title.slice(0, 220), url: web(url) })) }
+}
+export async function requestChat(input: ChatInput, signal?: AbortSignal): Promise<string> {
+  const selected = active
+  if (!selected) throw Error('Connect an AI provider in Settings first.')
+  checkAbort(signal)
+  const clean = chatContent(input)
   const result = selected.personal
     ? await personalAnswer(selected, { kind: 'chat', input: clean }, signal)
     : await api(selected, 'chat', { provider: selected.id, ...clean }, signal)

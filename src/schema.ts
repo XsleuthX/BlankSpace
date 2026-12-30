@@ -1,3 +1,5 @@
+import { importedLayout } from './storyboard'
+import { readRoute } from './wires'
 import { migrateGroups } from './groups'
 import {
   card,
@@ -66,7 +68,16 @@ function parseV2(r: any): Parsed {
       throw Error('Invalid link in this project.')
     links.add(e.id)
     const pt = (p: any) => (Number.isFinite(p?.x) && Number.isFinite(p?.y) ? { x: p.x, y: p.y } : undefined)
-    return { id: e.id, from: e.from, to: e.to, label: str(e.label), c1: pt(e.c1), c2: pt(e.c2) }
+    return {
+      id: e.id,
+      from: e.from,
+      to: e.to,
+      label: str(e.label),
+      c1: pt(e.c1),
+      c2: pt(e.c2),
+      ...(readRoute(e.route) ? { route: readRoute(e.route) } : {}),
+      ...(readRoute(e.mapRoute) ? { mapRoute: readRoute(e.mapRoute) } : {}),
+    }
   })
   const f = r.flow
   const flow: Flow | undefined =
@@ -101,7 +112,9 @@ export function parse(raw: any, name: string): Parsed {
     if (!r.cards.length) throw Error('This project has no usable scenes or excerpts.')
     return {
       ...r,
-      cards: grid(r.cards.map((c) => ({ ...c, w: 290, h: c.mediaType || c.translation ? 242 : 185 }))),
+      cards: isFirstCut(raw)
+        ? importedLayout(r.cards)
+        : grid(r.cards.map((c) => ({ ...c, w: 290, h: c.mediaType || c.translation ? 242 : 185 }))),
     }
   }
   if (isLegacy(raw)) {

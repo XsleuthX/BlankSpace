@@ -1,6 +1,20 @@
-# BlankSpace 2.2 · A newsroom field test
+# BlankSpace 2.3 · A newsroom field test
 
 Open **+ → Newsroom demo**. The board follows a fictional night-shift story from the last train to a nearby shop. Everything on the board is a demonstration, including the interview, the animated eight-second video and the three-page field log. The separate audio file is a test signal. No accounts or AI requests are needed.
+
+## 2.3 browser checks
+
+I used the existing fictional Fieldwork page in desktop Chrome with an isolated API simulator.
+
+| Action | Observed result |
+| --- | --- |
+| Shift-select the quote and claim, then drag the claim | Both moved 28 screen pixels left and 9 up. Right-click offered actions for two cards. The empty canvas menu offered creation and view commands. |
+| Drag between two right-side ports and pull the line sideways | A curved connection appeared and followed the new bend. In Mind map a separate bend worked, and adding a cross-branch connection increased the wire count from five to six. |
+| Add a second shot inside the original Scene | Total duration changed from 5 to 10 seconds. The right arrow moved the original wide shot to position two. **Other Options** expanded to reveal the Scene selector. |
+| Inspect the video controls while zoomed out | The narrow seek track stayed visible. The volume popover stayed at screen scale and the down arrow changed its value from 100% to 99%. |
+| Request a new board with a film frame, an image and PDF page 1 | All three previews appeared before sending. The simulated response produced six cards on a new page, including a linked source and an open question. The prior page remained available. |
+
+The mock checked the request shape and UI flow. It cannot establish actual search quality, account permission, visual accuracy, browser access to the provider or cost. The 2.3 pass did not cover physical iPhones, the supplied movie file, or live paid requests. Device volume restrictions and the installed video codecs still apply. The checks below describe earlier builds.
 
 ## Results from the 2.2 walkthrough
 

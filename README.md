@@ -1,15 +1,23 @@
-# BlankSpace 2.2
+# BlankSpace 2.3
 
 BlankSpace is a local-first research canvas for video teams. Arrange interviews, questions, sources and visual references on one board. Switch between Canvas, Mind map, Table, Mood board and Workflow to work with the same cards.
 
 **First visit?** Choose **+ → Newsroom demo** to open a separate board with all 17 card types. Try the [17-card field test](USABILITY.md) to follow a story from source material to an edit.
+
+## Try the new controls
+
+- **Connect and reroute.** Hover over a card or select it to reveal four ports. Drag a port to another card or one of its ports. Drag a wire to bend it. Click or right-click the wire for options. Canvas and Mind map keep separate routes and placements. A new connection is shared.
+- **Move a selection.** Shift-click the cards or Shift-drag a box, then drag any selected card by its title. Locked members stay put. Right-click a card, a selection or an empty spot for actions that apply there. Right-click an empty spot in Mind map to reset manual placement.
+- **Edit in place.** Open a card and start with the fields at the top. Expand **Other Options** for specialist fields. On a video, drag the thin track to seek. Click the chevron by the speaker to open the vertical volume slider. Some devices require their hardware volume controls.
+- **Plan a Scene.** Add a Scene and choose **Add shot**. Click the frame to attach media and the caption to edit the shot. Drag the numbered grip or use the arrows to reorder. The header totals the durations. Choose **Other Options → Scene** on a shot to move it. Existing shots with a Scene parent appear inside it on Canvas. Standalone shots remain accessible. Table, asset views and First Cut export retain individual shot records.
+- **Build a research board.** In Research, choose OpenAI and enable **Web** for current sources. **Visuals** adds up to three chosen snapshots. Select **Build board** and review the request before sending. The resulting new page connects your question to draft findings and cited sources. Start with a public topic and check the originals before publishing.
 
 ## Open BlankSpace
 
 - **Local launcher** — Extract the release ZIP on Windows, install Node.js 22.18 or newer and run `Start-BlankSpace.cmd`. Open [BlankSpace on this computer](http://127.0.0.1:4177/). Use **Settings → Use my API key** for OpenAI, Anthropic (Claude) or DeepSeek. Choose **Connect** to avoid a test request. Tests and prompts may incur API charges.
 - **Server credentials** — Run `Start-with-OpenAI.cmd` for a hidden key prompt, or configure an environment key and use the local launcher. In Settings select **BlankSpace server**, the model and **Test & use model**. See [AI setup and privacy](AI.md) for Claude, DeepSeek, Ollama, compatible providers and hosted access.
 - **Standalone HTML** — Open `dist/index.html` in the extracted ZIP. Capture, media previews and basic workflow planning use no key. Direct AI requests depend on browser and provider permissions. Only enter keys in a trusted copy. Export a backup before closing, especially when using a file URL.
-- **GitHub Pages** — The `blankspace-v2.2` branch includes the compiled frontend in `docs/`. See the [publishing guide](PAGES.md) for the branch settings, rebuild command and hosted API option.
+- **GitHub Pages** — The `blankspace-v2.3` branch includes the compiled frontend in `docs/`. See the [publishing guide](PAGES.md) for the branch settings, rebuild command and hosted API option.
 - **From source** — Use `npm ci`, `npm test`, `npm run build` and `npm start`. Use `npm run dev` while editing the frontend. The local AI relay requires the Node launcher.
 
 ## Projects, pages and templates
@@ -58,7 +66,7 @@ Open **+ → Newsroom demo** and play **Platform · Camera 02**. Then play **Dep
 
 1. Choose **+ → Upload**, drop a file on the canvas or create a blank media card and choose its file. For hosted media use **Direct file URL**. Use **Web link** for a watch page. Playback depends on the browser’s codec support and the host’s access rules.
 2. On a video or audio card, set **In** and **Out**, then choose **Clip from range** or **Quote**. To borrow a recording for an existing clip or quote, choose **Use media from board** in the inspector. Each excerpt keeps its own range. After replacing a source file, choose **Detach recording** on each existing excerpt and select the updated source again.
-3. Play, pause, scrub, mute or expand the player on the card. Play again after the out point to repeat the excerpt. Expand for the browser’s full controls. Drag the title to move the card. The canvas player requests the recording when you press play.
+3. Play, pause, scrub, adjust volume, mute or expand the player on the card. Play again after the out point to repeat the excerpt. Expand for the browser’s full controls. Drag the title to move the card. The canvas player requests the recording when you press play.
 4. Scroll inside the **Field log** PDF. Enter a page number, use **−** or **+** to zoom, or click the percentage to fit the page to the card. Select a passage and choose **Create quote**. The new card links back to the PDF and records the source page. Open the Quote and use **Find source** to jump to that page. Scanned pages need a selectable text layer for this step.
 
 Local PDFs open in the card. Expand the reader to **Download PDF**. For an HTTPS PDF, **Load preview** requests the file from its host. If the host blocks the preview, choose **Open original** or attach a downloaded copy.
@@ -96,7 +104,7 @@ Open **+ → Timeline demo** to create a separate board. Drag the **Interview** 
 | Claim | Link supporting or contradicting evidence and record the review outcome. |
 | Quote and Clip | Edit speaker, original and translated lines, in and out points and producer notes. |
 | Scene | Plan a location, time of day, target duration and associated shots. |
-| Shot | Specify framing, angle, movement, lens and duration. Append camera details to a shot prompt. |
+| Shot inside a Scene | Specify framing, angle, movement, lens and duration. Append camera details to a shot prompt. |
 | Story | Prepare a script and estimate reading time for English and Chinese text. |
 | Image, Video and Audio | Preview or replace the attachment and record media-specific details, credits and usage rights. |
 
@@ -114,7 +122,7 @@ You can also start with a file input using “Import Transcriber, show only quot
 
 Open the assistant at the bottom and choose **Research** for a conversation about your material. Choose **Connect API** if you have yet to connect a model. For example, select a passage from a PDF and a translated interview quote. Ask “Where do the two sources agree? What still needs verification?” With **Memory** on, follow up with “Turn those gaps into five interview questions in Chinese.”
 
-- Choose **Selected**, **This page**, **Whole project** or **No cards**. Type a question and press Enter. Review **Card text** and **Conversation history** when present, then choose **Send to** for your provider. The page and project choices can include cards hidden by a filter. Chat uses card text and metadata. Add transcript excerpts or PDF quotes to supply the underlying evidence. The assistant cannot browse the live web.
+- Choose **Selected**, **This page**, **Whole project** or **No cards**. Type a question and press Enter. Review **Card text** and **Conversation history** when present, then choose **Send to** for your provider. The page and project choices can include cards hidden by a filter. Chat uses card text and metadata. Add transcript excerpts or PDF quotes to supply the underlying evidence. Web search and selected image previews are opt-in for OpenAI.
 - **Add note** saves a reply to the current page. **Use in workflow** takes it to the planner for review. Check source references and approve workflow steps separately.
 - Up to 40 recent exchanges are saved locally per project. **Memory** includes up to eight recent exchanges in the next request. Turn it off to exclude earlier messages, including when changing providers. Choose **Clear chat → Erase** to remove the local conversation. Conversations stay out of exports and templates. Replies copied to notes or saved workflows travel with other page content.
 - Disconnect or reload to forget the model connection. [AI setup](AI.md) explains browser key risks, provider limits and how to keep credentials on the server.
@@ -131,7 +139,7 @@ Open the assistant at the bottom and choose **Research** for a conversation abou
 
 | Format | What travels |
 | --- | --- |
-| BlankSpace 2.2 project | All pages, view settings, styles, attachments and links. Repeated files share one embedded entry. Imported workflows start again at review. |
+| BlankSpace 2.3 project | All pages, view settings, styles, attachments and links. Repeated files share one embedded entry. Imported workflows start again at review. |
 | BlankSpace V2 page | Board, links, attached files and workflow definition. Remote media remain links. Reopening a saved board in the same browser preserves progress. Importing a JSON backup resets approvals and starts its workflow at step one. |
 | BlankSpace 4.x | Reads original templates and saved boards. Rich text becomes plain text and website embeds become links. Keep an original copy for precise formatting and legacy features. |
 | Transcriber | Reads Transcriber project version 1 and supported older snapshots. Shows sources, cues grouped into passages, clips and Story rows. Exports new offline Story drafts. Relink the original media. Edited text can become a planned Story card. |
@@ -140,7 +148,7 @@ Open the assistant at the bottom and choose **Research** for a conversation abou
 
 **Save a backup with Export → BlankSpace project.** This saves one project. Folder structure, the template library and conversation history are local. To transfer a template, make a project from it, export the project and save it as a template after import. IndexedDB is local to a browser profile and origin. Hosted, file and localhost copies have different storage. Switching devices, clearing site data or changing ports requires a backup to transfer work. Use one editing tab per board. Large media can exhaust browser storage or memory when exporting JSON. If a save warning appears, export before closing. Displaying remote images, playing linked recordings and opening external documents can contact their hosts.
 
-First Cut and Transcriber exchange project files with BlankSpace. Back up your work and open the export as a new project in the receiving app. Real-time co-editing, automatic updates to the source apps, remote job execution and web search are outside this release.
+First Cut and Transcriber exchange project files with BlankSpace. Back up your work and open the export as a new project in the receiving app. Real-time co-editing, automatic updates to the source apps and remote job execution are outside this release.
 
 ## Code layout
 

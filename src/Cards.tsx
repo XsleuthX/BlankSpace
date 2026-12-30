@@ -1,3 +1,4 @@
+import { Volume } from './Volume'
 import { PdfReader, type PdfQuote } from './PdfReader'
 import { usePlayback, pdfSource, pdfFile } from './media'
 import { clock } from './nodes'
@@ -28,8 +29,6 @@ import {
   Maximize2,
   Play,
   Pause,
-  Volume2,
-  VolumeX,
   LoaderCircle,
   ArrowUpRight,
   Download,
@@ -257,7 +256,13 @@ export const Face = memo(function Face({
         </b>
       )}
       {!map && <NodeSummary c={c} />}
-      {c.kind === 'note' && !map && !c.meta?.legacyText && c.body ? (
+      {c.kind === 'source' && web(c.url) && (
+        <a href={web(c.url)} target="_blank" rel="noopener noreferrer" className="rv-source">
+          <Link2 size={14} />
+          {new URL(c.url!).hostname}
+        </a>
+      )}
+      {(c.kind === 'note' || c.meta?.researchDraft === true) && !map && !c.meta?.legacyText && c.body ? (
         <Markdown value={c.body} />
       ) : c.kind === 'task' && !map ? (
         <Tasks c={c} change={change} />
@@ -265,7 +270,7 @@ export const Face = memo(function Face({
         c.body && <p>{c.body}</p>
       )}
       {c.translation && !map && <p className="translation">{c.translation}</p>}
-      {!c.body && c.url && !map && (
+      {!c.body && c.kind !== 'source' && c.url && !map && (
         <p>
           <Link2 size={14} /> {web(c.url) && new URL(c.url).hostname}
         </p>
@@ -342,7 +347,7 @@ function InlineMedia({ c, open }: { c: Card; open: () => void }) {
         onPointerDown={stop}
         onClick={stop}
         onDoubleClick={stop}
-        onContextMenu={stop}
+
         onKeyDown={(e) => {
           if (e.key !== 'Escape') stop(e)
         }}
@@ -391,6 +396,12 @@ function InlineMedia({ c, open }: { c: Card; open: () => void }) {
           </time>
           <input
             aria-label="Seek"
+            style={{
+              backgroundImage:
+                'linear-gradient(to right,#b69bff ' +
+                (length ? (100 * current) / length : 0) +
+                '%,#ffffff55 0%)',
+            }}
             type="range"
             step="any"
             min={range.start}
@@ -400,14 +411,7 @@ function InlineMedia({ c, open }: { c: Card; open: () => void }) {
             aria-valuetext={clock(position)}
             onChange={(e) => player.seek(e.currentTarget.valueAsNumber)}
           />
-          <button
-            type="button"
-            title={muted ? 'Unmute' : 'Mute'}
-            aria-label={muted ? 'Unmute' : 'Mute'}
-            onClick={() => mute(!muted)}
-          >
-            {muted ? <VolumeX size={16} /> : <Volume2 size={16} />}
-          </button>
+          <Volume media={ref} muted={muted} mute={mute} />
           <button
             type="button"
             title="Expand player"

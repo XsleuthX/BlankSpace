@@ -8,6 +8,7 @@ import {
   disconnectAI,
   listProviders,
   requestChat,
+  requestResearch,
   requestPlan,
   testPersonal,
   type ChatInput,
@@ -249,3 +250,72 @@ test('A key accidentally pasted as chat or workflow content is refused before a 
   await assert.rejects(requestPlan('Summarise ' + key, []), /Remove the API key/)
   assert.equal(calls.length, 0)
 })
+const research = {
+  web: true,
+  board: true,
+  visuals: [{ label: 'Camera · 00:02', data: 'data:image/jpeg;base64,/9j/AA==' }],
+}
+const source = { title: 'Schedule', url: 'https://example.org/times' }
+test('HTTPS research uses Responses directly and turns annotated sources into links', async () => {
+  page('https:')
+  const calls = stub(() =>
+    Response.json({
+      status: 'completed',
+      output: [
+        { type: 'web_search_call', status: 'completed' },
+        {
+          type: 'message',
+          role: 'assistant',
+          content: [
+            {
+              type: 'output_text',
+              text: 'Claim',
+              annotations: [{ type: 'url_citation', ...source, start_index: 0, end_index: 5 }],
+            },
+          ],
+        },
+      ],
+    }),
+  )
+  await connectPersonal(creds('openai'))
+  const response = await requestResearch({ ...input, research })
+  assert.deepEqual(response, { answer: 'Claim [W1]', links: [source] })
+  assert.equal(calls.length, 1)
+  const { url, body, init } = calls[0]
+  assert.equal(url, 'https://api.openai.com/v1/responses')
+  assert.equal(new Headers(init.headers).get('Authorization'), 'Bearer ' + key)
+  assert.equal(init.redirect, 'error')
+  assert.equal(body.input.at(-1).content.at(-1).image_url, research.visuals[0].data)
+  assert.equal(body.tools[0].external_web_access, true)
+  assert.equal(body.store, false)
+  assert.ok(!JSON.stringify(body).includes(key))
+  await assert.rejects(requestResearch({ ...input, research, prompt: key }))
+  assert.equal(calls.length, 1)
+})
+for (const local of [true, false])
+  test(
+    (local ? 'Launcher' : 'Managed server') +
+      ' receives a research request with the correct authentication',
+    async () => {
+      page(local ? 'http:' : 'https:', local ? 'localhost' : 'example.org')
+      const model = { id: 'openai' as const, model: defaults.openai }
+      const calls = stub(({ url }) =>
+        Response.json(
+          url.endsWith('/status')
+            ? { personal: true }
+            : url.endsWith('/test')
+              ? { ok: true, provider: model.id, model: model.model }
+              : { answer: 'Claim [W1]', links: [source] },
+        ),
+      )
+      if (local) await connectPersonal(creds('openai'))
+      else await connectAI(server, model)
+      await requestResearch({ ...input, research })
+      const { url, body, init } = calls.at(-1)!
+      assert.equal(url, (local ? '' : server.base) + '/api/research')
+      assert.deepEqual(body.research, research)
+      assert.equal(body.personal?.key, local ? key : undefined)
+      assert.equal(new Headers(init.headers).get('Authorization'), local ? null : 'Bearer ' + server.token)
+      assert.equal(init.redirect, 'error')
+    },
+  )

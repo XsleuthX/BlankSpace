@@ -25,8 +25,7 @@ const categories: [string, [Kind, string][]][] = [
     [
       ['quote', 'Speaker and translation'],
       ['clip', 'Media in and out'],
-      ['scene', 'Organise shots'],
-      ['shot', 'Framing and prompt'],
+      ['scene', 'Storyboard with shots'],
       ['story', 'Script and reading time'],
     ],
   ],

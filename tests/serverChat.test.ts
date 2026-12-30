@@ -388,3 +388,51 @@ test('Hosted chat and workflow calls share the same per-minute budget', async ()
   assert.equal((await request({ provider: 'openai' }, '/api/test', { headers: hostedHeaders })).status, 429)
   assert.equal(calls.length, 30)
 })
+
+test('OpenAI research validates tools and visual inputs on both local and hosted routes', async () => {
+  const research = {
+    web: true,
+    board: true,
+    visuals: [{ label: 'Frame 2', data: 'data:image/jpeg;base64,/9j/AAAA' }],
+  }
+  const body = { ...sample, research }
+  const route = '/api/research'
+  const reply = () =>
+    Response.json({
+      status: 'completed',
+      output: [
+        { type: 'web_search_call', status: 'completed' },
+        {
+          type: 'message',
+          role: 'assistant',
+          content: [
+            {
+              type: 'output_text',
+              text: 'Test.',
+              annotations: [
+                { type: 'url_citation', title: 'Example', url: 'https://example.org', end_index: 5 },
+              ],
+            },
+          ],
+        },
+      ],
+    })
+  const local = relay({}, reply)
+  const res = await local.request({ ...body, personal }, route)
+  assert.equal(res.status, 200)
+  assert.equal(res.data.answer, 'Test. [W1]')
+  assert.equal(local.calls[0].url, 'https://api.openai.com/v1/responses')
+  assert.equal(local.calls[0].init.headers.Authorization, 'Bearer ' + personal.key)
+  assert.ok(!local.calls[0].init.body.includes(personal.key))
+  assert.equal(
+    (await local.request({ ...body, personal, research: { ...research, tools: [] } }, route)).status,
+    400,
+  )
+  assert.equal((await local.request({ ...body, personal, provider: 'deepseek' }, route)).status, 400)
+  assert.equal((await local.request({ ...body, personal }, '/api/chat')).status, 400)
+  assert.equal(local.calls.length, 1)
+  const remote = relay(hosted, reply)
+  assert.equal((await remote.request(body, route, { headers: hostedHeaders })).status, 200)
+  assert.equal((await remote.request({ ...body, personal }, route, { headers: hostedHeaders })).status, 403)
+  assert.equal(remote.calls.length, 1)
+})

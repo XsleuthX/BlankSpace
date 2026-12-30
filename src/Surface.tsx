@@ -1,9 +1,12 @@
+import { Storyboard } from './Storyboard'
+import { wirePath, sides, port, shifted, type Side, type Route } from './wires'
+import { QuickMenu, type MenuState } from './QuickMenu'
+import './gestures.css'
 import { appearanceProps } from './cardStyle'
 import { MapFace } from './MapTools'
 import type { ViewEdge } from './mapView'
 import React, {
   forwardRef,
-  memo,
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
@@ -62,6 +65,9 @@ export interface Camera {
   world: (a: number, b: number) => Point
 }
 type Args = {
+  scenes: Map<string, Card[]>
+  reorder: (id: string, to: string) => void
+  activeShot?: string
   cards: Card[]
   allCards?: Card[]
   edges: Edge[]
@@ -78,75 +84,79 @@ type Args = {
   change: (id: string, p: Partial<Card>) => void
   commit: (patch: Map<string, Partial<Card>>, resize: boolean) => void
   link: (id: string) => void
+  drawLink: (from: string, to: string, route: Route) => void
+  route: (edge: ViewEdge, route?: Route) => void
+  menu: (action: string, state: MenuState) => void
   edge: (e: Edge) => void
   action: (k: string, id: string) => void
   empty: (p: Point) => void
 }
-const pathData = (a: Card, b: Card, e: Edge) => {
-  const x = a.x + a.w / 2,
-    y = a.y + a.h / 2,
-    u = b.x + b.w / 2,
-    v = b.y + b.h / 2
-  const hor = Math.abs(u - x) > Math.abs(v - y) * 0.68
-  const d = hor ? Math.sign(u - x) : Math.sign(v - y)
-  const sx = hor ? x + (d * a.w) / 2 : x,
-    sy = hor ? y : y + (d * a.h) / 2,
-    ex = hor ? u - (d * b.w) / 2 : u,
-    ey = hor ? v : v - (d * b.h) / 2
-  const mx = (sx + ex) / 2,
-    my = (sy + ey) / 2
-  return {
-    sx,
-    sy,
-    ex,
-    ey,
-    mx,
-    my,
-    path:
-      'M ' +
-      sx +
-      ' ' +
-      sy +
-      ' C ' +
-      (e.c1 ? e.c1.x + ' ' + e.c1.y : hor ? mx + ' ' + sy : sx + ' ' + my) +
-      ' ' +
-      (e.c2 ? e.c2.x + ' ' + e.c2.y : hor ? mx + ' ' + ey : ex + ' ' + my) +
-      ' ' +
-      ex +
-      ' ' +
-      ey,
-  }
+type Drawing = {
+  id: number
+  anchor: Point
+  edge?: ViewEdge
+  card?: Card
+  side?: Side
+  end?: Point
+  target?: string
+  endSide?: Side
+  route?: Route
 }
-const Wire = memo(({ a, b, e, edge }: { a: Card; b: Card; e: Edge; edge: (e: Edge) => void }) => {
-  const d = pathData(a, b, e)
-  if ((e as ViewEdge).guide)
-    return <path className="guideWire" d={d.path} stroke="currentColor" strokeWidth={2} fill="none" />
+function Wire({
+  a,
+  b,
+  e,
+  map,
+  route,
+  down,
+  options,
+}: {
+  a: Card
+  b: Card
+  e: ViewEdge
+  map: boolean
+  route?: Route
+  options: () => void
+  down: (ev: React.PointerEvent) => void
+}) {
+  const d = wirePath(a, b, e, map, route)
   return (
     <g
-      className="wire"
-      onPointerDown={(ev) => {
+      className={'wire' + (route ? ' bending' : '')}
+      onPointerDown={down}
+      onContextMenu={(ev) => {
+        ev.preventDefault()
         ev.stopPropagation()
-        edge(e)
+        options()
       }}
     >
+      <title>{e.label || 'Connection'} · Drag to bend · Click for options</title>
       <path
         d={d.path}
         stroke="transparent"
-        strokeWidth={18}
+        vectorEffect="non-scaling-stroke"
+        strokeWidth={17}
         fill="none"
         style={{ pointerEvents: 'stroke' }}
       />
-      <path d={d.path} stroke="currentColor" strokeWidth={2.1} fill="none" />
-      <circle cx={d.sx} cy={d.sy} r="3.5" />
-      <circle cx={d.ex} cy={d.ey} r="3.5" />
+      <path
+        d={d.path}
+        strokeDasharray={e.guide ? '6 6' : undefined}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={2.2}
+      />
+      <circle cx={d.sx} cy={d.sy} r={3.5} />
+      <circle cx={d.ex} cy={d.ey} r={3.5} />
+      <circle className="wireGrip" cx={d.mx} cy={d.my} r={7} />
       {e.label && (
-        <text x={d.mx} y={d.my + 4} textAnchor="middle">
+        <text x={d.mx} y={d.my - 10} textAnchor="middle">
           {e.label.slice(0, 28)}
         </text>
       )}
     </g>
   )
-})
+}
 type Drag = {
   op: 'move' | 'resize' | 'pan' | 'box' | 'pinch' | 'idle'
   sx: number
@@ -161,6 +171,7 @@ type Drag = {
   min?: Size
   ids: Set<string>
   before: string[]
+  deselect?: string
 }
 // These controls own their gesture, including pointer capture, double-click and wheel.
 const interactive = (target: EventTarget | null) =>
@@ -184,6 +195,58 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
     drag = useRef<Drag | null>(null)
   const points = useRef(new Map<number, Point>()),
     space = useRef(false)
+  const [menu, menuAt] = useState<MenuState>()
+  const gesture = useRef<Drawing | undefined>(undefined)
+  const [ink, showInk] = useState<Drawing>()
+  function clearInk() {
+    gesture.current = undefined
+    showInk(undefined)
+  }
+  function beginInk(e: React.PointerEvent, info: Partial<Drawing>) {
+    if (e.button !== 0 || p.tool === 'pan' || drag.current || gesture.current) return
+    e.preventDefault()
+    e.stopPropagation()
+    const anchor = point(e.clientX, e.clientY)
+    host.current!.setPointerCapture(e.pointerId)
+    gesture.current = { id: e.pointerId, anchor, ...info }
+    showInk(gesture.current)
+  }
+  function trace(e: React.PointerEvent, finish = false) {
+    const d = gesture.current
+    if (!d || d.id !== e.pointerId) return
+    const end = point(e.clientX, e.clientY)
+    const x = end.x - d.anchor.x,
+      y = end.y - d.anchor.y
+    const moved = Math.hypot(x, y) * camera.current.z > 3
+    if (d.edge) {
+      const prev = p.map ? d.edge.mapRoute : d.edge.route
+      const route = { ...prev, bend: { x: (prev?.bend?.x || 0) + x, y: (prev?.bend?.y || 0) + y } }
+      if (finish) {
+        if (moved) p.route(d.edge, route)
+        else p.edge(d.edge)
+      } else if (moved) showInk({ ...d, route })
+    } else if (d.card) {
+      const under = document.elementFromPoint(e.clientX, e.clientY)
+      const target = under?.closest<HTMLElement>('[data-tile]')?.dataset.tile
+      const endSide = under?.closest<HTMLElement>('[data-port]')?.dataset.port as Side | undefined
+      const dest = target && target !== d.card.id && base.has(target) ? target : undefined
+      if (finish) {
+        if (dest) p.drawLink(d.card.id, dest, { start: d.side, end: endSide })
+        else if (!moved) p.link(d.card.id)
+      } else showInk({ ...d, end, target: dest, endSide })
+    }
+    if (finish) clearInk()
+  }
+  function context(e: React.MouseEvent, c?: Card) {
+    if ((e.target as HTMLElement).closest('input,textarea,select,a,[contenteditable=true],.bs-quick'))
+      return
+    e.preventDefault()
+    e.stopPropagation()
+    if (gesture.current || drag.current) return
+    const ids = c ? (selected.has(c.id) ? p.selected : [c.id]) : []
+    p.select(ids)
+    menuAt({ x: e.clientX, y: e.clientY, at: point(e.clientX, e.clientY), card: c, ids })
+  }
   const skipGripClick = useRef(false)
   const keyDraft = useRef<{ id: string; patch: Partial<Card> } | null>(null)
   const [entry, setEntry] = useState<string>()
@@ -329,7 +392,7 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
     const wheel = (e: WheelEvent) => {
       if (interactive(e.target) && !(e.target as Element).closest('.grip')) return
       e.preventDefault()
-      if (drag.current) return
+      if (drag.current || gesture.current) return
       const r = el.getBoundingClientRect(),
         cam = camera.current
       if (e.shiftKey || (Math.abs(e.deltaX) > 0 && !e.ctrlKey)) {
@@ -339,7 +402,7 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
       } else zoomTo(cam.z * Math.exp(-clip(e.deltaY, -150, 150) * 0.002), e.clientX - r.x, e.clientY - r.y)
     }
     const down = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && drag.current) {
+      if (e.key === 'Escape' && (drag.current || gesture.current)) {
         skipGripClick.current = true
         cancel()
       }
@@ -353,6 +416,7 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
     }
     const cancel = () => {
       space.current = false
+      clearInk()
       drag.current = null
       keyDraft.current = null
       points.current.clear()
@@ -375,7 +439,7 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
     }
   }, [])
   const start = (ev: React.PointerEvent, c?: Card, resize = false) => {
-    if (ev.button > 1 || (!resize && interactive(ev.target))) return
+    if (gesture.current || ev.button > 1 || (!resize && interactive(ev.target))) return
     if (resize && (ev.button !== 0 || !c || !canResize(c, p.map, p.locks))) return
     setEntry(undefined)
     if (resize) skipGripClick.current = false
@@ -418,25 +482,22 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
         if (add) d.op = 'box'
         else p.select([])
       } else {
-        const ids = resize
-          ? [c.id]
-          : add
-            ? selected.has(c.id)
-              ? p.selected.filter((k) => k !== c.id)
-              : [...p.selected, c.id]
-            : selected.has(c.id)
-              ? p.selected
-              : [c.id]
+        // Delay toggle-off until pointerup. Shift-dragging a selected card
+        // must retain the selection used to start the gesture.
+        const ids = resize ? [c.id] : selected.has(c.id) ? p.selected : add ? [...p.selected, c.id] : [c.id]
+        if (add && !resize && selected.has(c.id)) d.deselect = c.id
         p.select(ids)
-        // A locked card is selectable. An attempted move leaves both the
-        // card and the camera still, but explicit pan and pinch still work.
         if (isLocked(c, p.locks)) d.op = 'idle'
-        else if ((!p.map || resize) && ids.includes(c.id)) {
+        else {
           d.op = resize ? 'resize' : 'move'
           d.target = c
           if (resize) d.min = minimumSize(c, p.map, allCards)
-          d.ids = resize ? new Set(ids) : moving(p.cards, ids, p.locks)
-        } else if (p.map && !add) p.select([c.id])
+          d.ids = resize
+            ? new Set(ids)
+            : p.map
+              ? new Set(ids.filter((id) => base.has(id) && !isLocked(base.get(id)!, p.locks)))
+              : moving(p.cards, ids, p.locks)
+        }
       }
     }
     drag.current = d
@@ -453,12 +514,13 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
     }
     if (d.op === 'move')
       for (const id of d.ids) {
-        const c = raw.get(id)
-        if (c && !isLocked(c, p.locks)) m.set(id, { x: c.x + d.dx / d.zoom, y: c.y + d.dy / d.zoom })
+        const c = base.get(id)
+        if (c && !isLocked(c, p.locks)) m.set(id, shifted(c, d.dx / d.zoom, d.dy / d.zoom, false))
       }
     return m
   }
   function move(e: React.PointerEvent) {
+    if (gesture.current) return trace(e)
     const d = drag.current
     if (!d || !points.current.has(e.pointerId)) return
     points.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
@@ -543,10 +605,13 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
     preview(new Map())
   }
   function finish(ev: React.PointerEvent) {
+    if (gesture.current?.id === ev.pointerId) return ev.type === 'pointerup' ? trace(ev, true) : clearInk()
     if (!points.current.delete(ev.pointerId)) return
     const d = drag.current
     if (!d) return
     drag.current = null
+    if (d.deselect && ev.type === 'pointerup' && Math.hypot(ev.clientX - d.sx, ev.clientY - d.sy) <= 2)
+      p.select(d.before.filter((id) => id !== d.deselect))
     if (d.op === 'pan' || ev.type !== 'pointerup') skipGripClick.current = true
     cancelAnimationFrame(frame.current)
     if ((d.op === 'move' || d.op === 'resize') && ev.type === 'pointerup') {
@@ -558,6 +623,9 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
           commitSize(d.target.id, patches(d).get(d.target.id))
         } else {
           const patch = patches(d)
+          if (p.map)
+            for (const id of patch.keys())
+              patch.set(id, shifted(raw.get(id)!, d.dx / d.zoom, d.dy / d.zoom, true))
           if (patch.size) p.commit(patch, false)
         }
       }
@@ -625,6 +693,7 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
         ref={host}
         className={'surface ' + p.tool}
         onPointerDown={(ev) => start(ev)}
+        onContextMenu={(e) => context(e)}
         onPointerMove={move}
         onPointerUp={finish}
         onPointerCancel={finish}
@@ -639,17 +708,28 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
             {all.edges.map((e) => {
               const a = lookup(e.from),
                 b = lookup(e.to)
-              if (
-                !a ||
-                !b ||
-                Math.max(a.x + a.w, b.x + b.w) < clipRect.l ||
-                Math.min(a.x, b.x) > clipRect.r ||
-                Math.min(a.y, b.y) > clipRect.b ||
-                Math.max(a.y + a.h, b.y + b.h) < clipRect.t
+              if (!a || !b) return null
+              return (
+                <Wire
+                  key={e.id}
+                  e={e}
+                  a={a}
+                  b={b}
+                  map={p.map}
+                  route={ink?.edge?.id === e.id ? ink?.route : undefined}
+                  options={() => p.edge(e)}
+                  down={(ev) => beginInk(ev, { edge: e })}
+                />
               )
-                return null
-              return <Wire key={e.id} e={e} a={a} b={b} edge={p.edge} />
             })}
+            {ink?.card &&
+              ink.end &&
+              ink.side &&
+              (() => {
+                const s = port(ink.card, ink.side),
+                  t = ink.target && ink.endSide ? port(base.get(ink.target)!, ink.endSide) : ink.end
+                return <path d={'M ' + s.x + ' ' + s.y + ' L ' + t.x + ' ' + t.y} className="wireLive" />
+              })()}
           </svg>
           {visible.map((original) => {
             const c = lookup(original.id)!,
@@ -661,12 +741,14 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
             return (
               <article
                 key={c.id}
+                data-tile={c.id}
                 data-kind={c.kind}
                 data-card-style={paint['data-card-style']}
                 aria-label={titleOfCard(c)}
                 className={
                   'tile ' +
                   c.kind +
+                  (ink?.target === c.id ? ' portTarget' : '') +
                   (sel ? ' selected' : '') +
                   (c.locked ? ' isLocked' : '') +
                   (group
@@ -693,12 +775,7 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
                   backgroundColor: axis ? 'transparent' : undefined,
                 }}
                 onPointerDown={(ev) => start(ev, c)}
-                onContextMenu={(ev) => {
-                  if (interactive(ev.target)) return
-                  ev.preventDefault()
-                  p.select([c.id])
-                  p.edit(c.id)
-                }}
+                onContextMenu={(ev) => context(ev, c)}
                 onDoubleClick={(ev) => {
                   ev.stopPropagation()
                   if (!interactive(ev.target)) p.edit(c.id)
@@ -707,6 +784,16 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
                 <div className="face">
                   {p.map ? (
                     <MapFace c={c} open={() => p.open(c.id)} />
+                  ) : c.kind === 'scene' ? (
+                    <Storyboard
+                      scene={c}
+                      shots={p.scenes.get(c.id) || []}
+                      locks={p.locks}
+                      active={p.activeShot}
+                      action={p.action}
+                      open={p.open}
+                      reorder={p.reorder}
+                    />
                   ) : group ? (
                     <GroupHeader c={c} count={all.children.get(c.id)?.length || 0} action={p.action} />
                   ) : c.kind === 'timeline' && !p.map && !axis ? (
@@ -721,6 +808,21 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
                     />
                   )}
                 </div>
+                {p.tool !== 'pan' &&
+                  sides.map((side) => (
+                    <button
+                      key={side}
+                      className={'bs-port ' + side}
+                      data-port={side}
+                      aria-label={'Connect ' + titleOfCard(c) + ' from ' + side}
+                      title="Drag to another card"
+                      onDoubleClick={(e) => e.stopPropagation()}
+                      onPointerDown={(ev) => beginInk(ev, { card: c, side })}
+                      onClick={(ev) => {
+                        if (ev.detail === 0) p.link(c.id)
+                      }}
+                    />
+                  ))}
                 {captures.has(c.id) && (
                   <span className="capturePlus" aria-hidden="true">
                     <Plus size={16} />
@@ -800,7 +902,19 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
             />
           )}
         </div>
-        {selectedCard && (
+        {menu && (
+          <QuickMenu
+            menu={menu}
+            map={p.map}
+            close={() => menuAt(undefined)}
+            run={(k) => {
+              if (k === 'Fit to screen') fit()
+              else if (k === 'Select all') p.select(all.cards.map((c) => c.id))
+              else p.menu(k, menu)
+            }}
+          />
+        )}
+        {selectedCard && !menu && !ink && (
           <div
             ref={controls}
             className="tileTools"

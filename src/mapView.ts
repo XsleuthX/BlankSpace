@@ -1,3 +1,4 @@
+import { readRoute, offset } from './wires'
 import { type Card, type Edge, titleOf, tree, bounds } from './model'
 import { isFrame } from './groups'
 import { minimumSize, resizePatch } from './resize'
@@ -32,7 +33,13 @@ export function arrangeMap(cards: Card[], edges: Edge[], choice: MapChoice, focu
   const index = new Map(cards.map((c) => [c.id, c]))
   const links: ViewEdge[] = edges
     .filter((e) => e.from !== e.to && index.has(e.from) && index.has(e.to))
-    .map((e) => ({ id: e.id, from: e.from, to: e.to, label: e.label }))
+    .map((e) => ({
+      id: e.id,
+      from: e.from,
+      to: e.to,
+      label: e.label,
+      ...(e.mapRoute ? { mapRoute: e.mapRoute } : {}),
+    }))
   const pairs = new Set(links.map((e) => JSON.stringify([e.from, e.to])))
   const relatives = new Map<string, Set<string>>()
   const structure = new Map<string, string>()
@@ -42,7 +49,13 @@ export function arrangeMap(cards: Card[], edges: Edge[], choice: MapChoice, focu
     const pair = JSON.stringify([from, c.id])
     if (pairs.has(pair) || pairs.has(JSON.stringify([c.id, from]))) return
     pairs.add(pair)
-    links.push({ id: 'map-' + kind + '-' + c.id, from, to: c.id, guide: kind })
+    links.push({
+      id: 'map-' + kind + '-' + c.id,
+      from,
+      to: c.id,
+      guide: kind,
+      mapRoute: readRoute(c.meta?.['guide' + kind]),
+    })
   }
   for (const c of cards) {
     guide(c, c.parentId, 'Parent')
@@ -166,8 +179,8 @@ export function arrangeMap(cards: Card[], edges: Edge[], choice: MapChoice, focu
       right += piece.w + 72
     }
     for (const c of piece.cards) {
-      c.x += col.x
-      c.y += col.h
+      c.x += col.x + offset(c).x
+      c.y += col.h + offset(c).y
       result.push(c)
     }
     col.h += piece.h + 52

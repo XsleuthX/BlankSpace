@@ -1,0 +1,137 @@
+.bs-quick {
+  position: absolute;
+  z-index: 40;
+  display: grid;
+  align-content: start;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  box-shadow:
+    0 9px 35px #15153624,
+    0 2px 6px #1416380c;
+  padding: 6px;
+  width: min(211px, 90%);
+  max-height: calc(100% - 12px);
+  border-radius: 14px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  cursor: default;
+}
+.bs-quick button {
+  font-size: 13px;
+  gap: 12px;
+  justify-content: flex-start;
+  min-height: 34px;
+}
+.bs-quick button:focus-visible {
+  background: var(--tint);
+  outline: 0;
+}
+.bs-quick small {
+  padding: 6px 9px;
+  color: var(--muted);
+}
+.bs-quick hr {
+  width: 100%;
+  border: none;
+  border-top: 1px solid var(--line);
+  margin: 4px 0;
+}
+.surface .wire {
+  cursor: grab;
+  touch-action: none;
+}
+.surface .wire.bending,
+.wire:active {
+  color: var(--accent);
+  cursor: grabbing;
+}
+.surface .wire .wireGrip {
+  opacity: 0;
+  fill: var(--paper);
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+.wire:hover .wireGrip,
+.wire.bending .wireGrip {
+  opacity: 1;
+}
+.surface .wireLive {
+  stroke: var(--accent);
+  pointer-events: none;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+  stroke-dasharray: 6 3;
+}
+.surface .tile.portTarget {
+  outline: 3px solid var(--accent);
+  outline-offset: 4px;
+  box-shadow: 0 0 0 8px var(--tint);
+}
+.surface .tile .bs-port {
+  position: absolute;
+  z-index: 6;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin: -12px;
+  padding: 0;
+  background: transparent;
+  border-radius: 100%;
+  opacity: 0;
+  pointer-events: none;
+  cursor: crosshair;
+  touch-action: none;
+  transform: scale(clamp(0.8, var(--handle-scale), 2.3));
+}
+.surface .tile .bs-port:after {
+  content: '';
+  border-radius: 100%;
+  width: 10px;
+  height: 10px;
+  background: var(--violet);
+  border: 2px solid white;
+  box-shadow: 0 1px 4px #2a196e55;
+}
+.surface .tile .bs-port:hover:after {
+  width: 15px;
+  height: 15px;
+}
+.surface .tile:is(:hover, .selected, .portTarget) .bs-port,
+.surface .tile .bs-port:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+.bs-port.left {
+  left: 0;
+  top: 50%;
+}
+.bs-port.right {
+  left: 100%;
+  top: 50%;
+}
+.bs-port.top {
+  top: 0;
+  left: 50%;
+}
+.bs-port.bottom {
+  top: 100%;
+  left: 50%;
+}
+.surface .tile.mapCard:has(.collapse) .bs-port.right {
+  top: 24%;
+}
+
+.inspector .cardOptions summary {
+  font-weight: 620;
+  color: var(--ink);
+  padding: 4px 0;
+}
+.inspector .cardOptions .nf-fields:empty {
+  display: none;
+}
+.inspector .cardOptions > div {
+  min-width: 0;
+}
