@@ -13,6 +13,7 @@ import {
   type Batch,
   type Receipt,
 } from './assembly'
+import { ChangeList, cutChanges } from './ChangeList'
 import { fmt } from './model'
 import './assembly.css'
 
@@ -26,6 +27,11 @@ export function StoryPanel({
   close: () => void
 }) {
   const [brief, write] = useState(seed)
+  const [prompts, setPrompts] = useState<string[]>([])
+  const [history, setHistory] = useState<{ clips: Clip[]; prompts: string[] }[]>([])
+  const [follow, setFollow] = useState('')
+  const [base, setBase] = useState<Clip[]>([])
+
   const [batch, setBatch] = useState<Batch>()
   const [expanded, expand] = useState<string[]>([])
   const [model, pick] = useState<ModelId>('gpt-6.2-sol')
@@ -49,7 +55,8 @@ export function StoryPanel({
     [],
   )
   useEffect(() => {
-    log.current?.scrollIntoView({ block: 'nearest' })
+    if (error || waiting) log.current?.scrollIntoView({ block: 'nearest' })
+    else if (log.current?.parentElement) log.current.parentElement.scrollTop = 0
   }, [error, waiting, done, reviewed])
   function cancel() {
     task.current?.()
@@ -57,7 +64,7 @@ export function StoryPanel({
     if (waiting.includes('approval')) report('If you approved the draft, check Story before retrying.')
     wait('')
   }
-  function open(send = false) {
+  function open(send = false, revise = false) {
     if (task.current) return
     report('')
     try {
@@ -67,7 +74,7 @@ export function StoryPanel({
           : 'Choose interviews in the Transcriber window…',
       )
       task.current = connectStory(
-        send ? proposal(batch!, clips) : { mode: 'interviews' },
+        send ? proposal(batch!, clips) : { mode: 'interviews', revise },
         (result, problem) => {
           task.current = null
           wait('')
@@ -79,7 +86,15 @@ export function StoryPanel({
           else {
             expand([])
             setBatch(result)
+            if (done) {
+              finish(undefined)
+              write('')
+            }
             setClips([])
+            setPrompts([])
+            setHistory([])
+            setFollow('')
+            setBase(result.existing || [])
             review(false)
           }
         },
@@ -89,14 +104,30 @@ export function StoryPanel({
       report((e as Error).message)
     }
   }
-  async function run() {
+  async function run(another = false) {
     if (!batch || task.current) return
     const controller = new AbortController()
     task.current = () => controller.abort()
     report('')
     try {
-      const result = await analyse(batch, brief.trim(), model, controller.signal, wait)
+      const request = (another ? follow : brief).trim()
+      const before = another ? clips : batch.existing || []
+      const prior = another ? prompts : []
+      const result = await analyse(
+        batch,
+        request,
+        model,
+        controller.signal,
+        wait,
+        undefined,
+        before,
+        prior,
+      )
       if (!controller.signal.aborted) {
+        setBase(before)
+        setHistory(another ? [...history.slice(-4), { clips, prompts }] : [])
+        setPrompts([...prior, request].slice(-4))
+        setFollow('')
         setClips(result)
         review(true)
       }
@@ -115,16 +146,33 @@ export function StoryPanel({
     if (to >= 0) next.splice(to, 0, clip)
     setClips(next)
   }
+  const saved = batch?.existing
+  const same = !!saved && cutChanges(saved, clips).unchanged
+  const revising =
+    !!saved ||
+    (!batch &&
+      /\b(?:refine|revise|update|trim|rework|shorten|improve|edit)\b|修改|缩短|优化/i.test(seed))
   if (done)
     return (
       <div className="cutComplete">
         <Check />
-        <h3>{done.count} soundbites saved</h3>
+        <h3>
+          {done.count} {done.count === 1 ? 'soundbite' : 'soundbites'} saved
+        </h3>
         <p>
-          Open Story in {batch?.title} to review the new rows.{' '}
+          Open Story in {batch?.title} to review the {saved ? 'revised sequence' : 'new rows'}.{' '}
           {done.shared ? 'The shared project has synced.' : 'The draft is saved on this device.'}{' '}
-          Existing rows were kept.
+          {saved ? 'Rows outside the selected sequence were kept.' : 'Existing rows were kept.'}
         </p>
+        <button disabled={!!waiting} className="control" onClick={() => open(false, true)}>
+          Refine saved Story
+        </button>
+        {waiting && (
+          <button className="control" onClick={cancel}>
+            Cancel connection
+          </button>
+        )}
+        {error && <p role="alert">{error}</p>}
         <button className="primary" onClick={close}>
           Done
         </button>
@@ -148,8 +196,27 @@ export function StoryPanel({
       </div>
       {!reviewed ? (
         <>
+          <div className="cutActions cutMode">
+            <button
+              className="control"
+              aria-pressed={!revising}
+              disabled={!!waiting}
+              onClick={() => open()}
+            >
+              New assembly
+            </button>
+            <button
+              className="control"
+              aria-pressed={revising}
+              disabled={!!waiting}
+              onClick={() => open(false, true)}
+            >
+              Refine existing Story
+            </button>
+          </div>
+          {saved && <ChangeList before={saved} first={batch.first} />}
           <label>
-            Editorial brief
+            {revising ? 'Follow-up prompt' : 'Editorial brief'}
             <textarea
               rows={3}
               disabled={!!waiting}
@@ -170,9 +237,9 @@ export function StoryPanel({
                   : 'Keep it open in this browser. Select up to eight recordings from one project.'}
               </p>
             </div>
-            <button disabled={!!waiting} className="control" onClick={() => open()}>
+            <button disabled={!!waiting} className="control" onClick={() => open(false, revising)}>
               <AudioLines size={17} />
-              {batch ? 'Reselect' : 'Choose interviews'}
+              {batch ? 'Reselect' : revising ? 'Choose saved Story' : 'Choose interviews'}
             </button>
           </div>
           {batch && (
@@ -219,15 +286,19 @@ export function StoryPanel({
           </label>
           <p>
             Refer to each recording by number in your brief. This run sends the brief, numbered cue text,
-            times and speakers directly to OpenAI. Media, filenames and board content stay out of the
-            request.{' '}
+            times and speakers {saved ? 'and the current sequence with titles and notes ' : ''}directly
+            to OpenAI. Media, filenames and board content stay out of the request.{' '}
             {batch &&
               'Up to ' + (chunks === 1 ? '1 paid request' : chunks + 1 + ' paid requests') + '. '}
             Model access and costs depend on your API account.
           </p>
           {!waiting && (
-            <button disabled={!batch || !ready || !brief.trim()} className="primary" onClick={run}>
-              Analyse with OpenAI
+            <button
+              disabled={!batch || !ready || !brief.trim()}
+              className="primary"
+              onClick={() => run()}
+            >
+              {saved ? 'Propose changes' : 'Analyse with OpenAI'}
             </button>
           )}
           {clips.length > 0 && !waiting && (
@@ -247,9 +318,21 @@ export function StoryPanel({
             </span>
           </div>
           <p>
-            Check the source wording and context. The AI suggested the order and notes. Transcriber will
-            verify the original cues before you approve.
+            {saved
+              ? 'Review the changes below. Approval in Transcriber replaces only this linked sequence.'
+              : 'Check the source wording and context. Transcriber will verify the original cues before approval.'}
           </p>
+          {!!base.length && (
+            <ChangeList
+              before={base}
+              after={clips}
+              label={history.length ? 'Previous draft' : 'Current Story'}
+            />
+          )}
+          {!!history.length && saved && (
+            <ChangeList before={saved} after={clips} first={batch.first} label="Saved in Transcriber" />
+          )}
+          {same && <p>This matches the saved Story. Request a change before approving.</p>}
           <div className="cutReview">
             {clips.map((c, i) => {
               const lines = batch!.sources[c.source - 1].lines
@@ -300,6 +383,54 @@ export function StoryPanel({
             })}
           </div>
           {!waiting && (
+            <div className="cutFollow">
+              <div className="cutSource">
+                <strong>Refine this draft</strong>
+                {!!history.length && (
+                  <button
+                    className="control"
+                    onClick={() => {
+                      const last = history.at(-1)!
+                      setHistory(history.slice(0, -1))
+                      setClips(last.clips)
+                      setPrompts(last.prompts)
+                      setBase(history.at(-2)?.clips || saved || [])
+                      report('')
+                      setFollow('')
+                    }}
+                  >
+                    Previous draft
+                  </button>
+                )}
+              </div>
+              <details>
+                <summary>Editorial instructions · {prompts.length}</summary>
+                {prompts.map((p, i) => (
+                  <p key={i}>{p}</p>
+                ))}
+              </details>
+              <textarea
+                rows={2}
+                aria-label="Refine this draft"
+                placeholder="Shorten clip 2 and keep the opening unchanged…"
+                maxLength={4000}
+                value={follow}
+                onChange={(e) => setFollow(e.target.value)}
+              />
+              <p>
+                {models[model]} · Sends the current edit, recent instructions and selected transcripts to
+                OpenAI. Up to {chunks === 1 ? 1 : chunks + 1} paid request{chunks === 1 ? '' : 's'}.
+              </p>
+              <button
+                className="control"
+                disabled={!clips.length || !follow.trim()}
+                onClick={() => run(true)}
+              >
+                Propose revision
+              </button>
+            </div>
+          )}
+          {!waiting && (
             <div className="cutActions">
               <button
                 className="control"
@@ -310,7 +441,11 @@ export function StoryPanel({
               >
                 Revise brief
               </button>
-              <button disabled={!clips.length} className="primary" onClick={() => open(true)}>
+              <button
+                disabled={!clips.length || same || !!follow.trim()}
+                className="primary"
+                onClick={() => open(true)}
+              >
                 <ExternalLink size={16} />
                 Review in Transcriber
               </button>

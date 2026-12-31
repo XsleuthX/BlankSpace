@@ -366,3 +366,36 @@
     padding: 7px 5px;
   }
 }
+.rs-compare {
+  padding: 6px 0 12px;
+}
+.rs-compare h4 {
+  font-size: 15px;
+  margin: 12px 0 4px;
+}
+.rs-compare .lineChanged {
+  background: var(--tint);
+  border-left: 3px solid var(--accent);
+  padding: 3px 7px;
+  border-radius: 4px;
+}
+.oldVersion .lineChanged {
+  background: color-mix(in srgb, #e98846 13%, var(--paper));
+  border-color: #d97c37;
+}
+.rs-revise {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 7px 12px;
+  border-top: 1px solid var(--line);
+}
+.rs-revise button {
+  min-height: 34px;
+  font-size: 13px;
+  padding: 6px 10px;
+}
+.rs-revise .primary {
+  margin-left: auto;
+}

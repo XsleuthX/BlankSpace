@@ -142,3 +142,47 @@
     width: 38px;
   }
 }
+.cutMode button {
+  flex: 1;
+}
+.cutMode [aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--tint);
+  border-color: var(--accent);
+}
+.cutDiff,
+.cutFollow {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px;
+  font-size: 13px;
+  line-height: 1.55;
+  display: grid;
+  gap: 6px;
+}
+.cutDiff {
+  background: var(--ground);
+}
+.cutDiff section {
+  border-top: 1px solid var(--line);
+  padding: 8px 0;
+  display: grid;
+}
+.cutDiff p,
+.cutFollow p {
+  margin: 2px 0;
+  white-space: pre-wrap;
+}
+.cutFollow textarea {
+  min-width: 0;
+  width: 100%;
+  resize: vertical;
+}
+.cutFollow p,
+.cutDiff small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.assembly .dialogBody > .cutReview {
+  min-height: 180px;
+}

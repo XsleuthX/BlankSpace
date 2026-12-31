@@ -1,4 +1,4 @@
-import {readBatch,type StoryRequest,type Batch,type Receipt} from './assembly'
+import { readBatch, type StoryRequest, type Batch, type Receipt } from './assembly'
 import { bounds, card, grid, uid, type Board, type Card } from './model'
 import { groupLocks, isLocked } from './groups'
 import { colors } from './timeline'
@@ -81,12 +81,15 @@ export function matches(event: MessageEvent, origin: string, popup: Window, nonc
   )
 }
 export function connect(request: Request, receive: (s?: Snapshot, error?: string) => void) {
- return exchange(request,receive)
+  return exchange(request, receive)
 }
-export function connectStory(request: StoryRequest,receive:(s?:Batch|Receipt,error?:string)=>void){
- return exchange(request,receive)
+export function connectStory(
+  request: StoryRequest,
+  receive: (s?: Batch | Receipt, error?: string) => void,
+) {
+  return exchange(request, receive)
 }
-function exchange(request: Request|StoryRequest, receive: (s?: any, error?: string) => void) {
+function exchange(request: Request | StoryRequest, receive: (s?: any, error?: string) => void) {
   const local = location.origin === 'http://127.0.0.1:3410'
   if (!local && location.origin !== 'https://blankspace-studio.onrender.com')
     throw Error('Use the Render version of BlankSpace to connect to Transcriber.')
@@ -124,14 +127,24 @@ function exchange(request: Request|StoryRequest, receive: (s?: any, error?: stri
   port1.onmessage = ({ data }) => {
     if (stopped || data?.version !== version || data.nonce !== nonce) return
     try {
-      if(request.mode==='interviews'){
-        if(data.action!=='interviews')return
-        const batch=readBatch(data.batch)
-        stop('received');receive(batch);return
+      if (request.mode === 'interviews') {
+        if (data.action !== 'interviews') return
+        const batch = readBatch(data.batch)
+        if (!!batch.existing !== !!request.revise) throw Error('Wrong operation')
+        stop('received')
+        receive(batch)
+        return
       }
-      if(request.mode==='proposal'){
-        if(data.action!=='created'||data.count!==request.picks.length||typeof data.shared!=='boolean')return
-        stop('received');receive({count:data.count,shared:data.shared});return
+      if (request.mode === 'proposal') {
+        if (
+          data.action !== 'created' ||
+          data.count !== request.picks.length ||
+          typeof data.shared !== 'boolean'
+        )
+          return
+        stop('received')
+        receive({ count: data.count, shared: data.shared })
+        return
       }
       if (request.mode === 'jump' ? data.action !== 'jumped' : data.action !== 'quotes') return
       const result = request.mode === 'jump' ? undefined : decode(data.snapshot, request)
@@ -144,7 +157,12 @@ function exchange(request: Request|StoryRequest, receive: (s?: any, error?: stri
   window.addEventListener('message', hello)
   window.addEventListener('pagehide', leave)
   const watch = setInterval(() => {
-    if (popup.closed) fail(request.mode==='proposal'?'Window closed. If you approved, check Story before retrying.':'Connection closed. No cards changed.')
+    if (popup.closed)
+      fail(
+        request.mode === 'proposal'
+          ? 'Window closed. If you approved, check Story before retrying.'
+          : 'Connection closed. No cards changed.',
+      )
   }, 750)
   const expiry = setTimeout(() => fail('Selection expired. Reconnect to Transcriber.'), 15 * 60 * 1000)
   return leave

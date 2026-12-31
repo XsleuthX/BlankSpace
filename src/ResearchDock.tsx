@@ -1,4 +1,6 @@
-import {storyIntent} from './assembly'
+import { resolveRevision, revisionInput, saveRevision } from './revisions'
+import { ResearchCompare } from './ResearchCompare'
+import { storyIntent } from './assembly'
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import {
   ArrowUp,
@@ -35,7 +37,7 @@ import type { Project } from './workspace'
 
 type Mode = 'chat' | 'workflow'
 type Props = {
-  assembly:(s:string)=>void
+  assembly: (s: string) => void
   project: Project
   board: Board
   chosen: Card[]
@@ -56,7 +58,14 @@ type Props = {
   build: (turn: Exchange) => Promise<void>
   saveNote: (title: string, body: string) => void
 }
-type Preview = { input: ChatInput; research: Research; summary: string; page: string; truncated: boolean }
+type Preview = {
+  refining?: { base: Exchange; follow: string; cards: string }
+  input: ChatInput
+  research: Research
+  summary: string
+  page: string
+  truncated: boolean
+}
 const starters = [
   ['Find gaps', 'Review the evidence, flag unsupported claims and suggest three ways to verify them.'],
   [
@@ -93,6 +102,10 @@ export function ResearchDock({
   const [turns, show] = useState<Exchange[]>([]),
     [loaded, ready] = useState(false)
   const original = useRef<Exchange[]>([])
+  const [originalTurn, refine] = useState<Exchange>()
+  const [proposals, propose] = useState<Exchange[]>([])
+  const candidate = proposals.at(-1)
+  const base = candidate || originalTurn
   const [draft, setDraft] = useState(''),
     [scope, changeScope] = useState<Scope>(),
     [memory, remember] = useState(true)
@@ -103,7 +116,7 @@ export function ResearchDock({
     [pending, wait] = useState(false)
   const log = useRef<HTMLDivElement>(null),
     task = useRef<AbortController | null>(null)
-  const current = scope ?? (chosen.length ? 'selection' : 'page')
+  const current = scope ?? (base ? 'none' : undefined) ?? (chosen.length ? 'selection' : 'page')
   const chat = mode === 'chat'
   const text = chat ? draft : prompt
   const update = chat ? setDraft : compose
@@ -160,8 +173,8 @@ export function ResearchDock({
     if (!expanded || !chat || !log.current) return
     const box = log.current
     const last = box.querySelector<HTMLElement>('.rs-turn:last-of-type')
-    box.scrollTop = review ? 0 : pending ? box.scrollHeight : last?.offsetTop || 0
-  }, [review, pending, expanded, turns, chat])
+    box.scrollTop = review || base ? 0 : pending ? box.scrollHeight : last?.offsetTop || 0
+  }, [review, pending, expanded, turns, chat, base])
   useEffect(() => {
     const box = command.current
     if (!box) return
@@ -172,6 +185,34 @@ export function ResearchDock({
     await saveConversation(project.id, next, original.current)
     original.current = next
     warn('')
+  }
+  function target(turn?: Exchange) {
+    refine(turn)
+    propose([])
+    preview(undefined)
+    report('')
+    setDraft('')
+    changeScope(undefined)
+    confirmClear(false)
+    auto(false)
+    search(false)
+    setShots([])
+    toggleVisuals(false)
+    if (turn) focus()
+  }
+  async function approve() {
+    if (!originalTurn || !candidate || pending || draft.trim()) return
+    wait(true)
+    try {
+      const next = saveRevision(turns, originalTurn, candidate)
+      await store(next)
+      show(next)
+      target()
+    } catch (e) {
+      report(e instanceof Error ? e.message : 'Could not save this revision.')
+    } finally {
+      wait(false)
+    }
   }
   async function clearChat() {
     if (pending) return
@@ -188,7 +229,7 @@ export function ResearchDock({
     }
   }
   async function submit() {
-    if(!pending&&!review&&storyIntent(text))return assembly(text.trim())
+    if (!(chat && base) && !pending && !review && storyIntent(text)) return assembly(text.trim())
     if (!chat) {
       plan()
       return
@@ -244,8 +285,11 @@ export function ResearchDock({
             source.pages +
             (source.pages === 1 ? ' page' : ' pages')
         preview({
-          input: { prompt: question, history, context: source.text },
-          research: { web: openAI && online, visuals, board: autoBoard },
+          input: base
+            ? revisionInput(base, question, source.text)
+            : { prompt: question, history, context: source.text },
+          refining: base ? { base, follow: question, cards: source.text } : undefined,
+          research: { web: openAI && online, visuals, board: !base && autoBoard },
           summary,
           page,
           truncated: source.truncated,
@@ -259,6 +303,28 @@ export function ResearchDock({
           ? await requestResearch({ ...review.input, research }, action.signal)
           : { answer: await requestChat(review.input, action.signal), links: [] }
       if (action.signal.aborted) return
+      if (review.refining) {
+        const { base, follow, cards } = review.refining
+        const result = resolveRevision(
+          base,
+          {
+            question: follow,
+            answer,
+            links,
+            sources: [],
+            model: ai,
+            page: review.page,
+            date: new Date().toISOString().slice(0, 10),
+          },
+          cards,
+          research.visuals.map((v, i) => '[V' + (i + 1) + '] ' + v.label),
+        )
+        propose([...proposals.slice(-4), result])
+        setDraft('')
+        setShots([])
+        toggleVisuals(false)
+        return
+      }
       const next = appendExchange(turns, {
         question: review.input.prompt,
         answer,
@@ -346,17 +412,19 @@ export function ResearchDock({
                     <option value="page">This page ({board.cards.length})</option>
                     <option value="project">Whole project</option>
                   </select>
-                  <button
-                    className="rs-memory"
-                    aria-pressed={memory}
-                    disabled={pending}
-                    title="Include recent questions and replies from this project"
-                    onClick={() => remember(!memory)}
-                  >
-                    <History size={14} />
-                    Memory {memory ? 'on' : 'off'}
-                  </button>
-                  {!!turns.length && (
+                  {!base && (
+                    <button
+                      className="rs-memory"
+                      aria-pressed={memory}
+                      disabled={pending}
+                      title="Include recent questions and replies from this project"
+                      onClick={() => remember(!memory)}
+                    >
+                      <History size={14} />
+                      Memory {memory ? 'on' : 'off'}
+                    </button>
+                  )}
+                  {!base && !!turns.length && (
                     <button
                       title="Clear chat"
                       aria-label="Clear chat"
@@ -388,15 +456,17 @@ export function ResearchDock({
                     <Images size={14} />
                     Visuals{shots.length ? ' · ' + shots.length : ''}
                   </button>
-                  <button
-                    disabled={pending}
-                    aria-pressed={autoBoard}
-                    title="Create a new canvas page from this reply"
-                    onClick={() => auto(!autoBoard)}
-                  >
-                    <PanelsTopLeft size={14} />
-                    Build board
-                  </button>
+                  {!base && (
+                    <button
+                      disabled={pending}
+                      aria-pressed={autoBoard}
+                      title="Create a new canvas page from this reply"
+                      onClick={() => auto(!autoBoard)}
+                    >
+                      <PanelsTopLeft size={14} />
+                      Build board
+                    </button>
+                  )}
                 </div>
               )}
               {openAI && visualPanel && !review && !pending && (
@@ -424,7 +494,13 @@ export function ResearchDock({
                       {ai} · {review.summary} · {review.input.history.length / 2} earlier{' '}
                       {review.input.history.length === 2 ? 'exchange' : 'exchanges'}
                     </div>
-                    <div className="rs-question">{review.input.prompt}</div>
+                    <div className="rs-question">{review.refining?.follow || review.input.prompt}</div>
+                    {review.refining && (
+                      <p>
+                        Revising a selected result. Its full text and source labels are included below.
+                        No changes are saved until you approve.
+                      </p>
+                    )}
                     {review.research.web && (
                       <p>
                         <b>Live web search.</b> OpenAI may send search queries based on this material to
@@ -433,7 +509,8 @@ export function ResearchDock({
                     )}
                     {review.research.board && (
                       <p>
-                        A new canvas page will be built from the reply. Your original page will stay intact.
+                        A new canvas page will be built from the reply. Your original page will stay
+                        intact.
                       </p>
                     )}
                     {!!review.research.visuals.length && (
@@ -454,7 +531,8 @@ export function ResearchDock({
                     {!!review.input.context && (
                       <details>
                         <summary>
-                          Card text ({review.input.context.length.toLocaleString()} characters)
+                          {review.refining ? 'Selected result and context' : 'Card text'} (
+                          {review.input.context.length.toLocaleString()} characters)
                         </summary>
                         <div>{review.input.context}</div>
                       </details>
@@ -471,10 +549,12 @@ export function ResearchDock({
                       </details>
                     )}
                     <div className="rs-caption">
-                      Only send material you can share. Earlier replies may quote other pages. API usage may
-                      incur charges.
+                      Only send material you can share. Earlier replies may quote other pages. API usage
+                      may incur charges.
                     </div>
                   </div>
+                ) : originalTurn ? (
+                  <ResearchCompare original={originalTurn} proposal={candidate} />
                 ) : (
                   <>
                     {!turns.length && !pending && (
@@ -507,6 +587,7 @@ export function ResearchDock({
                         <div className="rs-question">{turn.question}</div>
                         <div className="rs-caption">
                           {turn.model} · {turn.page}
+                          {turn.revision ? ' · Revision ' + turn.revision : ''}
                         </div>
                         <div className="rs-answer">
                           <CitedText value={turn.answer} links={turn.links} />
@@ -536,6 +617,10 @@ export function ResearchDock({
                           </details>
                         )}
                         <div className="rs-options">
+                          <button disabled={pending} onClick={() => target(turn)}>
+                            <Sparkles size={14} />
+                            Refine result
+                          </button>
                           <button
                             onClick={() => saveNote(turn.question.slice(0, 96), noteBody(turn))}
                             title={'Add note to ' + page}
@@ -576,7 +661,41 @@ export function ResearchDock({
                   </>
                 )}
               </div>
-              {!review && (
+              {base && !review && (
+                <div className="rs-revise">
+                  {pending ? (
+                    <span role="status">{preparing ? 'Preparing review…' : 'Revising…'}</span>
+                  ) : (
+                    <>
+                      <button onClick={() => target()}>
+                        {candidate ? 'Discard revision' : 'Cancel refinement'}
+                      </button>
+                      {proposals.length > 1 && (
+                        <button
+                          onClick={() => {
+                            propose(proposals.slice(0, -1))
+                            report('')
+                          }}
+                        >
+                          Previous draft
+                        </button>
+                      )}
+                      {candidate && (
+                        <button className="primary" onClick={approve} disabled={!!draft.trim()}>
+                          Approve revision
+                        </button>
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
+              {base && !review && (
+                <div className="rs-status">
+                  Selected result only · {current === 'none' ? 'No cards' : 'Plus chosen context'} ·
+                  Earlier chat excluded
+                </div>
+              )}
+              {!base && !review && (
                 <div className="rs-status">
                   {transientStorage() || warning ? 'Session only' : 'Local chat'} ·{' '}
                   {memory
@@ -606,7 +725,10 @@ export function ResearchDock({
                       : 'Current page'}
                 </small>
               </div>
-              <button onClick={()=>assembly(text)}><GitBranch/>Create Story Assembly from interviews</button>
+              <button onClick={() => assembly(text)}>
+                <GitBranch />
+                Create Story Assembly from interviews
+              </button>
               {examples.slice(0, 3).map((s) => (
                 <button key={s} onClick={() => choose(s)}>
                   <GitBranch />
@@ -655,7 +777,7 @@ export function ResearchDock({
             ref={command}
             rows={1}
             value={text}
-            maxLength={4000}
+            maxLength={base && chat ? 3500 : 4000}
             readOnly={chat && pending}
             onFocus={() => expand(true)}
             onChange={(e) => update(e.target.value)}
@@ -671,9 +793,11 @@ export function ResearchDock({
                   ? preparing
                     ? 'Preparing preview…'
                     : 'Waiting for reply…'
-                  : turns.length
-                    ? 'Ask a follow-up…'
-                    : 'Ask about your research…'
+                  : base
+                    ? 'Describe what to change…'
+                    : turns.length
+                      ? 'Ask a follow-up…'
+                      : 'Ask about your research…'
                 : busy
                   ? 'Planning…'
                   : ai
@@ -689,7 +813,17 @@ export function ResearchDock({
           ) : (
             <button
               type="submit"
-              title={storyIntent(text)?'Plan Story Assembly':chat ? (ai ? 'Review message' : 'Set up research chat') : 'Build workflow'}
+              title={
+                chat && base
+                  ? 'Review refinement'
+                  : storyIntent(text)
+                    ? 'Plan Story Assembly'
+                    : chat
+                      ? ai
+                        ? 'Review message'
+                        : 'Set up research chat'
+                      : 'Build workflow'
+              }
               disabled={chat ? !loaded : busy}
               className="submit"
             >

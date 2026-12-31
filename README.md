@@ -1,10 +1,22 @@
-# BlankSpace 2.6 · Interview Story Assembly
+# BlankSpace 2.7 · Story and research revisions
 
 [Open BlankSpace on Render](https://blankspace-studio.onrender.com/)
 
 BlankSpace is a local-first research canvas for video teams. Arrange interviews, questions, sources and visual references on one board. Switch between Canvas, Mind map, Table, Mood board and Workflow to work with the same cards.
 
 **First visit?** Choose **+ → Newsroom demo** to open a separate board with all 17 card types. Try the [17-card field test](USABILITY.md) to follow a story from source material to an edit.
+
+## Refine a saved Story
+
+Choose **Workflow → Create Story Assembly → Refine existing Story**. Pick a linked BlankSpace sequence in your open Transcriber project. You can also start with “Refine my Story Assembly. Keep the opening, shorten the second soundbite, and end with a contrasting voice.”
+
+Check the selected clips and recordings before submitting. You can include extra recordings from the same track. Each pass uses your OpenAI key. Check the duration and changes, ask for another revision, or return to the previous draft. **Review in Transcriber → Check original clips → Approve & update Story** replaces only the selected sequence. See [scope and limitations](TRANSCRIBER-BRIDGE.md).
+
+## Refine a research result
+
+In **Research**, choose **Refine result** on any saved reply. Try “Keep the evidence, challenge the main assumption and add a Singapore angle.” Review the outgoing request. Refinement includes the selected answer, its questions and source labels. Earlier chat and additional cards are excluded by default. Add sources or new visuals if the model needs original evidence. Enable Web for fresh searches with OpenAI.
+
+Read the highlighted changes, open **Original result** to compare, or continue prompting against the proposal. **Approve revision** adds a separate result to the local conversation. **Discard revision** leaves the original unchanged. **Create page** on the approved result makes a new board. Pages created from earlier results are independent. Chat keeps up to 40 turns in this project on this device.
 
 ## Assemble soundbites
 

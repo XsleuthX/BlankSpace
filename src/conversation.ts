@@ -2,6 +2,8 @@ import { annotate } from './researchBoard'
 import type { WebLink } from './personal.mjs'
 import type { ChatInput } from './personal.mjs'
 export type Exchange = {
+  originalQuestion?:string
+  revision?:number
   question: string
   answer: string
   model: string

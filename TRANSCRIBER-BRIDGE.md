@@ -1,4 +1,12 @@
-# Connect Transcriber to BlankSpace 2.6
+# Connect Transcriber to BlankSpace 2.7
+
+## Refine an existing assembly
+
+Use **Refine existing Story** in the Story Assembly dialog, or **Refine saved Story** after creating a draft. In Transcriber choose the editable project and a linked row range. One complete BlankSpace sequence from version 2.6 or later is the unit of revision. It must be contiguous with a single linked Interview card per row. Arbitrary hand-built Story rows, extra attachments, manually rewritten dialogue and detached clips are unsupported.
+
+The selected recordings are required. Choose extra interviews on the same track to provide alternatives. Review the full subtitle transfer before sharing. A paid follow-up includes the current edit with clip boundaries, titles, editorial notes and dialogue plus up to four recent instructions in the draft session. Reopening a saved sequence reconstructs the current edit from Transcriber. Previous private prompts are not written into the project.
+
+Each proposal is a complete ordered sequence. Check added, removed, retimed, moved and annotated clips and the total duration. Use **Refine this draft** for another pass and **Previous draft** to step back through up to five prior drafts. Closing the dialog discards the in-memory drafts. Review the original and replacement in Transcriber. **Approve & update Story** replaces only that block, retaining unchanged range identities and preserving surrounding rows. Use immediate Undo to restore it. If the underlying block, sources, shared revision or access changes, reselect and retry. Confirm changes in Story before retrying an uncertain save.
 
 ## Create a Story Assembly
 

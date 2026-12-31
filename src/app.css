@@ -326,7 +326,7 @@ a {
 .importBtn {
   gap: 8px;
 }
-.settings {
+button.settings {
   color: var(--muted);
 }
 .top .primary {
@@ -1540,7 +1540,7 @@ summary {
   .top .importBtn span,
   .top .exportBtn span,
   .toolsHist i,
-  .settings,
+  button.settings,
   .top .saveState {
     display: none;
   }
