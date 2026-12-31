@@ -12,6 +12,7 @@ export function AgentLog({ report, links }: { report: AgentReport; links: WebLin
         Research log · {report.requests} requests{failures.length ? ' · Review gaps' : ''}
       </summary>
       <p>
+        {report.elapsedSeconds != null && report.elapsedSeconds + 's elapsed · '}
         {c.hosts} source hosts on board
         {c.scenes
           ? ' · ' +
@@ -21,6 +22,19 @@ export function AgentLog({ report, links }: { report: AgentReport; links: WebLin
             ' end time'
           : ''}
       </p>
+      {report.delta && (
+        <p>
+          Compared with the selected draft · {report.delta.kept} records kept · {report.delta.added}{' '}
+          added · {report.delta.removed} removed
+        </p>
+      )}
+      {report.pacing && !!c.scenes && (
+        <p>
+          {Object.values(report.pacing).reduce((n, p) => n + p.pause + p.live, 0)}s reserved for pauses,
+          interviews and action · {Object.values(report.pacing).reduce((n, p) => n + p.over, 0)}s over
+          individual scene budgets
+        </p>
+      )}
       {!!c.scenes && (
         <p>
           {c.documented}/{c.scenes} scenes with documentary sources · {c.narrated} with narration ·{' '}
@@ -52,7 +66,11 @@ export function AgentLog({ report, links }: { report: AgentReport; links: WebLin
                 {q.id} · {q.status}
               </b>{' '}
               {q.text}
-              {q.previous && <p>Rechecked edit · Previously {q.previous.status} — {q.previous.text}</p>}
+              {q.previous && (
+                <p>
+                  Rechecked edit · Previously {q.previous.status} — {q.previous.text}
+                </p>
+              )}
               <Markdown value={annotate(q.reason, links)} />
             </div>
           ))}

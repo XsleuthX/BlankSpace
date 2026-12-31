@@ -1,5 +1,6 @@
 import {
   assess,
+  productionCue,
   auditTask,
   checkedFrame,
   claimsFor,
@@ -8,7 +9,7 @@ import {
   type Finding,
 } from './editorial'
 import type { WebLink } from './personal.mjs'
-import { resource } from './researchSources'
+import { resource, recordKey } from './researchSources'
 import { sections } from './researchBoard'
 
 type Step = (name: string, direction: string, context: string, web?: boolean) => Promise<string>
@@ -92,27 +93,40 @@ export async function reconcile(
   const passages: import('./editorial').Passage[] = []
   const findings = claimsFor(answer, drafts, passages)
   const frames: Record<number, Frame> = {}
-  const ordered = [...findings].sort(
-    (a, b) => a.chapter - b.chapter || Number(!!b.graphic) - Number(!!a.graphic),
-  )
+  for (const q of findings)
+    if (productionCue(q)) {
+      q.status = 'Cue'
+      q.local = true
+      q.reason = 'Production direction · classified locally, no web check.'
+    }
+  const ordered = findings
+    .filter((q) => !q.local)
+    .sort((a, b) => a.chapter - b.chapter || Number(!!b.graphic) - Number(!!a.graphic))
   const directory = (group: Finding[]) =>
     [...new Set(group.flatMap((q) => q.refs))].map((n) => 'R' + n + ' ' + links[n - 1]?.url).join('\n')
   async function audit(items: Finding[], label: string) {
     const gaps: Finding[] = []
     const groups = batches(items)
-    for (const [i, group] of groups.entries()) {
-      const query = group.map(row).join('\n')
-      const file = query + '\n\nAssigned sources\n' + directory(group)
-      if (file.length > 60000) issues.push(label + ' source directory shortened. Review links manually.')
-      const reply = await step(
-        label + ' ' + (i + 1) + '/' + groups.length,
-        auditTask + ' Keep exact Q identifiers, even when they start above one or appear out of order.',
-        file.slice(0, 60000),
+    for (let offset = 0; offset < groups.length; offset += 3) {
+      await Promise.all(
+        groups.slice(offset, offset + 3).map(async (group, j) => {
+          const i = offset + j
+          const query = group.map(row).join('\n')
+          const file = query + '\n\nAssigned sources\n' + directory(group)
+          if (file.length > 60000)
+            issues.push(label + ' source directory shortened. Review links manually.')
+          const reply = await step(
+            label + ' ' + (i + 1) + '/' + groups.length,
+            auditTask +
+              ' Keep exact Q identifiers, even when they start above one or appear out of order.',
+            file.slice(0, 60000),
+          )
+          assess(group, reply, links)
+          if (reply && !label.endsWith(' gaps')) {
+            gaps.push(...group.filter((q) => /^No (graphic )?check returned/.test(q.reason)))
+          }
+        }),
       )
-      assess(group, reply, links)
-      if (reply && !label.endsWith(' gaps')) {
-        gaps.push(...group.filter((q) => /^No (graphic )?check returned/.test(q.reason)))
-      }
     }
     if (gaps.length) await audit(gaps, label + ' gaps')
   }
@@ -136,7 +150,34 @@ export async function reconcile(
   )
   const candidates: Finding[] = []
   const diagrams = new Map<string, Frame>()
-  const groups = batches(fixable, 32)
+  const pageOf = (s: string) => Number(/\bPDF\s+p(?:age)?\.?\s*(\d{1,5})\b/i.exec(s)?.[1])
+  const exact = new Map<string, number>()
+  const direct = new Set<string>()
+  for (const q of fixable) {
+    if (!q.relink || ids(q.reason).length !== 1) continue
+    let n = ids(q.reason)[0]
+    const l = links[n - 1]
+    if (!l) continue
+    if (resource(l)?.format === 'PDF') {
+      const p = pageOf(q.reason)
+      if (!p) continue
+      const url = new URL(l.url)
+      url.hash = 'page=' + p
+      const pinned = { ...l, url: url.href }
+      const index = links.findIndex((item) => resource(item)?.key === resource(pinned)?.key)
+      if (index < 0 && links.length >= 64) continue
+      n = index < 0 ? links.push(pinned) : index + 1
+      exact.set(q.id, p)
+    }
+    if (q.refs.length === 1 && q.refs[0] === n) continue
+    direct.add(q.id)
+    if (q.graphic) diagrams.set(q.id, { ...drafts[q.chapter], refs: [n] })
+    candidates.push({ ...q, refs: [n], status: 'Open', reason: 'No check returned.', relink: undefined })
+  }
+  const groups = batches(
+    fixable.filter((q) => !direct.has(q.id)),
+    32,
+  )
   for (const [i, group] of groups.entries()) {
     const file = group.map((q) => row(q) + ' | ' + q.status + ' ' + toEditor(q.reason)).join('\n')
     const reply = await step(
@@ -182,13 +223,24 @@ export async function reconcile(
     }
   }
   await audit(candidates, 'Recheck changes')
+  let repaired = 0
   let changed = 0,
     held = 0
   for (const q of candidates) {
     if (q.status !== 'Match' || (q.graphic && !checkedFrame(diagrams.get(q.id), [q]))) continue
+    if (direct.has(q.id)) {
+      if (exact.has(q.id) && pageOf(q.reason) !== exact.get(q.id)) continue
+      if (
+        !ids(q.reason).some(
+          (n) => links[n - 1] && recordKey(links[n - 1]) === recordKey(links[q.refs[0] - 1]),
+        )
+      )
+        continue
+      repaired++
+    }
     const old = byId.get(q.id)!
     const { text, status, reason } = old
-    Object.assign(old, q, { previous: { text, status, reason } })
+    Object.assign(old, q, { previous: { text, status, reason, refs: old.refs } })
     if (q.graphic) drafts[q.chapter] = diagrams.get(q.id)!
     changed++
   }
@@ -243,11 +295,15 @@ export async function reconcile(
     issues.push(held + ' conflicts held out of the script. Resolve HOLD markers before recording.')
   if (replaced) issues.push(replaced + ' scene visuals replaced with production cues.')
   const summary =
-    findings.length -
+    ordered.length -
     missing +
     '/' +
-    findings.length +
+    ordered.length +
     ' assessments returned · ' +
+    (findings.length - ordered.length) +
+    ' local cues · ' +
+    repaired +
+    ' citations relinked · ' +
     changed +
     ' edits rechecked and applied · ' +
     held +

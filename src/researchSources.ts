@@ -70,6 +70,7 @@ export function resource(link: WebLink): Resource | undefined {
       return {
         ...value,
         format: 'Image',
+        key: 'https://commons.wikimedia.org/wiki/File:' + encodeURIComponent(commons[1].replaceAll(' ','_')),
         preview:
           'https://commons.wikimedia.org/wiki/Special:FilePath/' +
           encodeURIComponent(commons[1].replaceAll(' ', '_')) +

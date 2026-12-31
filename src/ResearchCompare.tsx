@@ -1,3 +1,4 @@
+import { AgentLog } from './AgentLog'
 import { changedLines } from './revisions'
 import { CitedText } from './CitedText'
 import type { Exchange } from './conversation'
@@ -49,6 +50,10 @@ export function ResearchCompare({ original, proposal }: { original: Exchange; pr
           <div className="rs-caption">
             {proposal.question} · {proposal.model}
           </div>
+          {proposal.issues?.map((issue, i) => (
+            <p key={i}>{issue}</p>
+          ))}
+          {proposal.agent && <AgentLog report={proposal.agent} links={proposal.links || []} />}
           {result(proposal, original)}
           <p className="rs-caption">
             Highlighted lines are new or changed. Check citations against the sources. Approval saves a

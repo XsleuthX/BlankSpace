@@ -183,13 +183,20 @@ function resourceFor(turn: Exchange, label: string) {
 }
 function study(turn: Exchange) {
   const { title, rows } = sections(turn.answer)
-  const name = short(plain(title) || turn.originalQuestion || turn.question || 'Research', 72)
+  const name =
+    (turn.revision ? 'R' + turn.revision + ' · ' : '') +
+    short(plain(title) || turn.originalQuestion || turn.question || 'Research', 72)
   const chapters = rows.filter((r, i) => !i || rows[i - 1].chapter !== r.chapter)
   const timed = chapters.filter((r) => r.time)
   const issues = [...(turn.issues || [])]
   if (timed.some((r, i) => r.end! <= r.start! || (i && timed[i - 1].end !== r.start)))
     issues.push('Check gaps, overlaps or invalid scene durations.')
-  const refs = refIds(rows.map((r) => r.body).join('\n'))
+  const refs = refIds(
+    rows.map((r) => r.body).join('\n') +
+      Object.values(turn.agent?.frames || {})
+        .flatMap((f) => f.refs.map((n) => '[W' + n + ']'))
+        .join(' '),
+  )
   const unresolved = refs.filter((k) => !valid(turn, k))
   if (unresolved.length) issues.push('Unknown references ' + unresolved.join(' '))
   const links = (turn.links || []).filter((_, i) => refs.includes('[W' + (i + 1) + ']'))
@@ -224,9 +231,9 @@ function detail(turn: Exchange, d: Study, part: Piece[], name: string, offset: n
   const links = turn.links || []
   const root = card({
     title: d.name,
-    body: turn.originalQuestion || turn.question,
+    body: turn.question,
     w: 456,
-    h: 356,
+    h: Math.max(356, 170 + measure(turn.question) * 26),
     color: '#eee9ff',
     tags: ['Research brief'],
     meta: {
@@ -235,6 +242,12 @@ function detail(turn: Exchange, d: Study, part: Piece[], name: string, offset: n
         ? {
             researchRun: {
               requests: turn.agent.requests,
+              revision: turn.revision || 1,
+              request: turn.question,
+              original: turn.originalQuestion,
+              delta: turn.agent.delta,
+              elapsedSeconds: turn.agent.elapsedSeconds,
+              pacing: turn.agent.pacing,
               stages: turn.agent.stages,
               targets: turn.agent.targets,
               coverage: turn.agent.coverage,
@@ -269,7 +282,9 @@ function detail(turn: Exchange, d: Study, part: Piece[], name: string, offset: n
       serial(chapter) + '  ' + (r.time ? r.time + '  /  ' : '') + short(r.title, r.time ? 31 : 48)
     const g = frame(label, chapter ? chapter - 1 : 5, order + 1)
     const children: Card[] = []
-    const refs = refIds(r.body)
+    const graphic =
+      !r.part && /picture|visual|画面|镜头/i.test(r.sub) ? turn.agent?.frames?.[chapter] : undefined
+    const refs = refIds(r.body + (graphic?.refs.map((n) => '[W' + n + ']').join(' ') || ''))
     const has = refs.some((k) => valid(turn, k))
     const question = isQuestion(r.title) || isQuestion(r.sub)
     const finding = card({
@@ -424,7 +439,17 @@ function overview(
       .map((q) => ({
         ...q,
         reason: annotate(q.reason, turn.links),
-        ...(q.previous ? {previous:{...q.previous,reason:annotate(q.previous.reason,turn.links)}}:{}),
+        ...(q.previous
+          ? {
+              previous: {
+                ...q.previous,
+                reason: annotate(
+                  [q.previous.reason, ...(q.previous.refs || []).map((n) => '[W' + n + ']')].join(' '),
+                  turn.links,
+                ),
+              },
+            }
+          : {}),
         assigned: annotate(q.refs.map((n) => '[W' + n + ']').join(' '), turn.links),
       }))
     const studio = !!turn.agent && !!r.time
@@ -443,9 +468,9 @@ function overview(
       seq + 1,
     )
     g.x = (i % cols) * 480
-    g.y = Math.floor(i / cols) * (studio ? 594 : 489)
+    g.y = Math.floor(i / cols) * (studio ? 739 : 489)
     g.w = 436
-    g.h = studio ? 552 : 444
+    g.h = studio ? 697 : 444
     const prev = i % cols ? panels[i - 1] : panels[i - cols]
     if (prev) link(b, prev, g, !!(i % cols))
     panels.push(g)
@@ -457,7 +482,7 @@ function overview(
           ? short(excerpt, 108)
           : opening || short(excerpt, 158),
       w: 394,
-      h: studio ? 470 : 364,
+      h: studio ? 615 : 364,
       x: g.x + 21,
       y: g.y + 55,
       parentId: g.id,
@@ -470,6 +495,7 @@ function overview(
           ? {
               studio: true,
               frameData,
+              pacing: turn.agent?.pacing?.[r.chapter],
               checks,
               frameSources: annotate(
                 frameData?.refs.map((n) => '[W' + n + ']').join(' ') || '',

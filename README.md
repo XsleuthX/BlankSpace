@@ -1,4 +1,4 @@
-# BlankSpace 3.2.0 · Research agent
+# BlankSpace 3.3.0 · Research agent
 
 [Open BlankSpace on Render](https://blankspace-studio.onrender.com/)
 
@@ -19,6 +19,14 @@ Connect OpenAI in Settings. In Research, select **No cards**, switch memory off 
 The agent uses a separate web search to check initial findings against current records and seek contradictory evidence. It looks for selected media, then drafts from those collected sources. A run starts with a budget of 11 paid requests plus one per selected media type. You can approve additional groups of four requests for long scripts. Model and web tool charges vary. Cancel stops remaining requests. An earlier request may still be billed.
 
 Review the **Research log** before adding pages. It lists stage outcomes, original evidence, claim checks and scene coverage. A cited claim still needs editorial review. When a source search fails, the log identifies the gap. If final writing fails, review the original findings. Media links are leads and require availability and rights checks. The app saves chat locally. Exported projects contain the board and scene graphics, claim assessments, editorial notes and a short run summary. They exclude API keys and the raw research log.
+
+### Follow up on a board
+
+Choose **Refine result** on a public agent reply. With OpenAI and Web on, the agent inherits the brief and media choices. It receives the selected public script, the original question and up to 24 referenced sources as context. The current request takes priority. Adding cards or snapshots switches to ordinary refinement. Review changed lines and sources, approve the revision, then add the new pages. The previous pages stay intact. This workflow starts from the saved chat response. Manual changes to canvas cards are separate.
+
+**Story desk** includes six locally drawn illustration themes, each paired with the scene diagram or an alternative shooting cue. The Script tab estimates delivery at 120 words or 240 Chinese characters per minute. A typical scene reserves three seconds of pause, plus twelve for an expert answer and ten for a demonstration when indicated by its title or picture direction. Short scenes use smaller allowances. The estimate is a prompt for a timed read.
+
+Use **Claims** to filter recording issues, graphics, production cues and repairs. Simple production-only directions are classified locally. When an audit suggests a replacement document, the agent checks the exact line again. For a proposed PDF page it requires the same page in the recheck. Verify the original yourself before recording. Media searches and verification batches can overlap in groups of up to three. Use elapsed time in the log, since individual stage times overlap.
 
 ## Choose a research model
 

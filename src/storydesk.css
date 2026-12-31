@@ -191,3 +191,25 @@
     padding-inline: 6px;
   }
 }
+.storyFrame .sceneArt {
+  display: block;
+  width: 100%;
+  max-height: 172px;
+  margin: 12px 0 0;
+  border-radius: 7px;
+}
+.storyDesk .paceLine {
+  font: 600 14px/1.5 system-ui;
+  color: #29645f;
+  background: #edf9f6;
+  border-radius: 10px;
+  padding: 8px 12px;
+}
+.storyDesk .paceLine b {
+  color: #9c4316;
+}
+.storyDesk select {
+  font: inherit;
+  padding: 6px;
+  border-radius: 8px;
+}

@@ -250,7 +250,7 @@ export function ResearchDock({
     changeScope(undefined)
     confirmClear(false)
     auto(false)
-    search(false)
+    search(!!(turn?.agent && openAI))
     setShots([])
     toggleVisuals(false)
     if (turn) focus()
@@ -341,8 +341,21 @@ export function ResearchDock({
             (source.total === 1 ? ' card · ' : ' cards · ') +
             source.pages +
             (source.pages === 1 ? ' page' : ' pages')
+        const continuing = !!(
+          base?.agent &&
+          openAI &&
+          online &&
+          !source.text &&
+          !visuals.length &&
+          !base.sources.length
+        )
         preview({
-          brief: !base && autoBoard ? suggestBrief(question) : undefined,
+          agent: continuing ? [...base!.agent!.targets] : undefined,
+          brief: continuing
+            ? base!.brief || suggestBrief(base!.originalQuestion || base!.question)
+            : !base && autoBoard
+              ? suggestBrief(question)
+              : undefined,
           choice,
           label: modelLabel,
           extra: !base && autoBoard && openAI && online ? extra : [],
@@ -353,7 +366,7 @@ export function ResearchDock({
           research: {
             web: openAI && online,
             visuals,
-            board: !base && autoBoard,
+            board: continuing || (!base && autoBoard),
           },
           summary,
           page,
@@ -361,19 +374,32 @@ export function ResearchDock({
         })
         return
       }
-      const outgoing = briefPrompt(review.input.prompt, review.brief)
+      const outgoing = briefPrompt(
+        review.agent && review.refining ? review.refining.follow : review.input.prompt,
+        review.brief,
+      )
       if (outgoing.length > 4000) throw Error('Shorten your brief before sending.')
       preview(undefined)
       const { research, choice: override } = review
       const result =
         review.agent && openAI
           ? await investigate(
-              { ...review.input, prompt: outgoing, research },
+              {
+                ...review.input,
+                prompt: outgoing,
+                context: review.refining ? '' : review.input.context,
+                research,
+              },
               review.agent,
               action.signal,
               status,
               (input, signal) => requestResearch(input, signal, override || undefined),
-              (n)=>window.confirm(n+' requests used. Allow up to 4 more paid requests to finish checking this draft? Cancel keeps the draft and flags unfinished work.'),
+              (n) =>
+                window.confirm(
+                  n +
+                    ' requests used. Allow up to 4 more paid requests to finish checking this draft? Cancel keeps the draft and flags unfinished work.',
+                ),
+              review.refining?.base,
             )
           : openAI && (override || research.web || research.visuals.length || research.board)
             ? await gather(
@@ -393,21 +419,37 @@ export function ResearchDock({
       const { answer, links, issues } = result
       if (review.refining) {
         const { base, follow, cards } = review.refining
-        const result = resolveRevision(
-          base,
-          {
-            question: follow,
-            answer,
-            links,
-            sources: [],
-            model: review.label,
-            page: review.page,
-            date: new Date().toISOString().slice(0, 10),
-          },
-          cards,
-          research.visuals.map((v, i) => '[V' + (i + 1) + '] ' + v.label),
-        )
-        propose([...proposals.slice(-4), result])
+        const proposed =
+          review.agent && 'agent' in result
+            ? {
+                question: follow,
+                answer,
+                links,
+                issues,
+                sources: [],
+                model: review.label,
+                page: review.page,
+                brief: review.brief,
+                agent: result.agent as Exchange['agent'],
+                date: new Date().toISOString().slice(0, 10),
+                originalQuestion: base.originalQuestion || base.question,
+                revision: (base.revision || 1) + 1,
+              }
+            : resolveRevision(
+                base,
+                {
+                  question: follow,
+                  answer,
+                  links,
+                  sources: [],
+                  model: review.label,
+                  page: review.page,
+                  date: new Date().toISOString().slice(0, 10),
+                },
+                cards,
+                research.visuals.map((v, i) => '[V' + (i + 1) + '] ' + v.label),
+              )
+        propose([...proposals.slice(-4), proposed])
         setDraft('')
         setShots([])
         toggleVisuals(false)
@@ -699,7 +741,7 @@ export function ResearchDock({
                                 type="checkbox"
                                 disabled={
                                   !!(
-                                    review.input.context ||
+                                    (review.refining ? review.refining.cards : review.input.context) ||
                                     review.input.history.length ||
                                     review.research.visuals.length
                                   )
@@ -715,7 +757,7 @@ export function ResearchDock({
                               />
                               <strong>Research agent</strong>
                             </label>
-                            {review.input.context ||
+                            {(review.refining ? review.refining.cards : review.input.context) ||
                             review.input.history.length ||
                             review.research.visuals.length ? (
                               <p>
@@ -724,8 +766,9 @@ export function ResearchDock({
                               </p>
                             ) : (
                               <p>
-                                Edit the story, check every scene and graphic in batches and recheck corrections. Uses your public brief and public results. You’ll be asked before any extra requests. This may take
-                                several minutes.
+                                Edit the story, check every scene and graphic in batches and recheck
+                                corrections. Uses your public brief and public results. You’ll be asked
+                                before any extra requests. This may take several minutes.
                               </p>
                             )}
                             {review.agent && (
@@ -791,7 +834,9 @@ export function ResearchDock({
                     )}
                     {review.refining && (
                       <p>
-                        Revising a selected result. Its full text and source labels are included below.
+                        Revising the selected result shown below.{' '}
+                        {review.agent &&
+                          'The agent uses the previous draft and its public references, searches for updates and rechecks the revision.'}
                         No changes are saved until you approve.
                       </p>
                     )}
@@ -1010,7 +1055,9 @@ export function ResearchDock({
               {base && !review && (
                 <div className="rs-revise">
                   {pending ? (
-                    <span role="status">{preparing ? 'Preparing review…' : 'Revising…'}</span>
+                    <span role="status">
+                      {preparing ? 'Preparing review…' : progress || 'Revising…'}
+                    </span>
                   ) : (
                     <>
                       <button onClick={() => target()}>

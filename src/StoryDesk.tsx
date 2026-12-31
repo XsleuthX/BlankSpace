@@ -5,7 +5,30 @@ import { type Card, type Board, web } from './model'
 import { spoken, type Frame, type Finding } from './editorial'
 import { Markdown } from './Notes'
 import { recordKey } from './researchSources'
+import { SceneArt } from './SceneArt'
+import { timing, type Pace } from './production'
 import './storydesk.css'
+function pacing(c: Card) {
+  const p = c.meta?.pacing as Pace | undefined
+  if (
+    p &&
+    [p.voice, p.pause, p.answer, p.demo].every((v) => Number.isFinite(v) && v >= 0) &&
+    typeof p.art === 'string'
+  )
+    return p
+}
+function Clock({ c, lines }: { c: Card; lines: string[] }) {
+  const p = pacing(c)
+  if (!p) return null
+  const { over } = timing(lines.join(' '), p)
+  return (
+    <p className="paceLine">
+      {p.voice}s narration · {p.pause}s pause{p.answer ? ' · ' + p.answer + 's interview' : ''}
+      {p.demo ? ' · ' + p.demo + 's demo' : ''}
+      {over > 0 && <b> · Trim ~{over}s</b>}
+    </p>
+  )
+}
 type Check = Finding & { assigned: string }
 function checks(c: Card): Check[] {
   return Array.isArray(c.meta?.checks)
@@ -35,9 +58,10 @@ export function Storyboard({ c }: { c: Card }) {
   return (
     <div className="storyFrame" data-type={valid ? String(f.type) : 'TIME'}>
       <div>
-        <b>{valid ? (f.fallback ? 'Cue · ' : '')+String(f.caption) : 'Scene timing'}</b>
+        <b>{valid ? (f.fallback ? 'Cue · ' : '') + String(f.caption) : 'Scene timing'}</b>
         {!!pending && <small>{pending} to check</small>}
       </div>
+      {pacing(c) && <SceneArt art={pacing(c)!.art} />}
       {bar ? (
         <div className="barPlot">
           {labels.map((label, i) => (
@@ -82,6 +106,7 @@ export function StoryDesk({
   const dialog = useRef<HTMLDialogElement>(null)
   const [rows, setRows] = useState<Row[]>([])
   const [tab, setTab] = useState('Scenes')
+  const [filter, setFilter] = useState('All')
   const [busy, setBusy] = useState(false)
   async function show() {
     setBusy(true)
@@ -110,6 +135,7 @@ export function StoryDesk({
     )
     setRows(result)
     setBusy(false)
+    setFilter('All')
     setTab('Scenes')
     dialog.current?.showModal()
   }
@@ -153,12 +179,26 @@ export function StoryDesk({
               </details>
             )}
             {tab === 'Script' && (
-              <p>{script.split(/\s+/).filter(Boolean).length} words · As written on the scene pages</p>
+              <p>
+                {script.split(/\s+/).filter(Boolean).length} words · Estimated at 120 words/minute or 4
+                Chinese characters/second. Check with a timed read.
+              </p>
             )}
             {tab === 'Claims' && (
               <p>
                 AI assessment at generation. Check the original passages and any subsequent edits before
-                recording. {pending} lines need review.
+                recording. {pending} {pending === 1 ? 'line needs' : 'lines need'} review.{' '}
+                <select
+                  aria-label="Filter checks"
+                  value={filter}
+                  onChange={(e) => setFilter(e.target.value)}
+                >
+                  {['All', 'Needs review', 'Narration', 'Graphics', 'Production cues', 'Repaired'].map(
+                    (t) => (
+                      <option key={t}>{t}</option>
+                    ),
+                  )}
+                </select>
               </p>
             )}
             {tab === 'Sources' ? (
@@ -189,6 +229,7 @@ export function StoryDesk({
                     <>
                       <Storyboard c={c} />
                       <p>{c.body}</p>
+                      <Clock c={c} lines={lines} />
                       <button
                         disabled={missing}
                         onClick={() => {
@@ -201,29 +242,52 @@ export function StoryDesk({
                     </>
                   ) : tab === 'Script' ? (
                     lines.length ? (
-                      lines.map((l, i) => <p key={i}>{l}</p>)
+                      <>
+                        <Clock c={c} lines={lines} />
+                        {lines.map((l, i) => (
+                          <p key={i}>{l}</p>
+                        ))}
+                      </>
                     ) : (
                       <p>Check missing narration.</p>
                     )
                   ) : (
                     <>
                       {!checks(c).length && <p>No final checks available.</p>}
-                      {checks(c).map((q, i) => (
-                        <details key={i} open={needs(q)}>
-                          <summary>
-                            <b className={needs(q) ? 'needs' : ''}>{String(q.status)}</b> {q.text}
-                          </summary>
-                          {typeof q.assigned === 'string' && q.assigned && (
-                            <Markdown value={'Draft sources  ' + q.assigned} />
-                          )}
-                          <Markdown value={q.reason} />
-                          {q.previous && typeof q.previous.text==='string' && (
-                            <details><summary>Before correction · {String(q.previous.status)}</summary>
-                            <p>{q.previous.text}</p>
-                            {typeof q.previous.reason==='string' && <Markdown value={q.previous.reason}/>}</details>
-                          )}
-                        </details>
-                      ))}
+                      {checks(c)
+                        .filter(
+                          (q) =>
+                            filter === 'All' ||
+                            (filter === 'Needs review'
+                              ? needs(q)
+                              : filter === 'Narration'
+                                ? spoken.test(q.role || '')
+                                : filter === 'Graphics'
+                                  ? q.graphic
+                                  : filter === 'Production cues'
+                                    ? q.status === 'Cue'
+                                    : !!q.previous),
+                        )
+                        .map((q, i) => (
+                          <details key={i} open={needs(q)}>
+                            <summary>
+                              <b className={needs(q) ? 'needs' : ''}>{String(q.status)}</b> {q.text}
+                            </summary>
+                            {typeof q.assigned === 'string' && q.assigned && (
+                              <Markdown value={'Draft sources  ' + q.assigned} />
+                            )}
+                            <Markdown value={q.reason} />
+                            {q.previous && typeof q.previous.text === 'string' && (
+                              <details>
+                                <summary>Before correction · {String(q.previous.status)}</summary>
+                                <p>{q.previous.text}</p>
+                                {typeof q.previous.reason === 'string' && (
+                                  <Markdown value={q.previous.reason} />
+                                )}
+                              </details>
+                            )}
+                          </details>
+                        ))}
                     </>
                   )}
                 </article>
