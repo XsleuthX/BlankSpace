@@ -532,37 +532,6 @@
   cursor: pointer;
   color: var(--ink);
 }
-.trialButtons {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 7px;
-  padding: 10px 12px;
-}
-.trialButtons button {
-  display: flex;
-  align-items: start;
-  flex-direction: column;
-  gap: 5px;
-  min-height: 60px;
-  padding: 9px;
-  border: 1px solid var(--line);
-  font-size: 13px;
-}
-.trialButtons button span {
-  font-size: 11px;
-  text-align: left;
-}
-.trialButtons button[aria-pressed='true'] {
-  background: var(--tint);
-  color: var(--accent);
-  border-color: var(--accent);
-}
-.trialBody details {
-  margin-top: 5px;
-}
-.trialBody .rs-caption {
-  margin: 6px 0 10px;
-}
 .researchFinding .mdNote {
   overflow-y: auto;
   overscroll-behavior: contain;

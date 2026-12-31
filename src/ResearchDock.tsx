@@ -17,8 +17,7 @@ import {
   StickyNote,
   Trash2,
 } from 'lucide-react'
-import { ResearchTrials } from './ResearchTrials'
-import { candidates, compareResearch, type ResearchChoice, type Trial } from './researchTrials'
+import type { ResearchModel } from './personal.mjs'
 import { researchModels } from './personal.mjs'
 import { requestChat, requestResearch, currentAI, type ChatInput } from './ai'
 import { Globe, Images, PanelsTopLeft } from 'lucide-react'
@@ -41,6 +40,7 @@ import { examples } from './Flow'
 import type { Card, Board } from './model'
 import type { Project } from './workspace'
 
+type ResearchChoice = ResearchModel | ''
 type Mode = 'chat' | 'workflow'
 type Props = {
   attachPhotos: AttachPhotos
@@ -139,13 +139,10 @@ export function ResearchDock({
   const openAI = connection?.id === 'openai'
   const personal = openAI && connection.personal
   const [pickedModel, pickModel] = useState<ResearchChoice>('')
-  const [trials, showTrials] = useState<Trial[]>()
-  const choice = personal && !(base && pickedModel === 'compare') ? pickedModel : ''
-  const comparing = choice === 'compare'
-  const modelLabel = choice === 'compare' ? 'Sol and Astra' : choice ? researchModels[choice] : ai
+  const choice = personal ? pickedModel : ''
+  const modelLabel = choice ? researchModels[choice] : ai
   useEffect(() => {
     pickModel('')
-    showTrials(undefined)
   }, [ai, personal])
 
   const [online, search] = useState(false),
@@ -156,7 +153,6 @@ export function ResearchDock({
   const generation = useRef(0)
   useEffect(() => {
     search(false)
-    if (pickedModel === 'compare') pickModel('')
     auto(false)
     browse(false)
     include([])
@@ -231,30 +227,7 @@ export function ResearchDock({
     original.current = next
     warn('')
   }
-  async function keepTrial(t: Trial) {
-    if (!('turn' in t) || pending) return
-    wait(true)
-    try {
-      const next = appendExchange(turns, t.turn)
-      await store(next)
-      show(next)
-      pickModel(t.model)
-      showTrials(undefined)
-      setDraft('')
-      setShots([])
-      include([])
-      search(true)
-      auto(false)
-      toggleVisuals(false)
-      report('')
-    } catch (e) {
-      report(e instanceof Error ? e.message : 'Unable to keep this reply.')
-    } finally {
-      wait(false)
-    }
-  }
   function target(turn?: Exchange) {
-    if (comparing) pickModel('')
     refine(turn)
     propose([])
     preview(undefined)
@@ -297,16 +270,7 @@ export function ResearchDock({
     }
   }
   async function submit() {
-    if (chat && trials) {
-      expand(true)
-      return
-    }
-    if (
-      !(chat && (base || online || autoBoard || comparing)) &&
-      !pending &&
-      !review &&
-      storyIntent(text)
-    )
+    if (!(chat && (base || online || autoBoard)) && !pending && !review && storyIntent(text))
       return assembly(text.trim())
     if (!chat) {
       plan()
@@ -365,15 +329,15 @@ export function ResearchDock({
         preview({
           choice,
           label: modelLabel,
-          extra: !comparing && !base && autoBoard && openAI && online ? extra : [],
+          extra: !base && autoBoard && openAI && online ? extra : [],
           input: base
             ? revisionInput(base, question, source.text)
             : { prompt: question, history, context: source.text },
           refining: base ? { base, follow: question, cards: source.text } : undefined,
           research: {
-            web: openAI && (online || comparing),
+            web: openAI && online,
             visuals,
-            board: !base && (autoBoard || comparing),
+            board: !base && autoBoard,
           },
           summary,
           page,
@@ -383,12 +347,6 @@ export function ResearchDock({
       }
       preview(undefined)
       const { research, choice: override } = review
-      if (override === 'compare') {
-        status('Comparing Sol and Astra…')
-        const results = await compareResearch({ ...review.input, research }, review.page, action.signal)
-        if (!action.signal.aborted) showTrials(results)
-        return
-      }
       const { answer, links, issues } =
         openAI && (override || research.web || research.visuals.length || research.board)
           ? await gather(
@@ -497,19 +455,7 @@ export function ResearchDock({
               <ChevronDown size={17} />
             </button>
           </div>
-          {chat && trials ? (
-            <ResearchTrials
-              trials={trials}
-              keep={keepTrial}
-              close={() => {
-                showTrials(undefined)
-                report('')
-                pickModel('')
-              }}
-              busy={pending}
-              error={error}
-            />
-          ) : chat && photos ? (
+          {chat && photos ? (
             <PhotoSearch
               attach={attachPhotos}
               close={() => browse(false)}
@@ -525,32 +471,22 @@ export function ResearchDock({
                       aria-label="Research model"
                       value={choice}
                       disabled={pending}
-                      onChange={(e) => {
-                        const id = e.target.value as ResearchChoice
-                        pickModel(id)
-                        if (id === 'compare') {
-                          auto(false)
-                          include([])
-                        }
-                      }}
+                      onChange={(e) => pickModel(e.target.value as ResearchChoice)}
                     >
                       <option value="">Settings · {connection.model}</option>
-                      {candidates.map((id) => (
+                      {(Object.keys(researchModels) as ResearchModel[]).map((id) => (
                         <option key={id} value={id}>
                           {researchModels[id]}
                         </option>
                       ))}
-                      {!base && <option value="compare">Compare Sol &amp; Astra</option>}
                     </select>
                   </label>
                   <span>
-                    {comparing
-                      ? '2 paid requests'
-                      : choice === 'gpt-6.3-astra'
-                        ? 'Complex · higher cost'
-                        : choice
-                          ? 'Balanced'
-                          : 'Research only'}
+                    {choice === 'gpt-6.3-astra'
+                      ? 'Complex · higher cost'
+                      : choice
+                        ? 'Balanced'
+                        : 'Research only'}
                   </span>
                 </div>
               )}
@@ -594,13 +530,13 @@ export function ResearchDock({
               {!review && (
                 <div className="rv-tools">
                   <button
-                    disabled={pending || comparing}
-                    aria-pressed={openAI && (online || comparing)}
+                    disabled={pending}
+                    aria-pressed={openAI && online}
                     title={openAI ? 'Search public web sources' : 'Requires OpenAI'}
                     onClick={() => (openAI ? search(!online) : settings())}
                   >
                     <Globe size={14} />
-                    Web{openAI && (online || comparing) ? ' on' : ''}
+                    Web{openAI && online ? ' on' : ''}
                   </button>
                   <button
                     disabled={pending}
@@ -611,7 +547,7 @@ export function ResearchDock({
                     <Images size={14} />
                     Attach visuals{shots.length ? ' · ' + shots.length : ''}
                   </button>
-                  {!base && !comparing && (
+                  {!base && (
                     <button
                       disabled={pending}
                       aria-pressed={autoBoard}
@@ -632,7 +568,7 @@ export function ResearchDock({
                   )}
                 </div>
               )}
-              {!base && !comparing && !review && openAI && online && autoBoard && (
+              {!base && !review && openAI && online && autoBoard && (
                 <div className="rs-extra">
                   <span>Extra search if missing</span>
                   {formats.map((k) => (
@@ -694,14 +630,7 @@ export function ResearchDock({
                         additional card text, history or snapshots.
                       </p>
                     )}
-                    {review.choice === 'compare' && (
-                      <p>
-                        <b>Two paid requests.</b> GPT-6.2 Sol and GPT-6.3 Astra each receive the same
-                        brief and materials with live web search. Astra has higher token rates. No extra
-                        media searches. Review both and keep one before creating a page.
-                      </p>
-                    )}
-                    {review.choice !== 'compare' && review.research.board && (
+                    {review.research.board && (
                       <p>
                         A new canvas page will be built from the reply. Your original page will stay
                         intact. Image and YouTube thumbnails may load from external hosts.
@@ -975,7 +904,7 @@ export function ResearchDock({
           )}
         </>
       )}
-      {(photos || trials) && expanded && chat ? null : review && expanded && chat ? (
+      {photos && expanded && chat ? null : review && expanded && chat ? (
         <div className="rs-send">
           <button
             onClick={() => {
@@ -987,10 +916,8 @@ export function ResearchDock({
           </button>
           <button className="primary" disabled={pending} onClick={submit}>
             <ArrowUp size={16} />
-            {review.choice === 'compare'
-              ? 'Compare · 2 requests'
-              : (review.research.board ? 'Send & build with ' : 'Send to ') +
-                (review.choice ? review.label : title)}
+            {(review.research.board ? 'Send & build with ' : 'Send to ') +
+              (review.choice ? review.label : title)}
           </button>
         </div>
       ) : (
@@ -1016,7 +943,7 @@ export function ResearchDock({
             rows={1}
             value={text}
             maxLength={base && chat ? 3500 : 4000}
-            readOnly={chat && (pending || !!trials)}
+            readOnly={chat && pending}
             onFocus={() => expand(true)}
             onChange={(e) => update(e.target.value)}
             onKeyDown={(e) => {

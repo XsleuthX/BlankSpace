@@ -1,8 +1,8 @@
-import { requestResearch } from './ai'
-import { researchModels, type ResearchInput, type ResearchModel } from './personal.mjs'
-import { citedSources, type Exchange } from './conversation'
-import { sections } from './researchBoard'
-import { resource, coverage } from './researchSources'
+import { requestResearch } from '../src/ai'
+import { researchModels, type ResearchInput, type ResearchModel } from '../src/personal.mjs'
+import { citedSources, type Exchange } from '../src/conversation'
+import { sections } from '../src/researchBoard'
+import { resource, coverage } from '../src/researchSources'
 
 export type ResearchChoice = ResearchModel | '' | 'compare'
 export type Trial = { model: ResearchModel; seconds: number } & ({ turn: Exchange } | { error: string })

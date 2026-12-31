@@ -50,15 +50,11 @@ Only use this mode in a browser and a copy of BlankSpace you trust. Extensions o
 
 The assistant initially uses **Selected** when cards are selected, otherwise **This page**. The preview can include titles, excerpts, translations, speaker names, timecodes, timeline events, connection labels, credit and rights information, page names and source links. By default, the assistant uses text. For spoken material, add transcript excerpts with timecodes. Opening a remote file separately can contact its host.
 
-### Compare research models
+### Choose a research model
 
 Connect a personal OpenAI API key. The **Research model** menu applies to research and follow-ups, including any extra format searches you enable. The Settings option follows your configured model. Managed servers retain their own configuration. No key is copied into a page.
 
-For a trial, choose **Compare Sol & Astra**, **No cards**, and **Memory off**. Try “How did the Bishan Park river redesign change flood management in Singapore? Separate design capacity from measured outcomes. Identify an independent source, a primary report and useful footage. State which figures are missing.” Review the materials before sending.
-
-Comparison makes two paid Responses API requests, using the same prompt, context, history, snapshots, medium reasoning effort and 14,000-token output ceiling. Both requests require web search. Independent searches may return different material. No extra format lookups run in comparison mode. Astra has higher token rates. Check [API pricing](https://openai.com/api/pricing/) before use. An interrupted or unsuccessful request may incur charges. A failed model never triggers automatic fallback.
-
-Switch between drafts to inspect coverage, source links and response time. Check each important number against the cited passage, compare publication dates, identify repeated coverage of the same report and count the questions actually answered. Topic and link counts alone cannot measure accuracy. **Keep** adds only the chosen reply to chat. **Discard** drops both drafts. Pending comparisons are temporary and disappear on reload. When refining a saved reply, select either model for a single proposed revision and approve it separately.
+Sol and Astra use medium reasoning effort and a 14,000-token output ceiling. Check [API pricing](https://openai.com/api/pricing/) before sending. An interrupted or unsuccessful request may incur charges. One model handles each reviewed request. The optional searches for missing formats use the same model. Model comparisons are limited to automated tests.
 
 ### Web search, visual evidence and new pages
 

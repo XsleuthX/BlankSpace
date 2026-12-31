@@ -6,7 +6,7 @@ import {
   type ResearchInput,
   type ResearchModel,
 } from '../src/personal.mjs'
-import { compareResearch, evidenceCounts, candidates } from '../src/researchTrials'
+import { compareResearch, evidenceCounts, candidates } from './researchTrials'
 import { exampleResearch } from '../src/researchExample'
 import { gather } from '../src/researchSearch'
 import { requestResearch, connectPersonal, connectAI, currentAI, disconnectAI } from '../src/ai'
