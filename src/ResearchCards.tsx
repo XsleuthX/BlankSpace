@@ -229,6 +229,7 @@ export function ResearchScene({ c }: { c: Card }) {
         </div>
       </div>
       <p>{c.body}</p>
+      {typeof c.meta?.pictureCue==='string'&&<div className="pictureCue"><Camera size={16}/><span>{c.meta.pictureCue}</span></div>}
       <button onPointerDown={(e) => e.stopPropagation()} onClick={() => go(c)}>
         <BookOpen size={16} />
         Open notes <ArrowUpRight size={15} />

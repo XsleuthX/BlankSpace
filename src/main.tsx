@@ -2628,7 +2628,7 @@ function App() {
                     <ChevronRight />
                   </button>
                   <small>
-                    BlankSpace 2.9.0 · {status}. Download a project backup before changing browsers or
+                    BlankSpace 3.0.0 · {status}. Download a project backup before changing browsers or
                     clearing site data.
                   </small>
                 </>

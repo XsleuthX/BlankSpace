@@ -1,0 +1,52 @@
+import type { AgentReport } from './researchAgent'
+import { annotate } from './researchBoard'
+import { Markdown } from './Notes'
+import type { WebLink } from './personal.mjs'
+
+export function AgentLog({ report, links }: { report: AgentReport; links: WebLink[] }) {
+  const c = report.coverage
+  const failures = report.stages.filter((s) => s.outcome === 'Failed' || s.outcome === 'Partial')
+  return (
+    <details className="agentLog">
+      <summary>
+        Research log · {report.requests} requests{failures.length ? ' · Review gaps' : ''}
+      </summary>
+      <p>
+        {c.hosts} source hosts on board
+        {c.scenes
+          ? ' · ' +
+            Math.floor(c.seconds / 60) +
+            ':' +
+            String(c.seconds % 60).padStart(2, '0') +
+            ' end time'
+          : ''}
+      </p>
+      {!!c.scenes && (
+        <p>
+          {c.documented}/{c.scenes} scenes with documentary sources · {c.narrated} with narration ·{' '}
+          {c.pictures} with picture cues
+        </p>
+      )}
+      <p>Search annotations identify sources. They do not establish that a source supports the claim.</p>
+      {report.stages.map((s) => (
+        <div className="agentStage" key={s.name}>
+          <b>{s.name}</b>
+          <span>{s.outcome === 'Skipped' && s.sources >= 2 ? 'Already covered' : s.outcome}</span>
+          <small>
+            {s.sources} cited · {s.seconds}s
+          </small>
+        </div>
+      ))}
+      {report.checks && (
+        <details>
+          <summary>Claim checks</summary>
+          <Markdown value={annotate(report.checks, links)} />
+        </details>
+      )}
+      <details>
+        <summary>Original findings</summary>
+        <Markdown value={annotate(report.evidence, links)} />
+      </details>
+    </details>
+  )
+}

@@ -1,3 +1,5 @@
+import { investigate } from './researchAgent'
+import { AgentLog } from './AgentLog'
 import { researchPlan } from './researchBoard'
 import { BoardReview, BriefFields, type BoardPlan } from './ResearchPlan'
 import { suggestBrief, briefPrompt, type Brief } from './researchBrief'
@@ -69,6 +71,7 @@ type Props = {
   saveNote: (title: string, body: string) => void
 }
 type Preview = {
+  agent?: Target[]
   brief?: Brief
   verify?: boolean
   choice: ResearchChoice
@@ -226,7 +229,7 @@ export function ResearchDock({
     const box = log.current
     const last = box.querySelector<HTMLElement>('.rs-turn:last-of-type')
     box.scrollTop = review || base ? 0 : pending ? box.scrollHeight : last?.offsetTop || 0
-  }, [review, pending, expanded, turns, chat, base])
+  }, [!!review, pending, expanded, turns, chat, base])
   useEffect(() => {
     const box = command.current
     if (!box) return
@@ -362,22 +365,31 @@ export function ResearchDock({
       if (outgoing.length > 4000) throw Error('Shorten your brief before sending.')
       preview(undefined)
       const { research, choice: override } = review
-      const { answer, links, issues } =
-        openAI && (override || research.web || research.visuals.length || research.board)
-          ? await gather(
+      const result =
+        review.agent && openAI
+          ? await investigate(
               { ...review.input, prompt: outgoing, research },
-              review.extra,
+              review.agent,
               action.signal,
               status,
               (input, signal) => requestResearch(input, signal, override || undefined),
-              review.verify,
             )
-          : {
-              answer: await requestChat({ ...review.input, prompt: outgoing }, action.signal),
-              links: [],
-              issues: [],
-            }
+          : openAI && (override || research.web || research.visuals.length || research.board)
+            ? await gather(
+                { ...review.input, prompt: outgoing, research },
+                review.extra,
+                action.signal,
+                status,
+                (input, signal) => requestResearch(input, signal, override || undefined),
+                review.verify,
+              )
+            : {
+                answer: await requestChat({ ...review.input, prompt: outgoing }, action.signal),
+                links: [],
+                issues: [],
+              }
       if (action.signal.aborted) return
+      const { answer, links, issues } = result
       if (review.refining) {
         const { base, follow, cards } = review.refining
         const result = resolveRevision(
@@ -403,6 +415,7 @@ export function ResearchDock({
       const next = appendExchange(turns, {
         question: review.input.prompt,
         brief: review.brief,
+        agent: 'agent' in result ? (result.agent as Exchange['agent']) : undefined,
         issues,
         answer,
         model: review.label,
@@ -678,6 +691,74 @@ export function ResearchDock({
                           onChange={(brief) => preview({ ...review, brief })}
                         />
                         {review.research.web && (
+                          <div className="agentChoice">
+                            <label className="rsVerify">
+                              <input
+                                aria-label="Research agent"
+                                type="checkbox"
+                                disabled={
+                                  !!(
+                                    review.input.context ||
+                                    review.input.history.length ||
+                                    review.research.visuals.length
+                                  )
+                                }
+                                checked={!!review.agent}
+                                onChange={(e) =>
+                                  preview({
+                                    ...review,
+                                    agent: e.target.checked ? [...formats] : undefined,
+                                    verify: false,
+                                  })
+                                }
+                              />
+                              <strong>Research agent</strong>
+                            </label>
+                            {review.input.context ||
+                            review.input.history.length ||
+                            review.research.visuals.length ? (
+                              <p>
+                                Public briefs only. Go back, select No cards, clear any snapshots and
+                                turn off memory.
+                              </p>
+                            ) : (
+                              <p>
+                                Gather evidence, check claims in a separate search and write from those
+                                sources. Only your brief and the public results are used. This may take
+                                several minutes.
+                              </p>
+                            )}
+                            {review.agent && (
+                              <>
+                                <div className="rs-extra">
+                                  <span>Find media</span>
+                                  {formats.map((k) => (
+                                    <button
+                                      key={k}
+                                      type="button"
+                                      aria-pressed={review.agent!.includes(k)}
+                                      onClick={() =>
+                                        preview({
+                                          ...review,
+                                          agent: review.agent!.includes(k)
+                                            ? review.agent!.filter((x) => x !== k)
+                                            : [...review.agent!, k],
+                                        })
+                                      }
+                                    >
+                                      {k}
+                                    </button>
+                                  ))}
+                                </div>
+                                <p>
+                                  One search per selected format with fewer than two sources. Check every
+                                  claim and media licence before use.
+                                </p>
+                              </>
+                            )}
+                          </div>
+                        )}
+                        {review.research.web && !review.agent && (
                           <label className="rsVerify">
                             <input
                               type="checkbox"
@@ -698,9 +779,13 @@ export function ResearchDock({
                           </p>
                         )}
                         <div className="requestCount">
-                          Up to {1 + review.extra.length + Number(!!review.verify)} paid{' '}
-                          {review.extra.length || review.verify ? 'requests' : 'request'} · Preview
-                          before adding pages
+                          Up to{' '}
+                          {review.agent
+                            ? 3 + review.agent.length
+                            : 1 + review.extra.length + Number(!!review.verify)}{' '}
+                          paid{' '}
+                          {review.agent || review.extra.length || review.verify ? 'requests' : 'request'}{' '}
+                          · Preview before adding pages
                         </div>
                       </>
                     )}
@@ -716,7 +801,7 @@ export function ResearchDock({
                         search providers. Additional charges may apply.
                       </p>
                     )}
-                    {review.extra.length > 0 && (
+                    {!review.agent && review.extra.length > 0 && (
                       <p>
                         For each missing format ({review.extra.join(', ')}), a separate OpenAI web search
                         uses your brief without additional card text, history or snapshots.
@@ -795,7 +880,7 @@ export function ResearchDock({
                           Ask about your cards or develop a story angle. You can review the text before
                           sending.{' '}
                           {openAI
-                            ? 'Build board suggests an editable brief. Review the results before adding pages.'
+                            ? 'Choose Build board for an editable brief. Turn on Research agent in the review for a multi-step public search.'
                             : 'Connect OpenAI for live web search and visual analysis.'}
                         </div>
                         <div className="rs-options">
@@ -840,6 +925,7 @@ export function ResearchDock({
                           {!!turn.links?.length && ' · ' + countSources({ links: turn.links })}
                           {turn.revision ? ' · Revision ' + turn.revision : ''}
                         </div>
+                        {turn.agent && <AgentLog report={turn.agent} links={turn.links || []} />}
                         {turn.brief && (
                           <details>
                             <summary>Research brief</summary>

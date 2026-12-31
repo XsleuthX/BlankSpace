@@ -194,7 +194,9 @@ function study(turn: Exchange) {
   if (unresolved.length) issues.push('Unknown references ' + unresolved.join(' '))
   const links = (turn.links || []).filter((_, i) => refs.includes('[W' + (i + 1) + ']'))
   const pieces = rows.flatMap(fragments)
-  const gaps = pieces.filter((p) => !isQuestion(p.title) && !refIds(p.body).some((k) => valid(turn, k)))
+  const gaps = pieces.filter(
+    (p) => !isQuestion(p.title) && !isQuestion(p.sub) && !refIds(p.body).some((k) => valid(turn, k)),
+  )
   if (gaps.length) issues.push(gaps.length + ' notes have no direct citation.')
   if (pieces.length > 180)
     throw Error('Too many sections to preview. Refine this reply into fewer topics.')
@@ -229,6 +231,16 @@ function detail(turn: Exchange, d: Study, part: Piece[], name: string, offset: n
     tags: ['Research brief'],
     meta: {
       researchRoot: true,
+      ...(turn.agent
+        ? {
+            researchRun: {
+              requests: turn.agent.requests,
+              stages: turn.agent.stages,
+              targets: turn.agent.targets,
+              coverage: turn.agent.coverage,
+            },
+          }
+        : {}),
       model: turn.model,
       date: turn.date,
       summary: coverage(d.links),
@@ -397,6 +409,7 @@ function overview(
     const seq = offset + i
     const group = d.pieces.filter((p) => p.chapter === r.chapter)
     const first = group.find((p) => p.body.length > 45) || group[0]
+    const cue = turn.agent && group.find((p) => /picture|illustration|visual cue|画面|镜头/i.test(p.sub))
     const excerpt = plain(first.body)
     const opening = excerpt.match(/^.{52,165}[.!?。！？][”’"]?(?=\s|$)/)?.[0]
     const dest = pages.find((p) => p.cards.some((c) => c.meta?.researchChapter === r.chapter))
@@ -419,7 +432,7 @@ function overview(
     panels.push(g)
     const c = card({
       title: short(r.title, 66),
-      body: opening || short(excerpt, 158),
+      body: cue ? short(excerpt, 108) : opening || short(excerpt, 158),
       w: 394,
       h: 364,
       x: g.x + 21,
@@ -430,6 +443,7 @@ function overview(
       end: r.end,
       meta: {
         researchScene: true,
+        ...(cue ? { pictureCue: short(plain(cue.body), 66) } : {}),
         sequence: seq + 1,
         total: d.timed.length || d.chapters.length,
         clock: r.time || '',
@@ -484,6 +498,8 @@ export function researchPlan(turn: Exchange) {
   }
   return {
     pages,
+    agent: turn.agent,
+    allLinks: turn.links || [],
     issues: d.issues,
     chapters: d.chapters,
     scenes: d.timed.length,

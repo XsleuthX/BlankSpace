@@ -1,3 +1,4 @@
+import { AgentLog } from './AgentLog'
 import { topicName } from './ResearchCards'
 import { useState } from 'react'
 import { Check, ChevronRight, FileSearch, Globe2, Layers, Play, X } from 'lucide-react'
@@ -87,6 +88,7 @@ export function BoardReview({ plan, cancel, approve, refine, pending, error }: R
             </span>
           ))}
         </div>
+        {plan.agent&&<AgentLog report={plan.agent} links={plan.allLinks}/>}
         {issues.map((issue, i) => (
           <p className="planIssue" key={i}>
             {issue}

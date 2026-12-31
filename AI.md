@@ -56,6 +56,17 @@ Connect a personal OpenAI API key. The **Research model** menu applies to resear
 
 Sol and Astra use medium reasoning effort and a 14,000-token output ceiling. Check [API pricing](https://openai.com/api/pricing/) before sending. An interrupted or unsuccessful request may incur charges. One model handles each reviewed request. The optional searches for missing formats use the same model. Model comparisons are limited to automated tests.
 
+### Multi-stage public research
+
+The opt-in **Research agent** works on public briefs. It rejects attached context, past messages and images. Any details typed into the question or the editable brief go to the provider and may inform search queries. Use the regular research mode for working with private attachments.
+
+1. Gather evidence from web citations. Run a separate search to check findings and look for corrections.
+2. Search for each selected media format with fewer than two recognised sources. The log records misses and skips. Each media search uses the brief alone.
+3. Write the final result with web tools off, using numbered references to the collected material. Reject unknown reference numbers. Identify gaps in source coverage and check scene times, narration and picture cues locally.
+4. Open **Research log** and **Evidence review** in the preview. Inspect the actual sources and discrepancies. Add the proposed pages or return to chat. The log counts requests and elapsed seconds per stage, not web tool calls or billed cost.
+
+This mode permits up to six requests. A check by the same model can share the original draft’s errors. No item is automatically marked verified.
+
 ### Web search, visual evidence and new pages
 
 1. Choose OpenAI with a model that supports Responses, web search and image input. The ordinary chat connection test exercises a different endpoint. Claude and DeepSeek keep their text chat and workflow features.

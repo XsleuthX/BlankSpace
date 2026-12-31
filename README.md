@@ -1,10 +1,18 @@
-# BlankSpace 2.9.0 · Research briefs and story maps
+# BlankSpace 3.0.0 · Research agent
 
 [Open BlankSpace on Render](https://blankspace-studio.onrender.com/)
 
 BlankSpace is a local-first research canvas for video teams. Arrange interviews, questions, sources and visual references on one board. Switch between Canvas, Mind map, Table, Mood board and Workflow to work with the same cards.
 
 **First visit?** Choose **+ → Newsroom demo** to open a separate board with all 17 card types. Try the [17-card field test](USABILITY.md) to follow a story from source material to an edit.
+
+## Research agent
+
+Connect OpenAI in Settings. In Research, select **No cards**, switch memory off and leave snapshots empty. Choose **Build board** with **Web** on. Type a question, open the request review and enable **Research agent**. Edit the suggested brief and select the media types worth finding. Confirm the displayed request budget to begin.
+
+The agent uses a separate web search to check initial findings against current records and seek contradictory evidence. It looks for selected media, then drafts from those collected sources. A full run takes up to six paid requests including up to three searches for media. Model and web tool charges vary. Cancel stops remaining requests. An earlier request may still be billed.
+
+Review the **Research log** before adding pages. It lists stage outcomes, original evidence, claim checks and scene coverage. A cited claim still needs editorial review. When a source search fails, the log identifies the gap. If final writing fails, review the original findings. Media links are leads and require availability and rights checks. The app saves chat locally. Exported projects contain the board and a short run summary, excluding the private research log and API key.
 
 ## Choose a research model
 
@@ -18,7 +26,7 @@ Open **Research → Try Bishan Park board** to explore a curated example on a ne
 2. Give the place, question, time period and kinds of evidence you need. For example, “How does Bishan–Ang Mo Kio Park handle stormwater? Compare PUB’s design claims with independent measurements. Find a report, a photo and historical footage. List the questions we still need to ask.”
 3. Select any missing formats to search for with **PDF**, **Image** or **YouTube**. On **Review before sending**, edit the assignment, audience, depth, visuals and evidence priorities. The suggested brief is generated locally from your question.
 4. Optionally choose **Check updates in a second web search**. This looks for corrections, newer statements and conflicting evidence. Treat its findings as leads. Check the dates and claims against the originals. With cards, memory or attachments, this search gets the brief alone. Otherwise it can also check the first draft.
-5. Check the request count before sending. A board uses one initial request, up to one additional search per requested missing format and one optional update check. At most five requests can run. Model and web tool usage can incur charges. Cancel stops subsequent searches. Earlier requests may still be billed.
+5. Check the request count before sending. A board uses one initial request, up to one additional search per requested missing format and one optional update check. With Research agent off, at most five requests can run. Model and web tool usage can incur charges. Cancel stops subsequent searches. Earlier requests may still be billed.
 6. Check **Evidence review** and the proposed pages. Use **Refine first** for a revision or **Add pages** to save. **Back** leaves the response in chat. **Preview board** on a saved response repeats the layout step locally.
 7. Longer replies open on an overview. Timed chapters get a story map. Use **Open notes** to inspect the evidence and **Topics → Back to overview** to return. Use the page list for supporting materials, reporting questions and continuation pages. Short replies can fit on one page.
 8. Follow a finding’s wire to its source. Repeated links share a card on the same page. Only provider citations create web source cards. A citation alone cannot establish relevance, accuracy, availability or permission. Mark a source **Useful**, **Off topic** or **Disputed** as you check it. For PDF review status, edit the card.

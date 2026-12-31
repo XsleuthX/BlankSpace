@@ -4,7 +4,7 @@ import { resource, coverage } from './researchSources'
 import type { ResearchAnswer, ResearchInput } from './personal.mjs'
 export const formats = ['PDF', 'Image', 'YouTube'] as const
 export type Target = (typeof formats)[number]
-const goals = {
+export const goals = {
   PDF: 'Search filetype:pdf for directly relevant original reports, studies or technical papers. Cite the direct publisher PDF, not a portal or search page. Identify the issuer, date and relevant page if available.',
   Image:
     'Search site:commons.wikimedia.org/wiki/File: for directly relevant photographic evidence. Cite the actual Commons File: page for a JPG or PNG, not a gallery, map category or article. Identify the creator if available. Do not claim rights clearance.',
