@@ -66,7 +66,7 @@ test('Whole-project files preserve card types, lock and style fields, page order
     ['map', 'mood'],
   )
   assert.notEqual(r.pages[0].board.id, a.id)
-  assert.equal(r.pages[0].board.cards.length, 17)
+  assert.equal(r.pages[0].board.cards.length, 20)
   assert.deepEqual(
     r.pages[1].board.edges,
     b.edges.map((e) => ({ ...e, c1: undefined, c2: undefined, label: '' })),

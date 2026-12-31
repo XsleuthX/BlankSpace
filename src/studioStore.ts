@@ -1,4 +1,11 @@
-import { currentProject, reconcile, type Library, type BoardInfo, type ChangeSet } from './workspace'
+import {
+  currentProject,
+  indexRuns,
+  reconcile,
+  type Library,
+  type BoardInfo,
+  type ChangeSet,
+} from './workspace'
 import { promisifyRequest, createStore, get, set, keys, getMany } from 'idb-keyval'
 import { uid, type View, type Board, type Card } from './model'
 import type { Exchange } from './conversation'
@@ -14,7 +21,18 @@ export async function loadLibrary() {
   const [saved, last] = await getMany<Library | string>([catalogKey, 'active'], store())
   const ids = (await keys<string>(store())).filter((id) => id.startsWith('info/'))
   const records = (await getMany<BoardInfo>(ids, store())).filter((row): row is BoardInfo => !!row)
-  return reconcile(saved as Library | undefined, records, last as string | undefined)
+  const lib = reconcile(saved as Library | undefined, records, last as string | undefined)
+  for (const p of lib.projects)
+    if (p.pages.some((t) => !t.run && /^Story map|^故事地图/i.test(t.name))) {
+      indexRuns(
+        p,
+        await getMany<Board>(
+          p.pages.filter((t) => !t.run).map((t) => 'board/' + t.id),
+          store(),
+        ),
+      )
+    }
+  return lib
 }
 export function useTemporaryStorage() {
   sessionOnly = true
@@ -62,6 +80,7 @@ export async function writeChanges(change: ChangeSet, onlyView?: View) {
   const expected = library.revision - (onlyView ? 0 : 1)
   const transient = writes.filter((b) => temporary(b.cards))
   if (sessionOnly) {
+    if (change.chat) temporaryChats.set(change.chat.id, change.chat.turns)
     for (const id of temporaryChats.keys())
       if (!library.projects.some((p) => p.id === id)) temporaryChats.delete(id)
     for (const b of writes) memoryBoards.set(b.id, b)
@@ -71,7 +90,11 @@ export async function writeChanges(change: ChangeSet, onlyView?: View) {
   const active = currentProject(library).activePage
   const views = onlyView
     ? null
-    : new Map(library.projects.flatMap((p) => p.pages.map((page) => [page.id, page.view] as const)))
+    : new Map(
+        library.projects.flatMap((p) =>
+          [...p.pages, ...(p.trash || [])].map((page) => [page.id, page.view] as const),
+        ),
+      )
   await store()('readwrite', async (db) => {
     const tx = db.transaction
     const done = promisifyRequest(tx)
@@ -87,8 +110,10 @@ export async function writeChanges(change: ChangeSet, onlyView?: View) {
         }
         if (!onlyView) {
           db.put(library, catalogKey)
+          if (change.chat) db.put(change.chat.turns, 'chat/' + change.chat.id)
           const ids = new Set(library.projects.map((p) => p.id))
-          for (const old of read.result?.projects ?? []) if (!ids.has(old.id)) db.delete('chat/' + old.id)
+          for (const old of read.result?.projects ?? [])
+            if (!ids.has(old.id)) db.delete('chat/' + old.id)
         }
         for (const b of writes) {
           const { id, title, updated, cards } = b

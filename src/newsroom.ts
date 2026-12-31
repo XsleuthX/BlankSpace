@@ -1,3 +1,4 @@
+import {creativeDefaults} from './creative'
 import { type Card, type Kind, fresh, uid, card, type Board } from './model'
 
 // One fictional feature, with a local example of every editable card type.
@@ -142,6 +143,10 @@ export function newsroom(): Board {
     translation: '末班车缓缓驶离，街角的小店才刚刚苏醒。',
     meta: { storyRole: 'Voiceover' },
   })
+  const palette=add('palette','Palette',0,2050,{...creativeDefaults('palette'),title:'Night shift'})
+  const data=add('data','Sample orders',440,2050,{...creativeDefaults('data'),body:'Time,Orders\n21:00,18\n22:00,36\n23:00,42'})
+  const plot=add('chart','Orders by hour',920,2050,{...creativeDefaults('chart'),title:'Orders by hour'})
+  link(palette,plot);link(data,plot)
   link(quote, claim, 'Supports')
   link(doc, claim, 'Check')
   link(scene, shot)

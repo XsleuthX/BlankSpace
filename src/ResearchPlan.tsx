@@ -57,12 +57,27 @@ export type BoardPlan = ReturnType<typeof researchPlan>
 type ReviewProps = {
   plan: BoardPlan
   cancel: () => void
-  approve: () => void
+  revision?: number
+  canReplace?: boolean
+  defaultName: string
+  approve: (destination: 'new' | 'append' | 'replace', name: string) => void
   refine?: () => void
   pending: boolean
   error: string
 }
-export function BoardReview({ plan, cancel, approve, refine, pending, error }: ReviewProps) {
+export function BoardReview({
+  plan,
+  cancel,
+  approve,
+  refine,
+  pending,
+  error,
+  revision,
+  canReplace,
+  defaultName,
+}: ReviewProps) {
+  const [dest, to] = useState<'new' | 'append' | 'replace'>(revision && revision > 1 ? 'new' : 'append')
+  const [name, setName] = useState(defaultName)
   const [selected, pick] = useState(0)
   const { pages, scenes, links, issues } = plan
   const board = pages[selected]
@@ -77,6 +92,31 @@ export function BoardReview({ plan, cancel, approve, refine, pending, error }: R
         </button>
       </header>
       <div className="planBody">
+        {revision && revision > 1 ? (
+          <div className="creativeFields">
+            <label>
+              Save revision to
+              <select value={dest} onChange={(e) => to(e.target.value as typeof dest)}>
+                <option value="new">New project</option>
+                <option value="append">Current project · append pages</option>
+                {canReplace && <option value="replace">Replace previous research</option>}
+              </select>
+            </label>
+            {dest === 'new' && (
+              <label>
+                Revision project name
+                <input value={name} onChange={(e) => setName(e.target.value)} />
+              </label>
+            )}
+            <small>
+              {dest === 'replace'
+                ? 'The previous pages, including manual edits, will move to Trash.'
+                : dest === 'new'
+                  ? 'Grouped with the original project. Only this research thread follows.'
+                  : 'Keep both sets of pages in this project.'}
+            </small>
+          </div>
+        ) : null}
         <div className="planNumbers">
           {pages.length} {pages.length === 1 ? 'page' : 'pages'} · {total} cards
           {scenes ? ' · ' + scenes + ' timed scenes' : ''}
@@ -88,7 +128,7 @@ export function BoardReview({ plan, cancel, approve, refine, pending, error }: R
             </span>
           ))}
         </div>
-        {plan.agent&&<AgentLog report={plan.agent} links={plan.allLinks}/>}
+        {plan.agent && <AgentLog report={plan.agent} links={plan.allLinks} />}
         {issues.map((issue, i) => (
           <p className="planIssue" key={i}>
             {issue}
@@ -151,10 +191,7 @@ export function BoardReview({ plan, cancel, approve, refine, pending, error }: R
                 ))}
             </details>
           ))}
-        <p>
-          Approval adds new pages to this project. Existing pages and manual edits stay intact. Media
-          previews can load from external sites.
-        </p>
+        <p>Media previews can load from external sites.</p>
       </div>
       {error && (
         <div className="rs-alert" role="alert">
@@ -170,9 +207,19 @@ export function BoardReview({ plan, cancel, approve, refine, pending, error }: R
             Refine first
           </button>
         )}
-        <button disabled={pending} className="primary" onClick={approve}>
+        <button
+          disabled={pending || (dest === 'new' && !name.trim())}
+          className="primary"
+          onClick={() => approve(dest, name)}
+        >
           <Check size={15} />
-          Add {pages.length === 1 ? 'page' : pages.length + ' pages'}
+          {dest === 'new'
+            ? 'Create revision'
+            : dest === 'replace'
+              ? 'Back up & replace'
+              : pages.length === 1
+                ? 'Add page'
+                : 'Add ' + pages.length + ' pages'}
         </button>
       </footer>
     </section>

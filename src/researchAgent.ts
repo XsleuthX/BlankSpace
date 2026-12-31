@@ -388,7 +388,11 @@ export async function investigate(
           return fresh.has(recordKey(l)) && bestScene(l, nextScenes, description) ? mark : ''
         })
     }
-    const final = await reconcile(answer, approvedFrames, links, step, issues, zh)
+    const final = await reconcile(answer, approvedFrames, links, step, issues, zh, {
+      prior,
+      fresh,
+      remaining: () => approved - requests,
+    })
     answer = final.answer
     findings = final.findings
     Object.assign(frames, final.frames)
@@ -495,6 +499,10 @@ export async function investigate(
   const keptRecords = new Set(used.map(recordKey))
   const kept = [...previousRecords].filter((k) => keptRecords.has(k)).length
   const pacing = pace(answer)
+  if (Object.values(pacing).some((p) => p.voice < 0))
+    issues.push(
+      'Planned interviews, pauses and demonstrations exceed a scene duration. Check the timing before recording.',
+    )
   const over = Object.values(pacing).filter((p) => p.over)
   if (over.length)
     issues.push(over.length + ' scenes run long after production holds. See Script for trim targets.')

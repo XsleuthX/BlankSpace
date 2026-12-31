@@ -3,6 +3,9 @@ import { OptionsTarget } from './OtherOptions'
 import { useState, useEffect } from 'react'
 import { linkFields, isMedia, borrowedMedia } from './capture'
 import { TimelineEditor } from './Timeline.tsx'
+import { chartFromFrame } from './creative'
+import { ImageStudio } from './ImageStudio'
+import { PaletteEditor, DataEditor } from './Creative'
 import { NodeFields } from './NodeFields'
 import { NoteEditor, ReadSource } from './Notes'
 import { GroupFields, Membership } from './GroupFields'
@@ -298,8 +301,16 @@ export function Inspector({
             />
           </label>
 
+          {chartFromFrame(c) && (
+            <button onClick={() => action('Copy research chart', c.id)}>Create editable chart</button>
+          )}
+          {c.kind === 'image' && <ImageStudio c={c} b={b} change={change} action={action} />}
           <OptionsTarget.Provider value={drawer}>
-            {c.kind === 'timeline' ? (
+            {c.kind === 'palette' ? (
+              <PaletteEditor c={c} b={b} change={change} action={action} />
+            ) : c.kind === 'chart' || c.kind === 'data' ? (
+              <DataEditor c={c} b={b} change={change} action={action} />
+            ) : c.kind === 'timeline' ? (
               <TimelineEditor c={c} b={b} change={change} action={action} />
             ) : isFrame(c) ? (
               <GroupFields c={c} b={b} change={change} action={action} />

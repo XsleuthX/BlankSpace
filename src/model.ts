@@ -1,5 +1,6 @@
 import type { Route } from './wires'
 export type Kind =
+ | 'palette' | 'chart' | 'data'
   | 'note'
   | 'source'
   | 'image'
@@ -104,7 +105,7 @@ export const fresh = (title = 'Untitled board'): Board => ({
   version: 2,
   updated: Date.now(),
 })
-export const kinds: Kind[] = [
+export const kinds: Kind[] = ['palette','chart','data',
   'note',
   'question',
   'claim',

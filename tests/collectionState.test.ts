@@ -43,7 +43,7 @@ test('Visuals excludes text, audio, empty media cards and simple sources but inc
     card({ kind: 'audio', mediaType: 'audio', assetId: 'track' }),
   ])
     assert.equal(matchesFilter(item, 'visual'), false)
-  assert.equal(names('visual').length, 5)
+  assert.equal(names('visual').length, 7)
   assert.ok(
     matchesFilter(
       card({ kind: 'clip', mediaType: 'video', url: 'https://example.org/show.mp4' }),

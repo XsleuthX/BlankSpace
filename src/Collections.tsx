@@ -1,3 +1,5 @@
+import {Plot} from './Creative'
+import {linked as creativeLinks} from './creative'
 import { appearanceProps } from './cardStyle'
 import {
   useEffect,
@@ -61,7 +63,7 @@ import {
 import './collections.css'
 
 type Props = {
-  boardId: string
+  edges:import('./model').Edge[];boardId: string
   view: Collection
   cards: Card[]
   all: Card[]
@@ -119,7 +121,7 @@ export function Collections(props: Props) {
   return <CollectionView key={collectionKey(props.boardId, props.view)} {...props} />
 }
 
-function CollectionView({
+function CollectionView({edges,
   boardId,
   view,
   cards,
@@ -510,6 +512,7 @@ function CollectionView({
   }
   function preview(row: Item) {
     const { c } = row
+    if (mood&&c.kind==='chart')return <div className='plotPreview'><Plot c={c} inputs={creativeLinks(c,{cards:all,edges})}/></div>
     if (hasAsset(c))
       return (
         <div className={mood ? 'bc-media' : 'bc-thumb'} onClick={(e) => e.stopPropagation()}>

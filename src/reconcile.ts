@@ -90,6 +90,7 @@ export async function reconcile(
   step: Step,
   issues: string[],
   zh: boolean,
+  reuse?: { prior?: import('./conversation').Exchange; fresh: Set<string>; remaining: () => number },
 ) {
   const passages: import('./editorial').Passage[] = []
   const findings = claimsFor(answer, drafts, passages)
@@ -133,13 +134,61 @@ export async function reconcile(
       q.reason = 'Production direction · classified locally, no web check.'
     }
   const ordered = findings
-    .filter((q) => !q.local)
+    .filter((q) => {
+      if (q.local) return false
+      // Reuse only exact, recent, single-page historical evidence rediscovered this run.
+      const prior = reuse?.prior,
+        doc = links[q.refs[0] - 1]
+      if (
+        !prior ||
+        !doc ||
+        q.refs.length !== 1 ||
+        q.graphic ||
+        resource(doc)?.format !== 'PDF' ||
+        !/#page=\d+$/i.test(doc.url) ||
+        !reuse?.fresh.has(recordKey(doc)) ||
+        !/\b(?:19\d\d|20[01]\d)\b/.test(q.text) ||
+        /\b(?:now|current|today|must|should|never|latest|update|still|contact|advice)\b/i.test(q.text)
+      )
+        return true
+      const old = prior.agent?.findings?.find(
+        (p) =>
+          p.text === q.text &&
+          p.role === q.role &&
+          p.status === 'Match' &&
+          !p.graphic &&
+          !p.pageIssue &&
+          p.refs.length === 1 &&
+          p.checkedAt &&
+          Date.now() - p.checkedAt >= 0 &&
+          Date.now() - p.checkedAt < 1800000 &&
+          prior.links?.[p.refs[0] - 1]?.url === doc.url &&
+          ids(p.reason).length === 1 &&
+          ids(p.reason)[0] === p.refs[0],
+      )
+      if (!old) return true
+      Object.assign(q, {
+        reused: true,
+        checkedAt: old.checkedAt,
+        status: 'Match',
+        reason: 'Recent check · ' + old.reason.replace(/\[W\d+\]/g, ref(q.refs[0])),
+      })
+      return false
+    })
     .sort((a, b) => a.chapter - b.chapter || Number(!!b.graphic) - Number(!!a.graphic))
   const directory = (group: Finding[]) =>
     [...new Set(group.flatMap((q) => q.refs))].map((n) => 'R' + n + ' ' + links[n - 1]?.url).join('\n')
   async function audit(items: Finding[], label: string) {
     const gaps: Finding[] = []
-    const groups = batches(items)
+    const groups = batches(
+      items,
+      label === 'Recheck changes' &&
+        items.length > 16 &&
+        items.length <= 48 &&
+        (reuse?.remaining() || 0) >= 2
+        ? Math.ceil(items.length / 2)
+        : 48,
+    )
     const tail = groups.at(-1)
     if (tail && groups.length > 1 && tail.length < 10) {
       const prev = groups[groups.length - 2]
@@ -332,6 +381,7 @@ export async function reconcile(
     issues.push(
       'Recording hold. Resolve unplaced conflicts ' + unplaced.map((q) => q.id).join(', ') + '.',
     )
+  for (const q of findings) if (q.status === 'Match' && !q.reused) q.checkedAt = Date.now()
   const missing = findings.filter((q) =>
     /No (graphic )?check returned|Duplicate review rows/.test(q.reason),
   ).length

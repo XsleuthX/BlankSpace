@@ -128,7 +128,7 @@ export function borrowedMedia(c: Card, src: Card): Partial<Card> {
   }
 }
 export function attachedFields(c: Card, n: Card): Partial<Card> {
-  const { duration, width, height, assetName, sourceId, posterId, ...keep } = c.meta || {}
+  const { duration, width, height, assetName, sourceId, posterId, provenance, sourcePage, credit, licence, model, generatedAt, prompt, researchSource, ...keep } = c.meta || {}
   const title = c.title && c.title !== assetName ? c.title : n.title
   const resize = n.mediaType === 'video' || n.mediaType === 'audio'
   return {

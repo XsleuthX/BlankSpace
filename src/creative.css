@@ -1,0 +1,183 @@
+.creativeFields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  margin: 8px 0 16px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.creativeFields :is(input:not([type='checkbox']), select, textarea) {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+  color: inherit;
+  padding: 8px;
+  max-width: 100%;
+  min-width: 0;
+  width: 100%;
+  line-height: 1.35;
+}
+.creativeFields textarea {
+  min-height: 85px;
+  resize: vertical;
+}
+.creativeFields pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.creativeFields img {
+  max-width: 100%;
+  max-height: 130px;
+  border-radius: 5px;
+}
+.creativeFields summary {
+  font-weight: 600;
+  cursor: pointer;
+  color: var(--accent);
+  padding: 8px 0;
+}
+.creativeFields details {
+  border-top: 1px solid var(--line);
+  min-width: 0;
+}
+.creativeFields details > * {
+  margin: 4px 0;
+}
+.creativeFields small {
+  color: var(--muted);
+  display: block;
+  line-height: 1.5;
+}
+.creativeFields [role='alert'] {
+  color: #b64636;
+}
+.creativeFields button:not(.primary) {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 7px;
+  font-size: 12px;
+  min-height: 32px;
+}
+.creativeFields button:hover {
+  border-color: var(--accent);
+}
+.creativeFields .line35,
+.swatches35 {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-items: center;
+}
+.creativeFields .line35 > input:not([type='checkbox']),
+.creativeFields .line35 > select {
+  flex: 1 1 46px;
+  width: 46px;
+}
+.creativeFields .line35 input[type='color'] {
+  height: 40px;
+  cursor: pointer;
+  padding: 3px;
+}
+.creativeFields .line35 input[type='checkbox'] {
+  width: 17px;
+  height: 17px;
+}
+.creativeFields .swatches35 button {
+  min-width: 34px;
+  flex: 1;
+  min-height: 48px;
+}
+.creativeFields button[aria-pressed='true'] {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.grid35 {
+  overflow: auto;
+  max-height: 260px;
+}
+.grid35 td {
+  min-width: 84px;
+  padding: 1px;
+}
+.grid35 td:last-child {
+  min-width: 26px;
+}
+.grid35 tr:first-child input {
+  font-weight: 700;
+  background: var(--tint);
+}
+.grid35 input {
+  font-size: 12px;
+}
+.plotWrap,
+.plot35,
+.swatchCard,
+.dataFace {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  position: relative;
+  overflow: hidden;
+}
+.plotWrap {
+  background: #fff;
+  color: #182833;
+  border-radius: 9px;
+}
+.plotWrap > small {
+  position: absolute;
+  inset: 12px;
+}
+.plotPreview {
+  height: 188px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.swatchCard,
+.dataFace {
+  display: flex;
+  flex-direction: column;
+  padding: 14px;
+  gap: 10px;
+}
+.swatchCard > div,
+.swatchCard > div > div {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+  min-width: 0;
+  gap: 4px;
+  overflow: hidden;
+}
+.swatchCard > div > div {
+  flex-direction: column;
+}
+.swatchCard i {
+  flex: 1;
+  min-height: 20px;
+  border-radius: 6px;
+}
+.swatchCard small {
+  font-size: 11px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.dataFace td {
+  padding: 6px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.dataFace tr:first-child {
+  font-weight: bold;
+  background: var(--tint);
+}
+.origin35 {
+  border-radius: 5px;
+  font-size: 10px;
+  display: block;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}

@@ -91,7 +91,9 @@ function validateServer({ base, token }: Server) {
     !/^\/[a-zA-Z0-9._/-]*$/.test(url.pathname) ||
     /(^|\.)(openai\.com|anthropic\.com|deepseek\.com)$/.test(url.hostname)
   )
-    throw Error('Use the HTTPS address of your BlankSpace server, without credentials or query parameters.')
+    throw Error(
+      'Use the HTTPS address of your BlankSpace server, without credentials or query parameters.',
+    )
   if (!/^[A-Za-z0-9._~-]{32,256}$/.test(token.trim()) || /^sk-/i.test(token.trim()))
     throw Error('Enter the separate BlankSpace access token. Never enter a provider API key here.')
   return { base: url.href.replace(/\/+$/, ''), token: token.trim() }
@@ -132,7 +134,7 @@ async function sendJSON(
   secret: string,
   ownKey: boolean,
   signal?: AbortSignal,
-  timeoutMs=97000,
+  timeoutMs = 97000,
 ) {
   const cancel = new AbortController()
   const stop = () => cancel.abort()
@@ -263,7 +265,10 @@ async function personalAnswer(
   request:
     | { kind: 'chat'; input: ChatInput }
     | { kind: 'research'; input: ResearchInput }
-    | { kind: 'plan'; input: { prompt: string; context: Pick<Card, 'id' | 'title' | 'body' | 'kind'>[] } },
+    | {
+        kind: 'plan'
+        input: { prompt: string; context: Pick<Card, 'id' | 'title' | 'body' | 'kind'>[] }
+      },
   signal?: AbortSignal,
 ) {
   const { id, key, model, local } = connection
@@ -283,13 +288,22 @@ async function personalAnswer(
       key,
       true,
       signal,
-      kind==='research' && Object.hasOwn(researchModels,model) ? 250000 : undefined,
+      kind === 'research' && Object.hasOwn(researchModels, model) ? 250000 : undefined,
     )
   }
   const credentials = { id, key, model }
   if (request.kind === 'research') {
     const { headers, payload } = researchRequest(credentials, request.input)
-    const data = await sendJSON(researchURL, headers, payload, 'direct', key, true, signal, Object.hasOwn(researchModels,model) ? 240000 : undefined)
+    const data = await sendJSON(
+      researchURL,
+      headers,
+      payload,
+      'direct',
+      key,
+      true,
+      signal,
+      Object.hasOwn(researchModels, model) ? 240000 : undefined,
+    )
     return researchAnswer(data, request.input.research.web)
   }
   const { headers, payload } =
@@ -379,18 +393,26 @@ function chatContent(input: ChatInput) {
     throw Error('Use up to 16 recent messages totalling 24,000 characters.')
   return { prompt, context, history: history.map(({ role, content }) => ({ role, content })) }
 }
-export async function requestResearch(input: ResearchInput, signal?: AbortSignal, override?: ResearchModel): Promise<ResearchAnswer> {
+export async function requestResearch(
+  input: ResearchInput,
+  signal?: AbortSignal,
+  override?: ResearchModel,
+): Promise<ResearchAnswer> {
   const selected = active
   if (selected?.id !== 'openai' || !validResearch(input.research))
     throw Error('Connect OpenAI and check the chosen visuals.')
   checkAbort(signal)
-  if (override !== undefined && (!selected.personal || !Object.hasOwn(researchModels,override)))
+  if (override !== undefined && (!selected.personal || !Object.hasOwn(researchModels, override)))
     throw Error('Research model selection requires a personal OpenAI connection.')
   const clean = { ...chatContent(input), research: input.research }
   let result
   try {
     result = selected.personal
-      ? await personalAnswer(override ? {...selected,model:override} : selected, { kind: 'research', input: clean }, signal)
+      ? await personalAnswer(
+          override ? { ...selected, model: override } : selected,
+          { kind: 'research', input: clean },
+          signal,
+        )
       : await api(selected, 'research', { provider: 'openai', ...clean }, signal)
   } catch (e) {
     if (e instanceof Error && e.message.includes('Check the provider, model name'))
@@ -407,7 +429,10 @@ export async function requestResearch(input: ResearchInput, signal?: AbortSignal
     links.some((l) => typeof l?.title !== 'string' || typeof l?.url !== 'string' || !web(l.url))
   )
     throw Error('Missing or invalid source references.')
-  return { answer, links: links.map(({ title, url }) => ({ title: title.slice(0, 220), url: web(url) })) }
+  return {
+    answer,
+    links: links.map(({ title, url }) => ({ title: title.slice(0, 220), url: web(url) })),
+  }
 }
 export async function requestChat(input: ChatInput, signal?: AbortSignal): Promise<string> {
   const selected = active
@@ -454,12 +479,84 @@ export async function requestPlan(prompt: string, context: Card[], signal?: Abor
 }
 
 // Assembly uses a separate per-run model. The key never enters a board, window message or prompt.
-export async function storyResponse(payload:object,signal:AbortSignal){
- const selected=active
- if(!selected?.personal||selected.id!=='openai')throw Error('Connect your OpenAI API key to analyse interviews.')
- const key=selected.key
- if(JSON.stringify(payload).includes(JSON.stringify(key).slice(1,-1)))throw Error('Remove the API key from your material first.')
- const data=await sendJSON(researchURL,{'Content-Type':'application/json',Authorization:'Bearer '+key},payload,'direct',key,true,signal,180000)
- checkSelection(selected,signal)
- return data
+export async function storyResponse(payload: object, signal: AbortSignal) {
+  const selected = active
+  if (!selected?.personal || selected.id !== 'openai')
+    throw Error('Connect your OpenAI API key to analyse interviews.')
+  const key = selected.key
+  if (JSON.stringify(payload).includes(JSON.stringify(key).slice(1, -1)))
+    throw Error('Remove the API key from your material first.')
+  const data = await sendJSON(
+    researchURL,
+    { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
+    payload,
+    'direct',
+    key,
+    true,
+    signal,
+    180000,
+  )
+  checkSelection(selected, signal)
+  return data
+}
+
+export async function createPictures(
+  prompt: string,
+  size: string,
+  quality: string,
+  count: number,
+  files: Blob[],
+  signal: AbortSignal,
+) {
+  const selected = active
+  if (!selected?.personal || selected.id !== 'openai')
+    throw Error('Connect a personal OpenAI key first.')
+  if (
+    !prompt.trim() ||
+    prompt.includes(selected.key) ||
+    !['low', 'medium', 'high'].includes(quality) ||
+    !['1024x1024', '1536x1024', '1024x1536', '1536x864', '864x1536'].includes(size) ||
+    ![1, 2, 3].includes(count) ||
+    files.length > 4
+  )
+    throw Error('Check the image settings and prompt.')
+  const wire = { model: 'gpt-image-2.6-flare', prompt, size, quality, n: count, output_format: 'png' }
+  const headers: Record<string, string> = { Authorization: 'Bearer ' + selected.key }
+  const form = new FormData()
+  if (files.length) {
+    for (const [k, v] of Object.entries(wire)) form.set(k, String(v))
+    files.forEach((f, i) => form.append('image[]', f, 'reference-' + i + '.' + f.type.split('/')[1]))
+  } else headers['Content-Type'] = 'application/json'
+  const response = await fetch(
+    files.length
+      ? 'https://api.openai.com/v1/images/edits'
+      : 'https://api.openai.com/v1/images/generations',
+    {
+      method: 'POST',
+      headers,
+      body: files.length ? form : JSON.stringify(wire),
+      credentials: 'omit',
+      redirect: 'error',
+      referrerPolicy: 'no-referrer',
+      signal: AbortSignal.any([signal, AbortSignal.timeout(240000)]),
+    },
+  )
+  checkSelection(selected, signal)
+  if (!response.ok)
+    throw Error(
+      'OpenAI image request failed (' +
+        response.status +
+        '). Check model access, content, quota and reference sizes.',
+    )
+  const data = (await response.json())?.data
+  if (!Array.isArray(data) || !data.length) throw Error('No image returned.')
+  return data.slice(0, count).map((row: any) => {
+    if (
+      typeof row.b64_json !== 'string' ||
+      !row.b64_json.startsWith('iVBORw0KGgo') ||
+      row.b64_json.length > 40000000
+    )
+      throw Error('Invalid PNG response.')
+    return new Blob([Uint8Array.from(atob(row.b64_json), (v) => v.charCodeAt(0))], { type: 'image/png' })
+  })
 }

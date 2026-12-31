@@ -8,7 +8,7 @@ import { Markdown } from './Notes'
 import { NodeSummary } from './NodeFields'
 import { useEffect, useState, memo } from 'react'
 import {
-  Lightbulb,
+  Palette,ChartColumn,Table2,Lightbulb,
   Clapperboard,
   Globe2,
   Image as ImageIcon,
@@ -38,7 +38,7 @@ import { type Card, type Kind, web, time, titleOf, isAxis } from './model'
 import { frames } from './sample'
 import { getBlob } from './projects'
 export const icons: Record<Kind, typeof Quote> = {
-  note: Lightbulb,
+  palette:Palette,chart:ChartColumn,data:Table2,note: Lightbulb,
   task: ClipboardList,
   group: Layers,
   quote: Quote,
@@ -57,7 +57,7 @@ export const icons: Record<Kind, typeof Quote> = {
   video: Film,
 }
 export const label = (kind: Kind) =>
-  kind === 'pdf' ? 'PDF' : kind.slice(0, 1).toUpperCase() + kind.slice(1)
+  kind==='palette'?'Color Palette':kind==='data'?'Data table':kind === 'pdf' ? 'PDF' : kind.slice(0, 1).toUpperCase() + kind.slice(1)
 // An unresolved local file is undefined. An empty string means a missing or rejected source.
 export function useMedia(c: Card, enabled = true) {
   const [resolved, set] = useState<{ key: string; url: string }>()
@@ -230,7 +230,7 @@ export const Face = memo(function Face({
         <button type="button" onPointerDown={stop} onDoubleClick={stop} onClick={() => open()}>
           <Icon size={20} />
           <strong>Add {c.kind === 'pdf' ? 'PDF' : c.kind}</strong>
-          <small>Choose a file or paste a link</small>
+          <small>{c.kind==='image'?'Choose a file or paste a link · Search · Generate':'Choose a file or paste a link'}</small>
         </button>
       </div>
     )
@@ -240,6 +240,7 @@ export const Face = memo(function Face({
         <Photo c={c} open={open} />
         <div className={'caption ' + (cover ? 'cover' : '')}>
           <b>{titleOf(c)}</b>
+          {!map&&c.kind==='image'&&<small className="origin35">{String(c.meta?.provenance|| (c.assetId?'Uploaded':'Unverified'))}</small>}
           {!map && c.kind !== 'image' && <NodeSummary c={c} />}
           {c.body && !map && <p>{c.body}</p>}
         </div>

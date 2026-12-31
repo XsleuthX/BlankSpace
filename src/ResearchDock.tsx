@@ -42,7 +42,7 @@ import {
 import { buildContext, type Scope } from './researchContext'
 import { readConversation, saveConversation, transientStorage } from './projects'
 import { examples } from './Flow'
-import type { Card, Board } from './model'
+import { uid, type Card, type Board } from './model'
 import type { Project } from './workspace'
 
 type ResearchChoice = ResearchModel | ''
@@ -67,7 +67,13 @@ type Props = {
   choose: (s: string) => void
   busy: boolean
   settings: () => void
-  build: (boards: Board[]) => Promise<void>
+  build: (
+    boards: Board[],
+    options: Omit<
+      Extract<import('./workspace').WorkspaceAction, { type: 'researchPages' }>,
+      'type' | 'boards'
+    >,
+  ) => Promise<void>
   saveNote: (title: string, body: string) => void
 }
 type Preview = {
@@ -259,7 +265,11 @@ export function ResearchDock({
     if (!originalTurn || !candidate || pending || draft.trim()) return
     wait(true)
     try {
-      const next = saveRevision(turns, originalTurn, candidate)
+      const next = saveRevision(turns, originalTurn, {
+        ...candidate,
+        resultId: uid(),
+        parentResult: originalTurn.resultId,
+      })
       await store(next)
       show(next)
       target()
@@ -456,6 +466,7 @@ export function ResearchDock({
         return
       }
       const next = appendExchange(turns, {
+        resultId: uid(),
         question: review.input.prompt,
         brief: review.brief,
         agent: 'agent' in result ? (result.agent as Exchange['agent']) : undefined,
@@ -504,6 +515,17 @@ export function ResearchDock({
       >
         <BoardReview
           plan={proposal.plan}
+          revision={proposal.turn.revision}
+          canReplace={
+            !!proposal.turn.parentResult &&
+            project.pages.some((t) => t.result === proposal.turn.parentResult)
+          }
+          defaultName={
+            'V' +
+            (proposal.turn.revision || 1) +
+            ' · ' +
+            proposal.plan.pages[0].title.replace(/^Story map · (R[0-9]+ · )?/, '').slice(0, 66)
+          }
           pending={pending}
           error={error || warning}
           cancel={() => {
@@ -518,11 +540,24 @@ export function ResearchDock({
                 }
               : undefined
           }
-          approve={async () => {
+          approve={async (destination, name) => {
             if (pending) return
             wait(true)
             try {
-              await build(proposal.plan.pages)
+              const turn = proposal.turn
+              const history = [turn]
+              while (history[0].parentResult && history.length < 40) {
+                const prev = turns.find((t) => t.resultId === history[0].parentResult)
+                if (!prev || history.includes(prev)) break
+                history.unshift(prev)
+              }
+              await build(proposal.plan.pages, {
+                destination,
+                name,
+                result: turn.resultId,
+                parent: turn.parentResult,
+                history,
+              })
               setProposal(undefined)
             } catch (e) {
               report(e instanceof Error ? e.message : 'Could not save pages.')
@@ -970,6 +1005,15 @@ export function ResearchDock({
                           {!!turn.links?.length && ' · ' + countSources({ links: turn.links })}
                           {turn.revision ? ' · Revision ' + turn.revision : ''}
                         </div>
+                        {turn.parentResult && turns.some((t) => t.resultId === turn.parentResult) && (
+                          <details>
+                            <summary>Compare versions</summary>
+                            <ResearchCompare
+                              original={turns.find((t) => t.resultId === turn.parentResult)!}
+                              proposal={turn}
+                            />
+                          </details>
+                        )}
                         {turn.agent && <AgentLog report={turn.agent} links={turn.links || []} />}
                         {turn.brief && (
                           <details>

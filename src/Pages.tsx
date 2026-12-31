@@ -33,13 +33,20 @@ import {
   currentPage,
 } from './workspace'
 import { viewName } from './workflow'
-const icons = { canvas: LayoutGrid, map: Network, table: Table2, mood: GalleryVerticalEnd, flow: Workflow }
+const icons = {
+  canvas: LayoutGrid,
+  map: Network,
+  table: Table2,
+  mood: GalleryVerticalEnd,
+  flow: Workflow,
+}
 const types = ['canvas', 'map', 'table', 'mood'] as const
 export function PageStrip({
   project,
   view,
   open,
   newPage,
+  context,
   manage,
   settings,
   disabled,
@@ -48,6 +55,7 @@ export function PageStrip({
   view: View
   open: (id: string) => void
   newPage: () => void
+  context: (id: string) => void
   manage: () => void
   settings: () => void
   disabled: boolean
@@ -71,6 +79,10 @@ export function PageStrip({
           return (
             <button
               key={p.id}
+              onContextMenu={(e) => {
+                e.preventDefault()
+                if (!disabled) context(p.id)
+              }}
               ref={current ? active : null}
               disabled={disabled}
               title={current ? 'Manage ' + p.name : p.name + ' · ' + viewName[mode]}
@@ -114,7 +126,7 @@ export function Pages({
   initial,
   run,
   close,
-  clear,
+  entry,
   projects,
 }: {
   library: Library
@@ -124,7 +136,7 @@ export function Pages({
   initial: 'add' | 'list'
   run: (a: PageAction) => Promise<void>
   close: () => void
-  clear: () => void
+  entry?: { id: string; op?: 'clear' | 'delete' }
   projects: () => void
 }) {
   const project = currentProject(library)
@@ -135,7 +147,43 @@ export function Pages({
   const [busy, wait] = useState(false)
   const [error, report] = useState('')
   const [populate, fill] = useState<'empty' | 'chosen'>('empty')
-  const [menu, more] = useState('')
+  const [menu, more] = useState(entry?.op ? '' : entry?.id || '')
+  const [op, operate] = useState<import('./workspace').Batch['op'] | undefined>(entry?.op)
+  const [trash, bin] = useState(false),
+    [filter, filterBy] = useState(''),
+    [kind, kindBy] = useState('')
+  const [ids, check] = useState<string[]>(entry?.op ? [entry.id] : [])
+  const last = useRef('')
+  const all = trash ? project.trash || [] : project.pages
+  const visible = all.filter(
+    (t) => (!kind || t.view === kind) && t.name.toLowerCase().includes(filter.toLowerCase()),
+  )
+  const [dest, setDest] = useState(''),
+    [newName, setNewName] = useState('Moved pages')
+  const runs = new Set(all.filter((t) => ids.includes(t.id) && t.run).map((t) => t.run))
+  const linked = all.filter((t) => runs.has(t.run) && !ids.includes(t.id))
+  function choose(id: string, shift = false) {
+    const i = visible.findIndex((t) => t.id === last.current),
+      j = visible.findIndex((t) => t.id === id)
+    if (shift && i >= 0 && j >= 0)
+      check([
+        ...new Set([...ids, ...visible.slice(Math.min(i, j), Math.max(i, j) + 1).map((t) => t.id)]),
+      ])
+    else check(ids.includes(id) ? ids.filter((n) => n !== id) : [...ids, id])
+    last.current = id
+    operate(undefined)
+  }
+  useEffect(() => {
+    if (entry?.id) document.querySelector('.pg-row.pg-opts')?.scrollIntoView({ block: 'nearest' })
+  }, [])
+  const labels = {
+    move: 'Move',
+    delete: 'Delete',
+    clear: 'Clear',
+    copy: 'Duplicate',
+    restore: 'Restore',
+    purge: 'Delete permanently',
+  }
   const others = library.projects.filter((p) => p.id !== project.id && !p.template)
   const [destination, moveTo] = useState(others[0]?.id || '')
   const neighbours = withShots(board.cards, [...members(board.cards, selected)])
@@ -191,78 +239,240 @@ export function Pages({
               New page
             </button>
           </div>
+          <div className="bulkTools">
+            <input
+              type="search"
+              placeholder="Search pages"
+              value={filter}
+              onChange={(e) => filterBy(e.target.value)}
+            />
+            <select aria-label="Filter by view" value={kind} onChange={(e) => kindBy(e.target.value)}>
+              <option value="">All views</option>
+              {Object.entries(viewName).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v}
+                </option>
+              ))}
+            </select>
+            <button
+              onClick={() => {
+                check([])
+                operate(undefined)
+                more('')
+                bin(!trash)
+                filterBy('')
+                kindBy('')
+              }}
+            >
+              {trash ? 'Pages' : 'Trash (' + (project.trash?.length || 0) + ')'}
+            </button>
+            <button
+              onClick={() => {
+                check(visible.map((t) => t.id))
+                operate(undefined)
+              }}
+            >
+              Select all
+            </button>
+            {!!ids.length && (
+              <button
+                onClick={() => {
+                  check([])
+                  operate(undefined)
+                }}
+              >
+                Deselect ({ids.length})
+              </button>
+            )}
+          </div>
+          {!!ids.length && (
+            <div className="bulk35">
+              <div className="bulkTools">
+                <b>{ids.length} selected</b>
+                {(trash
+                  ? (['restore', 'purge'] as const)
+                  : (['move', 'copy', 'clear', 'delete'] as const)
+                ).map((k) => (
+                  <button
+                    className={op === k ? 'primary' : 'control'}
+                    key={k}
+                    onClick={() => operate(k)}
+                  >
+                    {labels[k]}
+                  </button>
+                ))}
+              </div>
+              {linked.length > 0 && (
+                <button onClick={() => check([...ids, ...linked.map((t) => t.id)])}>
+                  Include {linked.length} linked research pages
+                </button>
+              )}
+              {op && (
+                <>
+                  <p>
+                    {labels[op]}{' '}
+                    {ids.length === 1 ? all.find((t) => t.id === ids[0])?.name : ids.length + ' pages'}?{' '}
+                    {op === 'delete' || op === 'clear'
+                      ? 'Recover the previous content in Trash.'
+                      : op === 'purge'
+                        ? 'This cannot be undone.'
+                        : ''}
+                  </p>
+                  {op === 'move' && (
+                    <div className="bulkTools">
+                      <select
+                        aria-label="Move to project"
+                        value={dest}
+                        onChange={(e) => setDest(e.target.value)}
+                      >
+                        <option value="">New project</option>
+                        {others.map((t) => (
+                          <option key={t.id} value={t.id}>
+                            {t.name}
+                          </option>
+                        ))}
+                      </select>
+                      {!dest && (
+                        <input
+                          aria-label="Destination name"
+                          value={newName}
+                          onChange={(e) => setNewName(e.target.value)}
+                        />
+                      )}
+                    </div>
+                  )}
+                  <div className="bulkTools">
+                    <button onClick={() => operate(undefined)}>Cancel</button>
+                    <button
+                      disabled={busy || (!trash && linked.length > 0 && ['move', 'copy'].includes(op))}
+                      className="primary"
+                      onClick={() => act({ type: 'batch', op, ids, projectId: dest, name: newName })}
+                    >
+                      Confirm {labels[op].toLowerCase()}
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
           <section className="pg-list" aria-label="Pages in this project">
-            {project.pages.map((t, i) => {
+            {!visible.length && <p>{trash ? 'No matching pages in Trash.' : 'No matching pages.'}</p>}
+            {visible.map((t) => {
+              const i = project.pages.indexOf(t)
               const active = t.id === project.activePage
               const Icon = icons[active ? view : t.view]
               return (
                 <div key={t.id} className={active ? 'pg-current' : ''}>
                   <div className="pg-row">
-                    <button
-                      disabled={busy}
-                      className="pg-name"
-                      onClick={() => (active ? close() : act({ type: 'selectPage', id: t.id }))}
-                    >
-                      <Icon />
-                      <span>{t.name}</span>
-                      {active && <Check size={15} />}
-                    </button>
-                    <button
-                      disabled={busy || !i}
-                      title={'Move ' + t.name + ' up'}
-                      onClick={() => act({ type: 'orderPage', id: t.id, by: -1 })}
-                    >
-                      <ChevronUp />
-                    </button>
-                    <button
-                      disabled={busy || i === project.pages.length - 1}
-                      title={'Move ' + t.name + ' down'}
-                      onClick={() => act({ type: 'orderPage', id: t.id, by: 1 })}
-                    >
-                      <ChevronDown />
-                    </button>
-                    <button
-                      aria-expanded={t.id === menu}
-                      title={'Options for ' + t.name}
-                      onClick={() => more(t.id === menu ? '' : t.id)}
-                    >
-                      <Ellipsis />
-                    </button>
+                    <input
+                      type="checkbox"
+                      aria-label={'Select ' + t.name}
+                      checked={ids.includes(t.id)}
+                      onChange={(e) => choose(t.id, (e.nativeEvent as MouseEvent).shiftKey)}
+                    />
+                    {trash ? (
+                      <button className="pg-name" onClick={() => choose(t.id)}>
+                        {t.name}
+                      </button>
+                    ) : (
+                      <>
+                        <button
+                          disabled={busy}
+                          className="pg-name"
+                          onClick={() => (active ? close() : act({ type: 'selectPage', id: t.id }))}
+                        >
+                          <Icon />
+                          <span>{t.name}</span>
+                          {active && <Check size={15} />}
+                        </button>
+                        <button
+                          disabled={busy || !i}
+                          title={'Move ' + t.name + ' up'}
+                          onClick={() => act({ type: 'orderPage', id: t.id, by: -1 })}
+                        >
+                          <ChevronUp />
+                        </button>
+                        <button
+                          disabled={busy || i === project.pages.length - 1}
+                          title={'Move ' + t.name + ' down'}
+                          onClick={() => act({ type: 'orderPage', id: t.id, by: 1 })}
+                        >
+                          <ChevronDown />
+                        </button>
+                        <button
+                          aria-expanded={t.id === menu}
+                          title={'Options for ' + t.name}
+                          onClick={() => more(t.id === menu ? '' : t.id)}
+                        >
+                          <Ellipsis />
+                        </button>
+                      </>
+                    )}
                   </div>
-                  {t.id === menu && (
+                  {!trash && t.id === menu && (
                     <div className="pg-row pg-opts">
                       <button onClick={() => edit('rename', t)}>
                         <Pencil />
                         Rename
                       </button>
-                      <button onClick={() => edit('copy', t)}>
+                      {t.run && (
+                        <button
+                          onClick={() => {
+                            check(project.pages.filter((p) => p.run === t.run).map((p) => p.id))
+                            operate(undefined)
+                            more('')
+                          }}
+                        >
+                          Select result
+                        </button>
+                      )}
+                      <button
+                        onClick={() => (t.run ? (check([t.id]), operate('copy')) : edit('copy', t))}
+                      >
                         <Copy />
                         Duplicate
                       </button>
-                      {project.pages.length > 1 && others.length > 0 && (
-                        <button onClick={() => edit('move', t)}>
+                      {
+                        <button
+                          onClick={() => {
+                            check([t.id])
+                            operate('move')
+                          }}
+                        >
                           <FolderInput />
                           Move
                         </button>
-                      )}
-                      {project.pages.length > 1 && (
-                        <button className="dangerText" onClick={() => edit('delete', t)}>
+                      }
+                      {
+                        <button
+                          className="dangerText"
+                          onClick={() => {
+                            check([t.id])
+                            operate('delete')
+                          }}
+                        >
                           <Trash2 />
                           Delete
                         </button>
-                      )}
-                      {active && (
-                        <button className="dangerText" onClick={clear}>
+                      }
+                      {
+                        <button
+                          className="dangerText"
+                          onClick={() => {
+                            check([t.id])
+                            operate('clear')
+                          }}
+                        >
                           Clear page
                         </button>
-                      )}
+                      }
                     </div>
                   )}
                 </div>
               )
             })}
           </section>
-          <p>Choose a page to open it. Use its menu to rename or duplicate it.</p>
+          <p>Shift-click checkboxes to select a range. Trash stays in this browser.</p>
         </>
       ) : (
         <form
@@ -316,11 +526,19 @@ export function Pages({
               </div>
               {selected.length > 0 && (
                 <div className="pg-source">
-                  <button type="button" aria-pressed={populate === 'empty'} onClick={() => fill('empty')}>
+                  <button
+                    type="button"
+                    aria-pressed={populate === 'empty'}
+                    onClick={() => fill('empty')}
+                  >
                     <SquareDashed />
                     Blank page
                   </button>
-                  <button type="button" aria-pressed={populate === 'chosen'} onClick={() => fill('chosen')}>
+                  <button
+                    type="button"
+                    aria-pressed={populate === 'chosen'}
+                    onClick={() => fill('chosen')}
+                  >
                     <Files />
                     Copy {neighbours.size} selected
                   </button>

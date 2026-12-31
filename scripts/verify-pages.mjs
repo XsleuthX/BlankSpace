@@ -15,6 +15,8 @@ function files(dir) {
 // needs a matching review here, even when the app still builds successfully.
 const providerUrls = [
   'https://api.openai.com/v1/responses',
+  'https://api.openai.com/v1/images/generations',
+  'https://api.openai.com/v1/images/edits',
   'https://api.openai.com/v1/chat/completions',
   'https://api.anthropic.com/v1/messages',
   'https://api.deepseek.com/chat/completions',

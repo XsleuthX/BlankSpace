@@ -39,7 +39,8 @@ const categories: [string, [Kind, string][]][] = [
   [
     'Media',
     [
-      ['image', 'Caption and credit'],
+      ['palette','Pick and extract colors'],['chart','Plot live or sourced data'],['data','Paste rows or import CSV'],
+      ['image', 'Upload, search or generate'],
       ['video', 'Play on canvas'],
       ['audio', 'Listen and trim'],
       ['pdf', 'Scroll, zoom and quote'],

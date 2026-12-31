@@ -251,3 +251,7 @@
   padding: 4px 10px;
   text-align: center;
 }
+.bulkTools{display:flex;flex-wrap:wrap;align-items:center;gap:7px}.bulkTools input,.bulkTools select{width:auto;flex:1;min-width:110px;max-width:100%;padding:8px;border-radius:8px;border:1px solid var(--line);color:inherit;background:var(--paper)}
+.bulk35{padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--tint);display:grid;gap:9px;min-width:0}
+.pg-row input[type=checkbox]{width:17px;height:17px;accent-color:var(--accent);flex:none;cursor:pointer}.pg-row:has(input:checked){background:var(--tint)}
+.bs-quick{overflow:auto;max-height:min(72dvh,520px)}

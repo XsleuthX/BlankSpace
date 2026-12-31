@@ -30,6 +30,8 @@ export function pace(script: string) {
     ['Decision', /choice|choose|decision|compare|versus|选择|对比/i],
     ['Review', /review|zoom|check|verify|inspect|detail|检查|核实/i],
   ]
+  const scheduled =
+    /\b(?:INTERVIEW|DEMONSTRATION|GUEST ANSWER)\s*[–—:-]\s*\d{1,2}\s*(?:seconds?|s)\b/i.test(script)
   for (const id of new Set(rows.map((r) => r.chapter))) {
     const group = rows.filter((r) => r.chapter === id)
     const first = group[0],
@@ -43,13 +45,34 @@ export function pace(script: string) {
       .map((r) => r.body)
       .join(' ')
     const plan = first.title + ' ' + cue
-    const pause = Math.min(3, Math.floor(duration / 5))
-    const answer = /interview|expert|sound ?bite|vox pop|guest|采访|专家/i.test(plan)
-      ? Math.min(12, Math.floor(duration * 0.4))
-      : 0
-    const demo = /demo(?:nstrat\w*)?\b|walk-?through|show.and.tell|reenact|演示|示范/i.test(plan)
-      ? Math.min(10, Math.floor(duration * 0.33))
-      : 0
+    const explicit = cue.match(/TIMING\s*\|\s*pause=(\d+)\s*\|\s*guest=(\d+)\s*\|\s*demo=(\d+)\b/i)
+    const seconds = (tag: string, otherwise: number) => {
+      const hits = [
+        ...cue.matchAll(
+          new RegExp('(?:' + tag + ')\\s*[–—:-]\\s*(\\d{1,3})\\s*(?:seconds?|s)\\b', 'gi'),
+        ),
+      ]
+      return hits.length ? hits.reduce((sum, m) => sum + Number(m[1]), 0) : otherwise
+    }
+    const pause = explicit
+      ? Number(explicit[1])
+      : seconds('pause', Math.min(3, Math.floor(duration / 5)))
+    const answer = explicit
+      ? Number(explicit[2])
+      : seconds(
+          'interview|guest answer',
+          !scheduled && /interview|expert|sound ?bite|vox pop|guest|采访|专家/i.test(plan)
+            ? Math.min(12, Math.floor(duration * 0.4))
+            : 0,
+        )
+    const demo = explicit
+      ? Number(explicit[3])
+      : seconds(
+          'demonstration|demo',
+          !scheduled && /demo(?:nstrat\w*)?\b|walk-?through|show.and.tell|reenact|演示|示范/i.test(plan)
+            ? Math.min(10, Math.floor(duration * 0.33))
+            : 0,
+        )
     const live = answer + demo,
       voice = duration - pause - live
     const art = themes

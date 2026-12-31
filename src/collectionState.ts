@@ -74,7 +74,7 @@ export function matchesFilter(c: Card, filter: Filter): boolean {
   if (filter === 'all') return true
   if (filter.startsWith('kind:')) return c.kind === filter.slice(5)
   if (filter === 'palette') return paletteColors(c).length > 0
-  if (filter === 'visual') return (hasAsset(c) && c.mediaType !== 'audio') || paletteColors(c).length > 0
+  if (filter === 'visual') return c.kind==='chart'||(c.kind==='image'&&!c.mediaType)|| (hasAsset(c) && c.mediaType !== 'audio') || paletteColors(c).length > 0
   return hasAsset(c) && (filter === 'assets' || c.mediaType === filter)
 }
 

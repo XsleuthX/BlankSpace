@@ -7,10 +7,12 @@ export const safety =
 export const reviewTask =
   'Run a storytelling pass. Follow one documented person or a clearly labelled hypothetical choice from a concrete opening, through a reversal to a payoff that changes the viewer’s decision. Never invent a real person, dialogue or sensory detail. Build bridges between scenes. Let the audience guess before the expert reveals. Read aloud for rhythm. Preserve a verified case and outcome when available. Avoid list-like narration. Edit the supplied draft before publication. First give one line starting EDIT | with specific changes and remaining risks. Then output a complete revised Markdown draft starting # title. Follow the assignment. Check every part, balance time, remove tangents and repetitions, resolve the opening case on air and close with a concrete decision. Distinguish allegations, proven causes and unknowns. Do not introduce new facts. Preserve exact [R#] markers from the file beside each supported claim and media cue. Give original visual ideas separately from archive leads. Never cite media as proof of unrelated claims. Keep the revised text under 15,000 characters.'
 export const frameTask =
-  'Keep ## MM:SS–MM:SS scene headings and ### Presenter, ### Evidence, ### Picture (or translations), conversational narration with a strict ceiling of 2 English words per spoken second. Subtract 3s per scene plus 12s for an interview and 10s for a demonstration if present before writing. Indicate interview and demo in Picture. Include viewer choices and a reveal and production desk. Inside EACH Picture add one separate metadata line in this exact format: FRAME | complete takeaway sentence under 105 characters | TYPE | caption | A | B | C | [R#]. TYPE is FLOW (process), TIME (chronology), VS (contrast) or BAR (comparison). Vary types. Caption under 32 characters. A, B, optional C are short labels under 20 characters. For BAR only, use label=number with plain nonnegative decimal values from one cited source, same units and scope, put units and period in caption. Cite the record supporting the diagram. Dates must name the actual milestone, distinguishing disclosure from occurrence. Do not imply causation. Give useful labels without dates if chronology is uncertain. For VS give only A and B. Use other pipes only in explicit production metadata. Keep actual picture directions too.'
+  'Keep ## MM:SS–MM:SS scene headings and ### Presenter, ### Evidence, ### Picture (or translations), conversational narration with a strict ceiling of 2 English words per spoken second. Start EACH Picture with TIMING | pause=3 | guest=0 | demo=0 in seconds, replacing zeros with actual durations only where planned. Budget narration AFTER subtracting these. A visible expert is not a guest answer. Keep desk totals consistent. Include viewer choices and a reveal and production desk. Inside EACH Picture add one separate metadata line in this exact format: FRAME | complete takeaway sentence under 105 characters | TYPE | caption | A | B | C | [R#]. TYPE is FLOW (process), TIME (chronology), VS (contrast) or BAR (comparison). Vary types. Caption under 32 characters. A, B, optional C are short labels under 20 characters. For BAR only, use label=number with plain nonnegative decimal values from one cited source, same units and scope, put units and period in caption. Cite the record supporting the diagram. Dates must name the actual milestone, distinguishing disclosure from occurrence. Do not imply causation. Give useful labels without dates if chronology is uncertain. For VS give only A and B. Use other pipes only in explicit production metadata. Keep actual picture directions too.'
 export const auditTask =
   'Fact check the indexed final script in context against public originals. Return one plain line per Q number, in order. Exact format Q1 | MATCH | location and brief supporting passage paraphrase or correction followed by fresh inline web citations. Only use MATCH when every material part is supported by the assigned document, verify the actual passage, include page, section or paragraph and exact numbers. Use RELINK only when the exact line is fully supported by one different record or page. Cite that record alone and give PDF file page as "PDF p. 5" if confirmed. For PDF matches, always give a single file page as PDF p. N and a supporting paraphrase. Repeat the page on recheck. Never infer a page from the URL. Use PARTIAL for missing qualifiers or mixed support, CONFLICT for contrary evidence, OPEN for insufficient evidence, CUE only for nonfactual questions, fictional props, timecodes or camera directions, never for safety advice. Seek primary evidence for gaps. Test causal links, outcomes, safety steps, dates and exceptions. Never cite a source just because the draft did. Do not echo input links or labels. Keep each explanation below 150 characters. No headings or tables. Return all rows even if uncertain. Each GRAPHIC is a single check. Include ALL displayed numbers in the explanation, check label-value pairs, units, order and the precise meaning of timeline dates. Report newer official updates even when a prior statement was true. Never use CUE for factual graphics. Check each row independently, including repeated claims.'
 export type Finding = {
+  reused?: boolean
+  checkedAt?: number
   local?: boolean
   pageIssue?: string
   route?: 'Production' | 'Interview' | 'Fiction'
@@ -55,6 +57,11 @@ export function claimsFor(s: string, frames: Record<number, Frame> = {}, passage
     )
       continue
     for (const para of r.body.split('\n')) {
+      if (
+        /^TIMING\s*\|\s*pause=\d+\s*\|\s*guest=\d+\s*\|\s*demo=\d+$/i.test(para.trim()) &&
+        /picture|visual|画面|镜头/i.test(r.sub)
+      )
+        continue
       const ids = refs(para)
       // A short line may also occur in the title or in a previous paragraph.
       let start = para ? s.indexOf(para, cursor) : -1
@@ -116,6 +123,20 @@ const withoutTime = (s: string) =>
 // Narrow, complete production-only lines. Mixed or quantitative lines goes to audit.
 export function productionCue(q: Finding) {
   if (q.graphic) return false
+  if (
+    spoken.test(q.role || '') &&
+    /^(?:would you (?:approve it or stop|trust them|trust the caller|continue|pause|say yes|proceed|stop|go ahead)|what would you (?:choose|do|do next|ask|say)|which (?:one|would you choose)|do you (?:continue|stop|approve|agree|accept|trust them)|how much of your savings (?:really )?needs to be available for immediate transfer|does all of it need to be available for an immediate online transfer|你会怎么做)[?？]$/i.test(
+      q.text.trim(),
+    )
+  )
+    return true
+  if (
+    /picture|visual|镜头|画面/i.test(q.role || '') &&
+    /^(?:(?:PROP|CUE)\s*\|\s*)?(?:(?:demonstration|interview|pause|guest answer)\s*[–—:-]\s*\d{1,2}\s*(?:seconds?|s)|PROP\s*\|\s*(?:fictional (?:S?\$\d+ )?(?:purchase|order|receipt)|purchase|wallet registration|payment requested|independent check|unexpected contact|personal details known|transaction alerts|overseas card use|transfer limits|savings lock))\.?$/i.test(
+      q.text.trim(),
+    )
+  )
+    return true
   // Paragraph references can belong to adjacent sentences. Only bypass a reference
   // on a tightly bounded, time-coded stage direction.
   const source = q.text.replace(/^\s*[-*•]*\s*(?:CUE|PROP|ASK)\s*\|\s*/i, '')
@@ -214,7 +235,15 @@ function validatePDF(q: Finding, docs: WebLink[], links: WebLink[]) {
   const pdfs = docs.filter(
     (l) => resource(l)?.format === 'PDF' && assigned.some((a) => recordKey(a) === recordKey(l)),
   )
-  if (!pdfs.length) return
+  if (!pdfs.length) {
+    if (
+      assigned.some((l) => resource(l)?.format === 'PDF') &&
+      docs.some((l) => resource(l)?.format === 'PDF') &&
+      q.status === 'Partial'
+    )
+      q.pageIssue = 'Check the cited PDF edition and page against the assigned document.'
+    return
+  }
   const page = pdfPage(q.reason)
   const matches = assigned.filter((l) => pdfs.some((p) => recordKey(p) === recordKey(l)))
   const anchors = matches.map((l) => Number(/^#page=(\d+)$/i.exec(new URL(l.url).hash)?.[1]))
@@ -223,8 +252,10 @@ function validatePDF(q: Finding, docs: WebLink[], links: WebLink[]) {
     .filter(Boolean)
   if (
     page &&
-    docs.length === 1 &&
-    anchors.every((p) => p === page) &&
+    docs.length === pdfs.length &&
+    new Set(pdfs.map(recordKey)).size === 1 &&
+    anchors.includes(page) &&
+    anchors.every((p) => !p || p === page) &&
     evidencePages.every((p) => p === page)
   )
     return
@@ -279,6 +310,8 @@ export function assess(items: Finding[], s: string, links: WebLink[]) {
     }
     if (status === 'PARTIAL' && docs.length) {
       item.status = 'Partial'
+      validatePDF(item, docs, links)
+      delete item.relink
       continue
     }
     if (status === 'CONFLICT') {
@@ -291,7 +324,7 @@ export function assess(items: Finding[], s: string, links: WebLink[]) {
     )
     item.status = status === 'MATCH' && overlap ? 'Match' : 'Partial'
     if (status === 'MATCH' && !overlap && docs.length === 1) item.relink = true
-    if (item.status === 'Match') validatePDF(item, docs, links)
+    validatePDF(item, docs, links)
     if (!overlap) item.reason = 'Check citation alignment. ' + item.reason
   }
   return items

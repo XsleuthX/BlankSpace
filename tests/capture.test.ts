@@ -14,7 +14,7 @@ import {
 } from '../src/capture'
 import { pageAt, pageOffsets, translateScroll, bitmapScale, boundedPage } from '../src/pdfLayout'
 
-test('One working story includes all 17 card kinds and no dangling references', () => {
+test('One working story includes all 20 card kinds and no dangling references', () => {
   const { cards, edges } = newsroom()
   assert.deepEqual(new Set(cards.map((c) => c.kind)), new Set(kinds))
   const ids = new Set(cards.map((c) => c.id))

@@ -506,7 +506,7 @@ function overview(
               review: seq === 0 ? annotate(turn.agent?.review || '', turn.links) : undefined,
             }
           : {}),
-        ...(cue ? { pictureCue: short(plain(cue.body), 66) } : {}),
+        ...(cue ? { pictureCue: short(plain(cue.body.replace(/^TIMING\s*\|\s*pause=\d+\s*\|\s*guest=\d+\s*\|\s*demo=\d+\s*$/gim,'')), 66) } : {}),
         sequence: seq + 1,
         total: d.timed.length || d.chapters.length,
         clock: r.time || '',

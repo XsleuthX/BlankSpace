@@ -206,12 +206,17 @@ test('Deleting a page selects the next neighbour, falls back to the previous, an
     middle = await w.pageFor('Interview', 'table'),
     last = await w.pageFor('Coverage', 'mood')
   await w.apply({ type: 'selectPage', id: middle })
-  assert.deepEqual((await w.apply({ type: 'deletePage', id: middle })).removed, [middle])
+  assert.deepEqual((await w.apply({ type: 'deletePage', id: middle })).removed, [])
   assert.equal(w.page.id, last)
   await w.apply({ type: 'deletePage', id: last })
   assert.equal(w.page.id, first)
   await assert.rejects(w.apply({ type: 'deletePage', id: first }), /at least one/)
-  assert.deepEqual([...w.records.keys()], [first])
+  assert.deepEqual([...w.records.keys()], [first,middle,last])
+  assert.deepEqual(w.project.trash?.map(t=>t.id).sort(),[middle,last].sort())
+  await w.apply({type:'batch',op:'restore',ids:[middle]})
+  assert.ok(w.project.pages.some(t=>t.id===middle))
+  await w.apply({type:'batch',op:'purge',ids:[last]})
+  assert.equal(w.records.has(last),false)
 })
 
 test('Custom templates are snapshots of all pages, clear workflow approvals and create independent projects', async () => {

@@ -1,7 +1,7 @@
-import {addPhotos} from './photoResearch'
-import {ResearchJump,OpenResearchPage} from './ResearchCards'
-import {StoryPanel} from './StoryPanel'
-import {storyIntent} from './assembly'
+import { addPhotos } from './photoResearch'
+import { ResearchJump, OpenResearchPage } from './ResearchCards'
+import { StoryPanel } from './StoryPanel'
+import { storyIntent } from './assembly'
 import { BridgePanel, type Reader } from './BridgePanel'
 import { applySelection, requestFor } from './bridge'
 import { LivePanel, LiveButton } from './LivePanel'
@@ -90,6 +90,7 @@ import {
   attachedFields,
   borrowedMedia,
 } from './capture'
+import { linked as creativeLinks, creativeDefaults, chartFromFrame } from './creative'
 import { AddMenu } from './AddMenu'
 import {
   canvasPatch,
@@ -229,8 +230,8 @@ function App() {
     history = useRef<Board[]>([]),
     future = useRef<Board[]>([]),
     coalesce = useRef({ time: 0, key: '' })
-  const [seedStory, setSeedStory]=useState('')
-  function startAssembly(value:string){
+  const [seedStory, setSeedStory] = useState('')
+  function startAssembly(value: string) {
     setSeedStory(value)
     expand(false)
     show('assembly')
@@ -253,6 +254,7 @@ function App() {
     [view, viewTo] = useState<View>('canvas'),
     [picked, select] = useState<string[]>([]),
     [tool, setTool] = useState<Tool>('select')
+  const [pageEntry, pageMenu] = useState<{ id: string; op?: 'delete' | 'clear' }>()
   const [modal, show] = useState<Modal | null>(null),
     [inspect, edit] = useState(''),
     [source, setSource] = useState(''),
@@ -561,7 +563,10 @@ function App() {
       for (const id of changes.removed) applySettings(id)
       if (!ok) toast('Page saved. View settings could not be copied in this browser.')
       install(changes.library)
-      if (incoming.id !== start.id) {
+      if (
+        incoming.id !== start.id ||
+        (a.type === 'batch' && a.op === 'clear' && a.ids.includes(start.id))
+      ) {
         activate(incoming, next.view)
       } else {
         if (start !== incoming) update(incoming)
@@ -705,6 +710,8 @@ function App() {
       const { w, h, ...safe } = p
       p = safe
     }
+    if (p.kind && ['palette', 'chart', 'data'].includes(p.kind) && old.kind !== p.kind)
+      p = { ...creativeDefaults(p.kind), ...p }
     if (p.kind && p.kind !== old.kind) {
       const meta = { ...old.meta }
       if (old.kind === 'scene' && before.cards.some((c) => c.kind === 'shot' && c.parentId === id))
@@ -805,6 +812,7 @@ function App() {
                       ].includes(kind)
                     ? { w: 300, h: 218 }
                     : {}),
+      ...creativeDefaults(kind),
       ...props,
     })
     const b = bref.current
@@ -925,6 +933,15 @@ function App() {
         return undo(false)
       case 'Redo':
         return undo(true)
+      case 'New page':
+        return goModal('newPage')
+      case 'Manage pages':
+        return goModal('pages')
+      case 'Clear page':
+      case 'Delete page':
+        goModal('pages')
+        pageMenu({ id: board.id, op: k === 'Delete page' ? 'delete' : 'clear' })
+        return
       case 'Add note':
         return add('note', at)
       case 'Add task':
@@ -1050,6 +1067,47 @@ function App() {
     })
   }
   function action(k: string, id: string) {
+    if (k === 'Copy research chart') {
+      const c = index.get(id),
+        props = c && chartFromFrame(c)
+      if (props) return add('chart', undefined, id, props)
+      return toast('This graphic has no chart data.')
+    }
+    if (k === 'Chart data') return add('chart', undefined, id)
+    if (
+      k.startsWith('Apply swatch ') ||
+      k.startsWith('Color selection ') ||
+      k === 'Image shot' ||
+      k.startsWith('Chart shot ')
+    ) {
+      const c = board.cards.find((n) => n.id === id)
+      if (!c) return
+      const wired = creativeLinks(c, board)
+      if (k.startsWith('Apply') || k.startsWith('Color')) {
+        const color = k.slice(-7)
+        const targets = k.startsWith('Apply')
+          ? wired
+          : board.cards.filter((x) => Array.isArray(c.meta?.targets) && c.meta.targets.includes(x.id))
+        const list = targets.filter((x) => !isLocked(x, locks))
+        if (!list.length) return toast('Choose or connect unlocked cards first.')
+        patch(new Map(list.map((t) => [t.id, { color }])))
+        return
+      }
+      const scene = wired.find((t) => t.kind === 'scene' && !isLocked(t, locks))
+      if (!scene) return toast('Connect an unlocked scene first.')
+      const isChart = k.startsWith('Chart')
+      const shot = {
+        ...newShot(scene),
+        title: titleOf(c),
+        assetId: isChart ? k.slice(11) : c.assetId,
+        url: isChart ? undefined : c.url,
+        mediaType: 'image' as const,
+        meta: { duration: 5, provenance: isChart ? 'Chart' : c.meta?.provenance },
+      }
+      commit({ ...board, cards: [...board.cards, shot] })
+      toast('Added a shot to ' + titleOf(scene))
+      return
+    }
     if (k === 'Refresh quotes' || k === 'Open in Transcriber') {
       const c = index.get(id)
       if (c) connectReader(false, c, k === 'Refresh quotes' ? 'refresh' : 'jump')
@@ -1424,7 +1482,7 @@ function App() {
       return
     }
     if (busy) return
-    if(storyIntent(value))return startAssembly(value)
+    if (storyIntent(value)) return startAssembly(value)
     const sourceApp = inputKind(value)
     const deferred = !!(sourceApp && model)
     if (model && !confirmed && !deferred) {
@@ -1529,6 +1587,7 @@ function App() {
     }
   }
   function goModal(k: Modal) {
+    pageMenu(undefined)
     expand(false)
     setForm('')
     if (k === 'import') {
@@ -1631,7 +1690,12 @@ function App() {
       )
         return
       if (e.clipboardData.files.length) {
-        attach.current = ''
+        attach.current =
+          active?.kind === 'image' &&
+          e.clipboardData.files.length === 1 &&
+          e.clipboardData.files[0].type.startsWith('image/')
+            ? active.id
+            : ''
         void files(Array.from(e.clipboardData.files))
         return
       }
@@ -1771,6 +1835,10 @@ function App() {
         disabled={fileBusy || busy || switching || !!room.current}
         open={(id) => void transact({ type: 'selectPage', id }).catch(fail)}
         newPage={() => goModal('newPage')}
+        context={(id) => {
+          goModal('pages')
+          pageMenu({ id })
+        }}
         manage={() => goModal('pages')}
         settings={() => goModal('settings')}
       />
@@ -1796,93 +1864,109 @@ function App() {
             </button>
           ))}
         </nav>
-          <OpenResearchPage.Provider value={c=>{
-            const dest=project.pages.find(p=>p.id===c.meta?.destinationId) ||
-              project.pages.find(p=>p.name===c.meta?.destination)
-            if(!dest)return toast('Notes page unavailable. Check the project pages.')
-            void transact({type:'selectPage',id:dest.id}).then(()=>{
-              const match=bref.current.cards.find(n=>n.meta?.researchDraft&&n.meta.researchChapter===c.meta?.researchChapter)
-              if(match?.groupId)focusCards([match.groupId])
-            }).catch(fail)
-          }}>
-        {view==='canvas'&&<ResearchJump cards={stageCards.cards} go={focusCards} read={id=>project.pages.some(p=>p.id===id)?reading(id):Promise.resolve(undefined)}/>}
-        {activeView ? (
-          <PDFJump.Provider value={pdfRequest}>
-            <Surface
-              ref={cam}
-              presence={
-                session?.state === 'Live'
-                  ? {
-                      people: session.peers.map((p) => (p.id === session.id ? { ...p, id: '' } : p)),
-                      move: (pt) => room.current?.point(view, picked[0] || '', pt),
-                    }
-                  : undefined
+        <OpenResearchPage.Provider
+          value={(c) => {
+            const dest =
+              project.pages.find((p) => p.id === c.meta?.destinationId) ||
+              project.pages.find((p) => p.name === c.meta?.destination)
+            if (!dest) return toast('Notes page unavailable. Check the project pages.')
+            void transact({ type: 'selectPage', id: dest.id })
+              .then(() => {
+                const match = bref.current.cards.find(
+                  (n) => n.meta?.researchDraft && n.meta.researchChapter === c.meta?.researchChapter,
+                )
+                if (match?.groupId) focusCards([match.groupId])
+              })
+              .catch(fail)
+          }}
+        >
+          {view === 'canvas' && (
+            <ResearchJump
+              cards={stageCards.cards}
+              go={focusCards}
+              read={(id) =>
+                project.pages.some((p) => p.id === id) ? reading(id) : Promise.resolve(undefined)
               }
-              key={board.id + view + (focus ? 'scope' : 'all')}
-              cards={view === 'map' ? shown : stageCards.cards}
-              scenes={stageCards.scenes}
-              activeShot={active?.kind === 'shot' ? active.id : undefined}
-              reorder={(id, to) => commit(moveShot(board, id, to))}
-              allCards={board.cards}
-              cameraKey={surfaceKey}
-              locks={locks}
-              mapLayout={mapData}
-              edges={view === 'map' ? board.edges : stageCards.edges}
-              tool={tool}
-              map={view === 'map'}
-              selected={picked}
-              select={(ids) => {
-                select(ids)
-                edit('')
-              }}
-              edit={(id) => {
-                select([id])
-                edit(id)
-              }}
-              change={change}
-              open={open}
-              drawLink={drawLink}
-              route={reroute}
-              menu={quick}
-              commit={(m, resize) =>
-                view === 'map' ? patch(m) : commit(canvasPatch(board, m, resize, stageCards.cards))
-              }
-              quote={fromPDF}
-              link={connect}
-              edge={edgeEdit}
-              action={action}
-              empty={(pos) => add('note', pos)}
             />
-          </PDFJump.Provider>
-        ) : view === 'flow' ? (
-          <FlowPanel
-            assembly={()=>startAssembly(prompt)}
-            board={board}
-            choose={choose}
-            update={(flow) => commit({ ...board, flow })}
-            run={run}
-            result={() => switchView(board.flow!.plan.view, board.flow!.ids)}
-            connect={connectReader}
-            pick={() => picker('step')}
-            sel={picked}
-          />
-        ) : (
-          <Collections
-            key={board.id + view}
-            boardId={board.id}
-            view={view}
-            cards={shown}
-            all={board.cards}
-            select={select}
-            selected={picked}
-            edit={edit}
-            change={change}
-            locks={locks}
-            upload={() => picker('media')}
-            add={() => tc('add')}
-            open={open}
-          />
-        )}
+          )}
+          {activeView ? (
+            <PDFJump.Provider value={pdfRequest}>
+              <Surface
+                ref={cam}
+                presence={
+                  session?.state === 'Live'
+                    ? {
+                        people: session.peers.map((p) => (p.id === session.id ? { ...p, id: '' } : p)),
+                        move: (pt) => room.current?.point(view, picked[0] || '', pt),
+                      }
+                    : undefined
+                }
+                key={board.id + view + (focus ? 'scope' : 'all')}
+                cards={view === 'map' ? shown : stageCards.cards}
+                scenes={stageCards.scenes}
+                activeShot={active?.kind === 'shot' ? active.id : undefined}
+                reorder={(id, to) => commit(moveShot(board, id, to))}
+                allCards={board.cards}
+                cameraKey={surfaceKey}
+                locks={locks}
+                mapLayout={mapData}
+                edges={view === 'map' ? board.edges : stageCards.edges}
+                tool={tool}
+                map={view === 'map'}
+                selected={picked}
+                select={(ids) => {
+                  select(ids)
+                  edit('')
+                }}
+                edit={(id) => {
+                  select([id])
+                  edit(id)
+                }}
+                change={change}
+                open={open}
+                drawLink={drawLink}
+                route={reroute}
+                menu={quick}
+                commit={(m, resize) =>
+                  view === 'map' ? patch(m) : commit(canvasPatch(board, m, resize, stageCards.cards))
+                }
+                quote={fromPDF}
+                link={connect}
+                edge={edgeEdit}
+                action={action}
+                empty={(pos) => add('note', pos)}
+              />
+            </PDFJump.Provider>
+          ) : view === 'flow' ? (
+            <FlowPanel
+              assembly={() => startAssembly(prompt)}
+              board={board}
+              choose={choose}
+              update={(flow) => commit({ ...board, flow })}
+              run={run}
+              result={() => switchView(board.flow!.plan.view, board.flow!.ids)}
+              connect={connectReader}
+              pick={() => picker('step')}
+              sel={picked}
+            />
+          ) : (
+            <Collections
+              edges={board.edges}
+              key={board.id + view}
+              boardId={board.id}
+              view={view}
+              cards={shown}
+              all={board.cards}
+              select={select}
+              selected={picked}
+              edit={edit}
+              change={change}
+              locks={locks}
+              upload={() => picker('media')}
+              add={() => tc('add')}
+              open={open}
+            />
+          )}
         </OpenResearchPage.Provider>
         {activeView && (
           <div className="paletteTools dock">
@@ -1987,23 +2071,32 @@ function App() {
           ) : null}
         </aside>
         <ResearchDock
-          attachPhotos={(q,links)=>{
-            if(bref.current.id!==board.id||live.current.activeProject!==project.id)throw Error('Reopen this page before adding images.')
-            const result=addPhotos(bref.current,q,links,chosen[0]?.id)
+          attachPhotos={(q, links) => {
+            if (bref.current.id !== board.id || live.current.activeProject !== project.id)
+              throw Error('Reopen this page before adding images.')
+            const result = addPhotos(bref.current, q, links, chosen[0]?.id)
             commit(result.board)
-            expand(false);switchView('canvas');focusCards([result.id])
+            expand(false)
+            switchView('canvas')
+            focusCards([result.id])
           }}
           assembly={startAssembly}
           key={project.id}
           project={project}
           board={board}
           chosen={chosen}
-          build={async (boards) => {
+          build={async (boards, options) => {
             if (live.current.activeProject !== project.id || bref.current.id !== board.id)
               throw Error('The page changed. Reopen the saved reply.')
-            await transact({ type: 'researchPages', boards })
+            await transact({ type: 'researchPages', boards, ...options })
             expand(false)
-            toast('Added '+boards.length+' research '+(boards.length===1?'page':'pages')+'. Review drafts against their sources.')
+            toast(
+              'Added ' +
+                boards.length +
+                ' research ' +
+                (boards.length === 1 ? 'page' : 'pages') +
+                '. Review drafts against their sources.',
+            )
           }}
           ai={ai}
           expanded={promptOpen}
@@ -2063,7 +2156,7 @@ function App() {
         <div
           className="shade"
           onMouseDown={(e) => {
-            if (e.target === e.currentTarget && !fileBusy && modal!=='assembly') show(null)
+            if (e.target === e.currentTarget && !fileBusy && modal !== 'assembly') show(null)
           }}
         >
           <section role="dialog" aria-modal="true" className={'dialog panel ' + modal}>
@@ -2074,7 +2167,7 @@ function App() {
                     pages: 'Pages',
                     newPage: 'New page',
                     appearance: 'Card style',
-                    assembly:'Story Assembly',
+                    assembly: 'Story Assembly',
                     reader: 'Transcriber',
                     import: 'Import project',
                     export: 'Export',
@@ -2096,7 +2189,16 @@ function App() {
               </button>
             </div>
             <div className="dialogBody">
-              {modal==='assembly'&&<StoryPanel seed={seedStory} close={()=>show(null)} change={(label)=>{setAI(label);setModelEnabled(!!label)}}/>}
+              {modal === 'assembly' && (
+                <StoryPanel
+                  seed={seedStory}
+                  close={() => show(null)}
+                  change={(label) => {
+                    setAI(label)
+                    setModelEnabled(!!label)
+                  }}
+                />
+              )}
               {modal === 'reader' && reader && (
                 <BridgePanel
                   reader={reader}
@@ -2157,7 +2259,7 @@ function App() {
                   run={transact}
                   close={() => show(null)}
                   projects={openBoards}
-                  clear={() => goModal('clear')}
+                  entry={pageEntry}
                 />
               )}
               {modal === 'clear' && (
@@ -2191,7 +2293,7 @@ function App() {
                     <LayoutGrid />
                     <span>
                       Newsroom demo
-                      <small>Explore all 17 card types, play a video and check a claim</small>
+                      <small>Explore all 20 card types, play a video and check a claim</small>
                     </span>
                     <Plus />
                   </button>
@@ -2628,7 +2730,7 @@ function App() {
                     <ChevronRight />
                   </button>
                   <small>
-                    BlankSpace 3.4.0 · {status}. Download a project backup before changing browsers or
+                    BlankSpace 3.5.0 · {status}. Download a project backup before changing browsers or
                     clearing site data.
                   </small>
                 </>

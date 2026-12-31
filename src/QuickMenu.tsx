@@ -130,6 +130,7 @@ export function QuickMenu({
           <hr />
           {row('Undo', Undo2)}
           {row('Redo', Redo2)}
+          <hr/>{row('New page',Plus)}{row('Manage pages',Layers)}{row('Clear page',RotateCcw)}{row('Delete page',Trash2)}
         </>
       )}
     </div>

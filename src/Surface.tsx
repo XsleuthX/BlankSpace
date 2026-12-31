@@ -57,6 +57,8 @@ import {
 } from './resize'
 import { TimelineFace } from './Timeline.tsx'
 import { GroupHeader } from './GroupFields'
+import {CreativeFace} from './Creative'
+import {linked as creativeLinks} from './creative'
 import { Face, LockBadge } from './Cards'
 export type Tool = 'select' | 'pan' | 'link'
 export interface Camera {
@@ -810,6 +812,7 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
                   ) : c.kind === 'timeline' && !p.map && !axis ? (
                     <TimelineFace c={c} change={(v) => p.change(c.id, v)} edit={() => p.edit(c.id)} />
                   ) : (
+                    !p.map&&['palette','data','chart'].includes(c.kind)?<CreativeFace c={c} inputs={creativeLinks(c,{cards:allCards,edges:p.edges})}/>:
                     <Face
                       c={c}
                       quote={p.quote}

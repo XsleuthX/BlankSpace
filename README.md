@@ -1,10 +1,19 @@
-# BlankSpace 3.4.0 · Research agent
+# BlankSpace 3.5.0 · Research and visual production
 
 [Open BlankSpace on Render](https://blankspace-studio.onrender.com/)
 
 BlankSpace is a local-first research canvas for video teams. Arrange interviews, questions, sources and visual references on one board. Switch between Canvas, Mind map, Table, Mood board and Workflow to work with the same cards.
 
-**First visit?** Choose **+ → Newsroom demo** to open a separate board with all 17 card types. Try the [17-card field test](USABILITY.md) to follow a story from source material to an edit.
+**First visit?** Choose **+ → Newsroom demo** to open a separate board with all 20 card types. Try the [17-card field test](USABILITY.md) to follow a story from source material to an edit.
+
+## What's new in 3.5
+
+1. **Revisions and pages.** Approve a research follow-up, then choose where to save it. Create revision opens a new sibling project in a common folder by default. Only the selected conversation chain follows it. Compare versions in the assistant. Append keeps both sets together. Replace moves the original set to Trash when the original is uniquely identifiable. Existing projects are left in place. Open Pages to select a research set, search, filter by view, Shift-select a range or select all visible pages. Move, duplicate, clear and delete take a separate confirmation. Use the empty-canvas context menu for quick page actions. Move or duplicate a complete research set to preserve navigation links. Clearing keeps a backup. Restore it into an untouched blank page or as a separate page if you have started editing again. Trash is browser-local and excluded from exports. Leave live editing before managing pages.
+2. **Color Palette.** Use the picker, HEX, RGB or HSL. Reorder and name swatches, use harmonies or sample a wired image. Eyedropper availability depends on the browser. Apply a color to unlocked cards or export PNG, CSS or JSON. The optional palette prompt requests text suggestions.
+3. **Data table and Chart.** Replace the sample data. Paste CSV or tab-separated data with a header, up to 200 observations and 12 columns. Wire a table and palette to a chart to drive its data and colors. Use one source of each kind. Review web research proposals, units, dates and original documents before applying. Source markers identify links, they do not verify the numbers. Manual edits flag rows to recheck. Use two numeric columns for scatter, From/To/Value for acyclic Sankey flows, and multiple numeric series for stacked bars. Timeline plots steps in input order. Use English / 中文 labels, adjust chart design and export SVG or PNG. An approved numeric story graphic can be copied to an editable chart. Changes to that copy leave the script and its original audit intact.
+4. **Image.** Start with a blank card. Attach, paste or search for a picture, or review a paid OpenAI generation. Only Confirm generation sends the generation request. Review the prompt, style, variations and any checked references. Browser access to remote images depends on the host. Check attribution and usage rights. Generated pictures are illustrations. Keep a copy of any important alternative. The last 12 versions are local to this browser, page and card. Exports carry the current asset only. Wire an image or chart to a Scene to add a snapshot as a shot.
+
+The research engine now budgets guest answers, demonstrations and pauses independently of narration. It checks page conflicts even on partial matches, separates narrowly defined production cues from factual claims and can split larger correction checks into parallel requests within the approved budget. A recent check can be reused for an unchanged single-page historical PDF claim when its source is found again within 30 minutes. New facts, changed wording, current advice and graphics still require review. Always inspect the underlying evidence before recording.
 
 ## Story desk
 
