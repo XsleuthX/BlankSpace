@@ -771,7 +771,7 @@ export function researchPlan(
     issues: composed ? [...new Set([...d.issues, ...composed.issues])] : d.issues,
     chapters: d.chapters,
     scenes: composed?.scenes ?? d.timed.length,
-    summary: coverage(d.links),
+    summary: coverage(composed?[...(turn.assets||[]),...d.links]:d.links),
     gaps: d.gaps,
     links: d.links,
   }

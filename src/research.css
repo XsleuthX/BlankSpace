@@ -987,3 +987,16 @@
     gap: 8px;
   }
 }
+.rs-scout, .planAssets {
+  display: grid;
+  gap: 7px;
+  margin-block: 9px;
+  padding: 12px;
+  background: color-mix(in srgb, #7271ec 7%, transparent);
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.rs-scout label { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.rs-scout input[type="checkbox"] { width: 15px; height: 15px; accent-color: #7357d9; }
+.rs-scout input[type="text"] { width: 100%; font-size: 14px; }
+.rs-review .rs-scout p, .planBody .planAssets p { margin: 0; font-size: 12px; line-height: 1.5; }

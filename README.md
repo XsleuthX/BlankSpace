@@ -1,10 +1,19 @@
-# BlankSpace 3.8.0 · Research and visual production
+# BlankSpace 3.9.0 · Research and visual production
 
 [Open BlankSpace on Render](https://blankspace-studio.onrender.com/)
 
 BlankSpace is a local-first research canvas for video teams. Arrange interviews, questions, sources and visual references on one board. Switch between Canvas, Mind map, Table, Mood board and Workflow to work with the same cards.
 
 **First visit?** Choose **+ → Newsroom demo** to open a separate board with all 20 card types. Try the [17-card field test](USABILITY.md) to follow a story from source material to an edit.
+
+## What's new in 3.9
+
+Choose **Research → Tools → Build board**. Interactive canvas works across DeepSeek, OpenAI and Claude. Review the public media keywords, formats, correction option and maximum paid requests before sending. Clear the keywords to skip the independent media search. Provider access, tool availability and rate limits vary.
+
+- A story arc connects a question, a reporting lead, a turn and a payoff. Scenes are grouped by act. Matching citations sit alongside the script when space permits. Check access and evidence with the original publisher.
+- The app looks for images through Wikimedia Commons and Openverse. Missing video and document links can use focused searches on the selected provider. These searches use the displayed topic without your private canvas, history or snapshots. Remote previews can reveal your IP address to their hosts.
+- A loaded photo or YouTube thumbnail confirms an image response only. PDF links require review. Media remains remote. Embedding, file access and usage rights are separate checks. Empty cues are marked separately.
+- A single optional text correction can address planning gaps. BlankSpace checks timing, schedules, estimated totals, act structure and missing cards, then retains the original when the revision fails its checks. A human still needs to verify factual accuracy.
 
 ## What's new in 3.8
 

@@ -1,4 +1,5 @@
-import { compositionInput, composeBoard, wantsCanvas } from './composition'
+import { scout, suggestMedia, publicTerms } from './mediaScout'
+import { prepareComposition, wantsCanvas } from './composition'
 import { onePage } from './outline'
 import { investigate, initialBudget } from './researchAgent'
 import { AgentLog } from './AgentLog'
@@ -80,6 +81,9 @@ type Props = {
   saveNote: (title: string, body: string) => void
 }
 type Preview = {
+  targets: Target[]
+  keywords: string
+  repair: boolean
   agent?: Target[]
   brief?: Brief
   verify?: boolean
@@ -186,14 +190,18 @@ export function ResearchDock({
     [autoBoard, auto] = useState(false),
     [visualPanel, toggleVisuals] = useState(false)
   const [shots, setShots] = useState<SnapshotChoice[]>([])
+  const interactive = available && review?.brief?.layout === 'interactive'
+  const scouting = interactive && review?.research.web && publicTerms(review.keywords)
+  const searches = scouting ? review!.targets : []
+  const baseExtra = review?.extra.filter((k) => !searches.includes(k)) || []
   const requestCount = review
     ? (review.agent
         ? initialBudget(review.agent.length)
         : 1 +
-          review.extra.length +
+          baseExtra.length +
           Number(!!review.verify) +
           Number(deepSeek && review.research.web && review.research.board)) +
-      Number(deepSeek && review.brief?.layout === 'interactive')
+      (interactive ? 1 + Number(review.repair) + searches.filter((k) => k !== 'Image').length : 0)
     : 0
   const badges = [
     online && 'Web',
@@ -397,6 +405,8 @@ export function ResearchDock({
           !base.sources.length
         )
         preview({
+          ...suggestMedia(base?.originalQuestion || base?.question || question),
+          repair: true,
           agent: continuing ? [...base!.agent!.targets] : undefined,
           brief: continuing
             ? {
@@ -406,9 +416,9 @@ export function ResearchDock({
             : !base && autoBoard
               ? {
                   ...suggestBrief(question),
-                  ...(deepSeek && wantsCanvas(question) ? { layout: 'interactive' } : {}),
+                  ...(available && wantsCanvas(question) ? { layout: 'interactive' } : {}),
                 }
-              : deepSeek && base?.composition
+              : available && base?.composition
                 ? { ...(base.brief || suggestBrief(base.question)), layout: 'interactive' }
                 : undefined,
           choice,
@@ -466,7 +476,7 @@ export function ResearchDock({
           : available && (override || research.web || research.visuals.length || research.board)
             ? await gather(
                 { ...review.input, prompt: outgoing, research },
-                review.extra,
+                baseExtra,
                 action.signal,
                 status,
                 ask,
@@ -481,16 +491,38 @@ export function ResearchDock({
       if (action.signal.aborted) return
       const { answer, links, issues } = result
       async function arrange(turn: Exchange): Promise<Exchange> {
-        if (!deepSeek || review?.brief?.layout !== 'interactive') return turn
-        status('DeepSeek · Arranging editable cards…')
+        if (!interactive || !review?.brief) return turn
+        status(searches.length ? 'Arranging cards and checking media…' : 'Arranging editable cards…')
         try {
           if (currentAI()?.model !== connectionBefore?.model || currentAI()?.id !== connectionBefore?.id)
             throw Error('The AI connection changed. Try again.')
-          const composition = await requestChat(compositionInput(turn), action.signal)
+          const [layout, resources] = await Promise.allSettled([
+            prepareComposition(
+              turn,
+              (input) => requestChat(input, action.signal, override || undefined),
+              review.repair,
+              action.signal,
+              status,
+            ),
+            scout(turn, review.keywords, searches, ask, action.signal),
+          ])
           action.signal.throwIfAborted()
-          const candidate = { ...turn, composition }
-          composeBoard(candidate)
-          return candidate
+          if (layout.status === 'rejected') throw layout.reason
+          if (
+            resources.status === 'rejected' &&
+            /connection changed|cancelled|Remove the API key/i.test(String(resources.reason))
+          )
+            throw resources.reason
+          const candidate = layout.value,
+            media =
+              resources.status === 'fulfilled'
+                ? resources.value
+                : { assets: [], issues: ['Media search incomplete. Review files manually.'] }
+          return {
+            ...candidate,
+            assets: media.assets,
+            issues: [...(candidate.issues || []), ...media.issues],
+          }
         } catch (e) {
           action.signal.throwIfAborted()
           if (e instanceof Error && /connection changed|cancelled|Remove the API key/i.test(e.message))
@@ -500,7 +532,7 @@ export function ResearchDock({
             brief: { ...review.brief, layout: 'single' },
             issues: [
               ...(turn.issues || []),
-              'DeepSeek could not finish the interactive layout. Saved the research draft for review.',
+              'The model could not finish the interactive layout. Saved the research draft for review.',
             ],
           }
         }
@@ -929,13 +961,27 @@ export function ResearchDock({
                       {review.label} · {review.summary} · {review.input.history.length / 2} earlier{' '}
                       {review.input.history.length === 2 ? 'exchange' : 'exchanges'}
                     </div>
+                    {review.brief && (
+                      <>
+                        {' '}
+                        <div className="requestCount">
+                          Up to {requestCount} paid {requestCount === 1 ? 'request' : 'requests'} · Preview
+                          before adding pages
+                        </div>
+                        {searches.length > 0 && (
+                          <div className="rs-caption">
+                            Public search · {review.keywords} · {searches.join(' / ')} · Edit below
+                          </div>
+                        )}
+                      </>
+                    )}
                     <div className="rs-question">{review.refining?.follow || review.input.prompt}</div>
                     {review.brief && (
                       <>
                         <details className="rs-brief-options">
                           <summary>Brief and research options{review.agent ? ' · Agent on' : ''}</summary>
                           <BriefFields
-                            interactive={deepSeek}
+                            interactive={available}
                             value={review.brief}
                             onChange={(brief) => preview({ ...review, brief })}
                           />
@@ -1028,21 +1074,67 @@ export function ResearchDock({
                             </p>
                           )}
                         </details>
-                        {deepSeek && review.brief.layout === 'interactive' && (
-                          <p>
-                            Interactive canvas · One extra text request uses this brief and draft to arrange
-                            editable cards. Missing files stay empty.
-                          </p>
+                        {interactive && (
+                          <div className="rs-scout">
+                            <strong>Interactive canvas</strong>
+                            <p>One text request arranges the research into editable cards.</p>
+                            <label>
+                              <input
+                                type="checkbox"
+                                checked={review.repair}
+                                onChange={(e) => preview({ ...review, repair: e.target.checked })}
+                              />{' '}
+                              Allow one correction if planning checks fail
+                            </label>
+                            {review.research.web && (
+                              <>
+                                <div className="rs-extra">
+                                  {formats.map((k) => (
+                                    <button
+                                      key={k}
+                                      type="button"
+                                      aria-pressed={review.targets.includes(k)}
+                                      onClick={() =>
+                                        preview({
+                                          ...review,
+                                          targets: review.targets.includes(k)
+                                            ? review.targets.filter((t) => t !== k)
+                                            : [...review.targets, k],
+                                        })
+                                      }
+                                    >
+                                      {k}
+                                    </button>
+                                  ))}
+                                </div>
+                                {!!review.targets.length && (
+                                  <>
+                                    <label>
+                                      Public media keywords
+                                      <input
+                                        type="text"
+                                        maxLength={100}
+                                        placeholder="Subject or location"
+                                        value={review.keywords}
+                                        onChange={(e) => preview({ ...review, keywords: e.target.value })}
+                                      />
+                                    </label>
+                                    <p>
+                                      {scouting
+                                        ? 'Only these keywords go to media searches. Photos use Wikimedia and Openverse. Missing video and PDF leads can each use one provider search. Public previews may load from YouTube and Wikimedia. Check rights.'
+                                        : 'Media search off. Use 2–100 public characters without URLs, email or long numbers.'}
+                                    </p>
+                                  </>
+                                )}
+                              </>
+                            )}
+                          </div>
                         )}
                         {deepSeek && review.research.web && (review.research.board || review.agent) && (
                           <p>
                             Includes one retry if DeepSeek skips search or returns no matching citations.
                           </p>
                         )}
-                        <div className="requestCount">
-                          Up to {requestCount} paid {requestCount === 1 ? 'request' : 'requests'} · Preview
-                          before adding pages
-                        </div>
                       </>
                     )}
                     {review.refining && (
@@ -1059,10 +1151,10 @@ export function ResearchDock({
                         attachments to search providers. Additional charges may apply.
                       </p>
                     )}
-                    {!review.agent && review.extra.length > 0 && (
+                    {!review.agent && baseExtra.length > 0 && (
                       <p>
-                        For each missing format ({review.extra.join(', ')}), a separate {title} web search
-                        uses your brief without additional card text, history or snapshots.
+                        For each missing format ({baseExtra.join(', ')}), a separate {title} web search uses
+                        your brief without additional card text, history or snapshots.
                       </p>
                     )}
                     {review.research.board && (

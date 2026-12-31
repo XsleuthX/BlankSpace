@@ -456,13 +456,26 @@ export async function requestResearch(
     links: links.map(({ title, url }) => ({ title: title.slice(0, 220), url: web(url) })),
   }
 }
-export async function requestChat(input: ChatInput, signal?: AbortSignal): Promise<string> {
+export async function requestChat(
+  input: ChatInput,
+  signal?: AbortSignal,
+  override?: ResearchModel,
+): Promise<string> {
   const selected = active
   if (!selected) throw Error('Connect an AI provider in Settings first.')
   checkAbort(signal)
+  if (
+    override !== undefined &&
+    (selected.id !== 'openai' || !selected.personal || !Object.hasOwn(researchModels, override))
+  )
+    throw Error('Invalid model selection')
   const clean = chatContent(input)
   const result = selected.personal
-    ? await personalAnswer(selected, { kind: 'chat', input: clean }, signal)
+    ? await personalAnswer(
+        override ? { ...selected, model: override } : selected,
+        { kind: 'chat', input: clean },
+        signal,
+      )
     : await api(selected, 'chat', { provider: selected.id, ...clean }, signal)
   checkSelection(selected, signal)
   return readChat(result)

@@ -166,6 +166,22 @@ export function BoardReview({
           {scenes ? ' · ' + scenes + ' timed scenes' : ''}
         </div>
         {plan.composed && (
+          <div className="planAssets">
+            <b>Media check</b>
+            {board.cards
+              .filter((c) => ['image', 'video', 'pdf'].includes(c.kind) && c.meta?.researchSource)
+              .map((c) => (
+                <p key={c.id}>
+                  {String(c.meta?.assetState || 'Link only')} · {c.title}
+                </p>
+              ))}
+            <p>
+              {board.cards.filter((c) => c.meta?.plannedAsset).length} empty production cues · Check
+              playback, PDF access and rights before use.
+            </p>
+          </div>
+        )}
+        {plan.composed && (
           <details>
             <summary>
               {new Set(board.cards.map((c) => c.kind)).size} card types · {board.edges.length} connections

@@ -68,6 +68,15 @@ export function resource(link: WebLink): Resource | undefined {
         page: Number.isSafeInteger(number) && number > 0 && number <= 100000 ? number : 1,
       }
     }
+    if (
+      host === 'commons.wikimedia.org' &&
+      /^\/wiki\/File:/i.test(path) &&
+      link.preview &&
+      /^https:\/\/upload\.wikimedia\.org\/wikipedia\/commons\/thumb\/[^?#]+\.(?:jpe?g|png|webp)$/i.test(
+        link.preview,
+      )
+    )
+      return { ...value, format: 'Image', preview: link.preview }
     const commons =
       host === 'commons.wikimedia.org' && /^\/wiki\/File:([^/]+\.(?:png|jpe?g|webp|gif))$/i.exec(path)
     if (commons)
@@ -75,8 +84,7 @@ export function resource(link: WebLink): Resource | undefined {
         ...value,
         format: 'Image',
         key:
-          'https://commons.wikimedia.org/wiki/File:' +
-          encodeURIComponent(commons[1].replaceAll(' ', '_')),
+          'https://commons.wikimedia.org/wiki/File:' + encodeURIComponent(commons[1].replaceAll(' ', '_')),
         preview:
           'https://commons.wikimedia.org/wiki/Special:FilePath/' +
           encodeURIComponent(commons[1].replaceAll(' ', '_')) +
@@ -102,9 +110,12 @@ export function recordKey(l: WebLink) {
   if (r.video) return 'yt:' + r.video
   const u = new URL(r.key)
   u.hash = ''
+  if (/(^|\.)trip\.com$/.test(u.hostname)) {
+    const post = /(?:\/post\/|[-/])(\d{6,})(?:[/-]|$)/.exec(u.pathname)
+    if (post) return 'trip:' + post[1]
+  }
   if (u.hostname === 'www.abs.org.sg') u.hostname = 'abs.org.sg'
-  if (['www.police.gov.sg', 'www.pdpc.gov.sg'].includes(u.hostname))
-    u.pathname = u.pathname.toLowerCase()
+  if (['www.police.gov.sg', 'www.pdpc.gov.sg'].includes(u.hostname)) u.pathname = u.pathname.toLowerCase()
   if (u.hostname === 'www.elitigation.sg')
     u.pathname = u.pathname.replace(/^\/gd\/gd\/([^/]+)\/pdf$/i, '/gd/s/$1')
   return u.href
