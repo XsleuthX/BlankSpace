@@ -37,9 +37,29 @@ export function AgentLog({ report, links }: { report: AgentReport; links: WebLin
           </small>
         </div>
       ))}
+      {report.review && (
+        <>
+          <b>Editorial review</b>
+          <Markdown value={annotate(report.review, links)} />
+        </>
+      )}
+      {!!report.findings?.length && (
+        <details>
+          <summary>Final claim list · {report.findings.length} lines</summary>
+          {report.findings.map((q) => (
+            <div key={q.id}>
+              <b>
+                {q.id} · {q.status}
+              </b>{' '}
+              {q.text}
+              <Markdown value={annotate(q.reason, links)} />
+            </div>
+          ))}
+        </details>
+      )}
       {report.checks && (
         <details>
-          <summary>Claim checks</summary>
+          <summary>Preliminary checks</summary>
           <Markdown value={annotate(report.checks, links)} />
         </details>
       )}

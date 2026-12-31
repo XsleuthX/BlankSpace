@@ -1,23 +1,13 @@
+import { Storyboard, StoryDesk } from './StoryDesk'
 import { createContext, useContext, useState } from 'react'
-import {
-  ArrowUpRight,
-  BookOpen,
-  Camera,
-  Expand,
-  FileText,
-  Globe2,
-  Play,
-  SearchCheck,
-} from 'lucide-react'
+import { ArrowUpRight, BookOpen, Camera, Expand, FileText, Globe2, Play, SearchCheck } from 'lucide-react'
 import { type Card, web } from './model'
 import { resource, youtubeStart, type Format } from './researchSources'
 import './research-cards.css'
 
 export function ResearchRoot({ c }: { c: Card }) {
   const counts = c.meta?.summary as Record<Format, number>
-  const warnings = Array.isArray(c.meta?.issues)
-    ? c.meta.issues.filter((x) => typeof x === 'string')
-    : []
+  const warnings = Array.isArray(c.meta?.issues) ? c.meta.issues.filter((x) => typeof x === 'string') : []
   return (
     <div className="evidenceBrief">
       <b>
@@ -62,13 +52,7 @@ export function ResearchCard({
   const image = c.kind === 'image'
   const thumbnail = image ? url : item?.preview
   const src = image ? origin || url : url
-  const label = image
-    ? 'Image'
-    : id
-      ? 'YouTube'
-      : item?.format === 'Document'
-        ? 'Document'
-        : 'Web source'
+  const label = image ? 'Image' : id ? 'YouTube' : item?.format === 'Document' ? 'Document' : 'Web source'
   const Icon = image ? Camera : id ? Play : item?.format === 'Document' ? FileText : Globe2
   const credit = typeof c.meta?.credit === 'string' ? c.meta.credit : ''
   const licence = typeof c.meta?.licence === 'string' ? c.meta.licence : ''
@@ -165,7 +149,15 @@ export function topicName(g: Card, cards: Card[]) {
   return scene ? [scene.meta?.clock, scene.title].filter(Boolean).join(' · ') : g.title
 }
 
-export function ResearchJump({ cards, go }: { cards: Card[]; go: (ids: string[]) => void }) {
+export function ResearchJump({
+  cards,
+  go,
+  read,
+}: {
+  read: (id: string) => Promise<import('./model').Board | undefined>
+  cards: Card[]
+  go: (ids: string[]) => void
+}) {
   const groups = cards.filter((c) => c.kind === 'group' && c.meta?.researchTopic)
   const jump = useContext(OpenResearchPage)
   const map = groups.find((g) => g.meta?.destination)
@@ -173,7 +165,11 @@ export function ResearchJump({ cards, go }: { cards: Card[]; go: (ids: string[])
   const root = cards.find((c) => c.meta?.researchRoot)
   return (
     <div className="researchJump dock">
-      <BookOpen size={15} />
+      {cards.some((c) => c.meta?.researchScene && c.meta.clock) ? (
+        <StoryDesk cards={cards} read={read} jump={jump} />
+      ) : (
+        <BookOpen size={15} />
+      )}
       <select
         value=""
         aria-label="Explore research topics"
@@ -229,7 +225,16 @@ export function ResearchScene({ c }: { c: Card }) {
         </div>
       </div>
       <p>{c.body}</p>
-      {typeof c.meta?.pictureCue==='string'&&<div className="pictureCue"><Camera size={16}/><span>{c.meta.pictureCue}</span></div>}
+      {c.meta?.studio ? (
+        <Storyboard c={c} />
+      ) : (
+        typeof c.meta?.pictureCue === 'string' && (
+          <div className="pictureCue">
+            <Camera size={16} />
+            <span>{c.meta.pictureCue}</span>
+          </div>
+        )
+      )}
       <button onPointerDown={(e) => e.stopPropagation()} onClick={() => go(c)}>
         <BookOpen size={16} />
         Open notes <ArrowUpRight size={15} />

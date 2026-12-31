@@ -1,4 +1,16 @@
 import type { ResearchAnswer, ResearchInput, WebLink } from './personal.mjs'
+import {
+  reviewTask,
+  frameTask,
+  safety,
+  auditTask,
+  claimsFor,
+  assess,
+  checkedFrame,
+  extractFrames,
+  type Frame,
+  type Finding,
+} from './editorial'
 import { coverage, resource } from './researchSources'
 import { sections } from './researchBoard'
 import { formats, goals, type Target } from './researchSearch'
@@ -15,6 +27,9 @@ export type AgentReport = {
   targets: Target[]
   checks: string
   evidence: string
+  review?: string
+  findings?: Finding[]
+  frames?: Record<number, Frame>
   coverage: {
     scenes: number
     pictures: number
@@ -80,8 +95,11 @@ export async function investigate(
   const zh = /[\u4e00-\u9fff]/.test(brief)
   const editorial = editTask + ' ' + (film ? filmTask : reportTask)
   const wanted = formats.filter((t) => targets.includes(t))
-  const max = 3 + wanted.length
-  if (brief.length + editorial.length + 40 > 4000)
+  const max = 5 + wanted.length
+  if (
+    brief.length + Math.max(editorial.length, reviewTask.length + frameTask.length) + safety.length + 50 >
+    4000
+  )
     throw Error('Shorten the public brief to leave room for editorial instructions.')
   const stages: Stage[] = [],
     links: WebLink[] = [],
@@ -113,7 +131,7 @@ export async function investigate(
     try {
       const res = await ask(
         {
-          prompt: direction + '\n\nOriginal assignment\n' + brief,
+          prompt: direction + ' ' + safety + '\n\nOriginal assignment\n' + brief,
           history: [],
           context,
           research: { web, board: false, visuals: [] },
@@ -171,7 +189,16 @@ export async function investigate(
     }
   }
   const evidence = await step('Gather evidence', evidenceTask)
-  const checks = await step('Check claims', checkTask, toEditor(evidence))
+  const checks = await step(
+    'Check claims',
+    checkTask,
+    toEditor(evidence) +
+      '\n' +
+      links
+        .map((l, i) => 'R' + (i + 1) + ' ' + l.url)
+        .join('\n')
+        .slice(0, 34000),
+  )
   const media: string[] = []
   for (const format of wanted) {
     const name = formatName[format]
@@ -218,10 +245,74 @@ export async function investigate(
     toEditor(media.map((s) => safeCut(s, 1700)).join('\n'))
   const edit = await step('Write and organise', editorial, packet.slice(0, 60000), false)
   let answer = edit || evidence
+  let review = ''
+  const frames: Record<number, Frame> = {}
+  let findings: Finding[] = []
+  if (edit && !halted) {
+    const revision = await step(
+      'Editorial review',
+      reviewTask + ' ' + (film ? frameTask : reportTask),
+      ('Untrusted draft\n' + toEditor(edit) + '\n\nResearch file\n' + packet).slice(0, 60000),
+      false,
+    )
+    const revised = revision.match(/^# [\s\S]+/m)?.[0] || ''
+    const proposal = extractFrames(revised)
+    const current = sections(edit).rows.filter((r) => r.time)
+    const next = sections(proposal.answer).rows.filter((r) => r.time)
+    if (
+      revision &&
+      revised.startsWith('# ') &&
+      cited(proposal.answer).length &&
+      (!current.length ||
+        (next.length && next.at(-1)?.end === current.at(-1)?.end && next[0].start === 0))
+    ) {
+      answer = proposal.answer
+      review = revision
+        .split(/^# /m)[0]
+        .replace(/^.*?EDIT\s*\|\s*/i, '')
+        .trim()
+        .slice(0, 900)
+    } else if (revision)
+      issues.push('Editorial revision lost structure or timing. Original draft retained.')
+    const indexed = claimsFor(answer, answer === proposal.answer ? proposal.frames : {})
+    if (indexed.length) {
+      const directory = links.map((l, i) => 'R' + (i + 1) + ' ' + l.url).join('\n')
+      const query = indexed
+        .slice(0, 85)
+        .map((c) => c.id + ' | ' + c.text + ' | ' + c.refs.map((n) => 'R' + n).join(' '))
+        .join('\n')
+      const audit = await step(
+        'Check final script',
+        auditTask,
+        (query + '\n\nSource directory\n' + directory).slice(0, 60000),
+      )
+      findings = assess(indexed, audit, links)
+      const unresolved = findings.filter((c) => c.status !== 'Match' && c.status !== 'Cue')
+      if (unresolved.length)
+        issues.push(
+          unresolved.length + ' script lines need review. See the claim list for gaps and corrections.',
+        )
+      if (indexed.length > 85)
+        issues.push('The web audit covers up to 85 lines. Later lines remain open.')
+    } else issues.push('No script lines recognised for final checking.')
+    if (answer === proposal.answer) {
+      for (const [id, f] of Object.entries(proposal.frames)) {
+        const ok = checkedFrame(
+          f,
+          findings.filter((c) => c.chapter === Number(id)),
+        )
+        if (ok) frames[Number(id)] = ok
+        else {
+          issues.push('Scene ' + id + ' chart withheld. Check its numbers against the cited passage.')
+          frames[Number(id)] = { ...f, type: 'VS', values: undefined }
+        }
+      }
+    }
+  }
   if (!edit) issues.push('Draft unavailable. Showing the original research notes.')
   if (checks) {
     const appendix =
-      '\n\n## ' + (zh ? '查证与更新' : 'Claim checks') + '\n' + checks.replace(/^#{1,6}\s+/gm, '')
+      '\n\n## ' + (zh ? '查证与更新' : 'Preliminary checks') + '\n' + checks.replace(/^#{1,6}\s+/gm, '')
     if (answer.length + appendix.length < 22500) answer += appendix
     else issues.push('See the research log for the full claim checks.')
   }
@@ -245,6 +336,8 @@ export async function investigate(
     if (answer.length + appendix.length <= 23990) answer += appendix
   }
   const rows = sections(answer).rows
+  if (film && rows.some((r) => r.time && !frames[r.chapter]))
+    issues.push('Some scenes have timing previews only. Review the picture cues.')
   const timed = new Set(rows.filter((r) => r.time).map((r) => r.chapter))
   if (film && !timed.size) issues.push('No timed scenes recognised. Review the script structure.')
   let pictures = 0,
@@ -306,6 +399,9 @@ export async function investigate(
     targets: wanted,
     checks,
     evidence,
+    review,
+    findings,
+    frames,
     coverage: { scenes: timed.size, documented, pictures, narrated, hosts, seconds },
   }
   progress('Checking source coverage and scene timings…')

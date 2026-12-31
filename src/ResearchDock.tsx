@@ -723,8 +723,7 @@ export function ResearchDock({
                               </p>
                             ) : (
                               <p>
-                                Gather evidence, check claims in a separate search and write from those
-                                sources. Only your brief and the public results are used. This may take
+                                Gather evidence, edit the draft, build diagrams and check the final script against public records. Only your brief and the public results are used. This may take
                                 several minutes.
                               </p>
                             )}
@@ -781,7 +780,7 @@ export function ResearchDock({
                         <div className="requestCount">
                           Up to{' '}
                           {review.agent
-                            ? 3 + review.agent.length
+                            ? 5 + review.agent.length
                             : 1 + review.extra.length + Number(!!review.verify)}{' '}
                           paid{' '}
                           {review.agent || review.extra.length || review.verify ? 'requests' : 'request'}{' '}

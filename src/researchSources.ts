@@ -52,7 +52,7 @@ export function resource(link: WebLink): Resource | undefined {
       }
     }
     if (
-      /\.pdf\/?$/i.test(path) ||
+      /(?:\.pdf|\/pdf)\/?$/i.test(path) ||
       [...u.searchParams].some(
         ([k, v]) => /^(?:file|filename|download|document)$/i.test(k) && /\.pdf$/i.test(v),
       )
@@ -88,13 +88,27 @@ export function resource(link: WebLink): Resource | undefined {
   return value
 }
 
+// Keep distinct page anchors on cards, count underlying documents for search quotas.
+export function recordKey(l: WebLink) {
+  const r = resource(l)
+  if (!r) return ''
+  if (r.video) return 'yt:' + r.video
+  const u = new URL(r.key)
+  u.hash = ''
+  if (u.hostname === 'www.police.gov.sg') u.pathname = u.pathname.toLowerCase()
+  if (u.hostname === 'www.elitigation.sg')
+    u.pathname = u.pathname.replace(/^\/gd\/gd\/([^/]+)\/pdf$/i, '/gd/s/$1')
+  return u.href
+}
 export function coverage(links: WebLink[]) {
   const count: Record<Format, number> = { Web: 0, PDF: 0, Document: 0, Image: 0, YouTube: 0 }
   const seen = new Set<string>()
-  for (const link of links) {
+  for (const link of [...links].sort(
+    (a, b) => Number(resource(b)?.format === 'PDF') - Number(resource(a)?.format === 'PDF'),
+  )) {
     const entry = resource(link)
-    if (!entry || seen.has(entry.key)) continue
-    seen.add(entry.key)
+    if (!entry || seen.has(recordKey(link))) continue
+    seen.add(recordKey(link))
     count[entry.format]++
   }
   return count

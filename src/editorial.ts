@@ -1,0 +1,185 @@
+import type { WebLink } from './personal.mjs'
+import { resource, recordKey } from './researchSources'
+import { sections } from './researchBoard'
+export const spoken = /presenter|narration|voice.?over|旁白|主持|口播/i
+export const safety =
+  'For cyber stories cover evidence, impact and defensive responses only. Never infer attribution from capability. No attack procedures or usable impersonation materials. Use inert fictional examples for demonstrations.'
+export const reviewTask =
+  'Edit the supplied draft before publication. First give one line starting EDIT | with specific changes and remaining risks. Then output a complete revised Markdown draft starting # title. Follow the assignment. Check every part, balance time, remove tangents and repetitions, resolve the opening case on air and close with a concrete decision. Distinguish allegations, proven causes and unknowns. Do not introduce new facts. Preserve exact [R#] markers from the file beside each supported claim and media cue. Give original visual ideas separately from archive leads. Never cite media as proof of unrelated claims. Keep the revised text under 15,000 characters.'
+export const frameTask =
+  'Keep ## MM:SS–MM:SS scene headings and ### Presenter, ### Evidence, ### Picture (or translations), full narration at 115–125 English words/minute and production desk. Inside EACH Picture add one separate metadata line in this exact format: FRAME | complete takeaway sentence under 105 characters | TYPE | caption | A | B | C | [R#]. TYPE is FLOW (process), TIME (chronology), VS (contrast) or BAR (comparison). Vary types. Caption under 32 characters. A, B, optional C are short labels under 20 characters. For BAR only, use label=number with plain nonnegative decimal values from one cited source, same units and scope, put units and period in caption. Cite the record supporting the diagram. For VS give only A and B. No other pipe characters. Keep actual picture directions too.'
+export const auditTask =
+  'Fact check the indexed final script in context against public originals. Return one plain line per Q number, in order. Exact format Q1 | MATCH | location and brief supporting passage paraphrase or correction followed by fresh inline web citations. Only use MATCH when every material part is supported by the assigned document, verify the actual passage, include page, section or paragraph and exact numbers. Use PARTIAL for missing qualifiers, faulty page, different source or mixed support, CONFLICT for contrary evidence, OPEN for insufficient evidence, CUE only for nonfactual creative questions or transitions. Seek primary evidence for gaps. Test causal links, outcomes, safety steps, dates and exceptions. Never cite a source just because the draft did. Do not echo input links or labels. Keep each explanation below 150 characters. No headings or tables. Return all rows even if uncertain.'
+export type Finding = {
+  id: string
+  chapter: number
+  text: string
+  refs: number[]
+  status: 'Match' | 'Partial' | 'Conflict' | 'Open' | 'Cue'
+  reason: string
+}
+export type Frame = {
+  summary: string
+  type: 'FLOW' | 'TIME' | 'VS' | 'BAR'
+  caption: string
+  labels: string[]
+  values?: number[]
+  refs: number[]
+}
+const refs = (s: string) => [...new Set([...s.matchAll(/\[W(\d+)\]/g)].map((m) => Number(m[1])))]
+const clean = (s: string) =>
+  s
+    .replace(/\[W\d+\]/g, '')
+    .replace(/\*\*|__/g, '')
+    .trim()
+export function claimsFor(s: string, frames: Record<number, Frame> = {}) {
+  const items: Finding[] = []
+  const rows = sections(s).rows
+  const timed = rows.some((r) => r.time)
+  const seg = new Intl.Segmenter(undefined, { granularity: 'sentence' })
+  for (const r of rows) {
+    if (
+      timed
+        ? !r.time || (!spoken.test(r.sub) && !/evidence|fact|证据|依据|事实/i.test(r.sub))
+        : /picture|visual|questions|interview|画面|采访/i.test(r.sub)
+    )
+      continue
+    for (const para of r.body.split('\n')) {
+      const ids = refs(para)
+      for (const { segment } of seg.segment(clean(para))) {
+        const text = segment.trim()
+        if (!/[\p{L}\p{N}]/u.test(text)) continue
+        items.push({
+          id: 'Q' + (items.length + 1),
+          chapter: r.chapter,
+          text,
+          refs: ids,
+          status: 'Open',
+          reason: 'No check returned.',
+        })
+      }
+    }
+  }
+  for (const [id, f] of Object.entries(frames)) {
+    const text =
+      f.summary +
+      ' ' +
+      f.caption +
+      ' · ' +
+      f.labels.map((l, i) => l + (f.values ? ' ' + f.values[i] : '')).join(' / ')
+    items.push({
+      id: 'Q' + (items.length + 1),
+      chapter: Number(id),
+      text,
+      refs: f.refs,
+      status: 'Open',
+      reason: 'No graphic check returned.',
+    })
+  }
+  return items
+}
+export function assess(items: Finding[], s: string, links: WebLink[]) {
+  const seen = new Set<string>()
+  for (const ln of s.split('\n')) {
+    const m = /^[\s*\-•\x60]*Q(\d+)[\s*]*\|\s*\**(MATCH|PARTIAL|CONFLICT|OPEN|CUE)\**\s*\|\s*(.+)$/i.exec(
+      ln,
+    )
+    if (!m) continue
+    const item = items[Number(m[1]) - 1]
+    if (!item) continue
+    if (seen.has(item.id)) {
+      item.status = 'Open'
+      item.reason = 'Duplicate review rows. Check the original.'
+      continue
+    }
+    seen.add(item.id)
+    item.reason = m[3].trim()
+    const status = m[2].toUpperCase()
+    const docs = refs(item.reason)
+      .map((i) => links[i - 1])
+      .filter((l) => l && ['PDF', 'Document', 'Web'].includes(resource(l)?.format || ''))
+    if (status === 'CUE' && !/\d/.test(item.text)) {
+      item.status = 'Cue'
+      continue
+    }
+    if (status === 'CONFLICT') {
+      item.status = 'Conflict'
+      continue
+    }
+    if (status === 'OPEN' || !docs.length || clean(item.reason).length < 9) continue
+    const overlap = docs.some((l) =>
+      item.refs.some((i) => links[i - 1] && recordKey(links[i - 1]) === recordKey(l)),
+    )
+    item.status = status === 'MATCH' && overlap ? 'Match' : 'Partial'
+    if (!overlap) item.reason = 'Check citation alignment. ' + item.reason
+  }
+  return items
+}
+export function extractFrames(text: string) {
+  const frames: Record<number, Frame> = {}
+  const line = /^\s*[*\x60]*FRAME\s*\|(.+)$/i
+  for (const r of sections(text).rows) {
+    if (!r.time) continue
+    for (const l of r.body.split('\n')) {
+      const raw = line.exec(l)?.[1]
+      if (!raw) continue
+      const [summary, type, caption, ...parts] = clean(raw)
+        .split('|')
+        .map((p) => p.trim())
+      const labels = parts.filter(Boolean)
+      if (
+        !summary ||
+        summary.length > 145 ||
+        !caption ||
+        caption.length > 50 ||
+        !['VS', 'TIME', 'FLOW', 'BAR'].includes(type) ||
+        labels.length < 2 ||
+        labels.length > 3 ||
+        labels.some((l) => l.length > 40) ||
+        !refs(raw).length
+      )
+        continue
+      const frame: Frame = { summary, type: type as Frame['type'], caption, labels, refs: refs(raw) }
+      if (type === 'BAR') {
+        const bars = labels.map((l) => /^([^=]+)=\s*(\d{1,10}(?:\.\d{1,4})?)$/.exec(l))
+        if (bars.some((b) => !b)) continue
+        frame.labels = bars.map((b) => b![1].trim())
+        frame.values = bars.map((b) => Number(b![2]))
+        if (!Math.max(...frame.values)) continue
+      }
+      frames[r.chapter] = frame
+    }
+  }
+  return {
+    frames,
+    answer: text
+      .split('\n')
+      .filter((l) => !line.test(l))
+      .join('\n'),
+  }
+}
+export function checkedFrame(f: Frame | undefined, claims: Finding[]) {
+  if (!f) return
+  if (f.type !== 'BAR') return f
+  const numbers = (s: string) =>
+    (
+      clean(s)
+        .replace(/(\d),(?=\d{3}\b)/g, '$1')
+        .match(/\d+(?:\.\d+)?/g) || []
+    ).map(Number)
+  if (
+    f.refs.some((id) =>
+      f.values?.every((v) =>
+        claims.some(
+          (c) =>
+            c.status === 'Match' &&
+            c.refs.includes(id) &&
+            numbers(c.text).includes(v) &&
+            numbers(c.reason).includes(v),
+        ),
+      ),
+    )
+  )
+    return f
+  return undefined
+}

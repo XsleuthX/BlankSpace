@@ -238,6 +238,15 @@ function detail(turn: Exchange, d: Study, part: Piece[], name: string, offset: n
               stages: turn.agent.stages,
               targets: turn.agent.targets,
               coverage: turn.agent.coverage,
+              ...(!d.timed.length
+                ? {
+                    review: turn.agent.review,
+                    checks: turn.agent.findings?.map((q) => ({
+                      ...q,
+                      reason: annotate(q.reason, turn.links),
+                    })),
+                  }
+                : {}),
             },
           }
         : {}),
@@ -409,6 +418,15 @@ function overview(
     const seq = offset + i
     const group = d.pieces.filter((p) => p.chapter === r.chapter)
     const first = group.find((p) => p.body.length > 45) || group[0]
+    const frameData = turn.agent?.frames?.[r.chapter]
+    const checks = turn.agent?.findings
+      ?.filter((q) => q.chapter === r.chapter)
+      .map((q) => ({
+        ...q,
+        reason: annotate(q.reason, turn.links),
+        assigned: annotate(q.refs.map((n) => '[W' + n + ']').join(' '), turn.links),
+      }))
+    const studio = !!turn.agent && !!r.time
     const cue = turn.agent && group.find((p) => /picture|illustration|visual cue|画面|镜头/i.test(p.sub))
     const excerpt = plain(first.body)
     const opening = excerpt.match(/^.{52,165}[.!?。！？][”’"]?(?=\s|$)/)?.[0]
@@ -424,17 +442,21 @@ function overview(
       seq + 1,
     )
     g.x = (i % cols) * 480
-    g.y = Math.floor(i / cols) * 489
+    g.y = Math.floor(i / cols) * (studio ? 594 : 489)
     g.w = 436
-    g.h = 444
+    g.h = studio ? 552 : 444
     const prev = i % cols ? panels[i - 1] : panels[i - cols]
     if (prev) link(b, prev, g, !!(i % cols))
     panels.push(g)
     const c = card({
-      title: short(r.title, 66),
-      body: cue ? short(excerpt, 108) : opening || short(excerpt, 158),
+      title: studio ? r.title : short(r.title, 66),
+      body: studio
+        ? frameData?.summary || excerpt.match(/^.{1,140}?[.!?。！？][”’"]?(?=\s|$)/)?.[0] || r.title
+        : cue
+          ? short(excerpt, 108)
+          : opening || short(excerpt, 158),
       w: 394,
-      h: 364,
+      h: studio ? 470 : 364,
       x: g.x + 21,
       y: g.y + 55,
       parentId: g.id,
@@ -443,6 +465,18 @@ function overview(
       end: r.end,
       meta: {
         researchScene: true,
+        ...(studio
+          ? {
+              studio: true,
+              frameData,
+              checks,
+              frameSources: annotate(
+                frameData?.refs.map((n) => '[W' + n + ']').join(' ') || '',
+                turn.links,
+              ),
+              review: seq === 0 ? annotate(turn.agent?.review || '', turn.links) : undefined,
+            }
+          : {}),
         ...(cue ? { pictureCue: short(plain(cue.body), 66) } : {}),
         sequence: seq + 1,
         total: d.timed.length || d.chapters.length,
@@ -475,13 +509,19 @@ export function researchPlan(turn: Exchange) {
       ) {
         last.push(...parts)
       } else {
-        for (let i = 0; i < parts.length; i += 6) batches.push(parts.slice(i, i + 6))
+        if (chapter.time && turn.agent) batches.push(parts)
+        else for (let i = 0; i < parts.length; i += 6) batches.push(parts.slice(i, i + 6))
       }
     }
     let offset = 0
     for (const part of batches) {
       const name =
-        serial(pages.length + 1) + ' · ' + short(part[0].title, 37) + ' · ' + short(d.name, 21)
+        serial(pages.length + 1) +
+        ' · ' +
+        short(part[0].title, 48) +
+        (part[0].part ? ' · ' + (part[0].part + 1) : '') +
+        ' · ' +
+        short(d.name, 21)
       pages.push(detail(turn, d, part, name, offset, offset === 0))
       offset += part.length
     }

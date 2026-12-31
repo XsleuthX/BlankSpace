@@ -62,10 +62,11 @@ The opt-in **Research agent** works on public briefs. It rejects attached contex
 
 1. Gather evidence from web citations. Run a separate search to check findings and look for corrections.
 2. Search for each selected media format with fewer than two recognised sources. The log records misses and skips. Each media search uses the brief alone.
-3. Write the final result with web tools off, using numbered references to the collected material. Reject unknown reference numbers. Identify gaps in source coverage and check scene times, narration and picture cues locally.
-4. Open **Research log** and **Evidence review** in the preview. Inspect the actual sources and discrepancies. Add the proposed pages or return to chat. The log counts requests and elapsed seconds per stage, not web tool calls or billed cost.
+3. Write the initial draft with web tools off, using numbered references to the collected material. Reject unknown reference numbers. Identify gaps in source coverage and check scene times, narration and picture cues locally.
+4. Revise the draft in a separate editorial pass. A final web pass checks the resulting script and graphic copy. The app sends public draft lines with annotated source URLs. It checks citation overlap by document and flags discrepancies, conflicts and missing assessments. The model supplies paraphrases, not authenticated extracts. Inspect the linked passages yourself.
+5. Open **Research log** and **Evidence review** in the preview. Inspect the actual sources and discrepancies. Add the proposed pages or return to chat. The log counts requests and elapsed seconds per stage, not web tool calls or billed cost.
 
-This mode permits up to six requests. A check by the same model can share the original draft’s errors. No item is automatically marked verified.
+This mode permits up to eight requests. A check by the same model can share the original draft’s errors. No item is automatically marked verified.
 
 ### Web search, visual evidence and new pages
 

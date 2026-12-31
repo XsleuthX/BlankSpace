@@ -1805,7 +1805,7 @@ function App() {
               if(match?.groupId)focusCards([match.groupId])
             }).catch(fail)
           }}>
-        {view==='canvas'&&<ResearchJump cards={stageCards.cards} go={focusCards}/>}
+        {view==='canvas'&&<ResearchJump cards={stageCards.cards} go={focusCards} read={id=>project.pages.some(p=>p.id===id)?reading(id):Promise.resolve(undefined)}/>}
         {activeView ? (
           <PDFJump.Provider value={pdfRequest}>
             <Surface
@@ -2628,7 +2628,7 @@ function App() {
                     <ChevronRight />
                   </button>
                   <small>
-                    BlankSpace 3.0.0 · {status}. Download a project backup before changing browsers or
+                    BlankSpace 3.1.0 · {status}. Download a project backup before changing browsers or
                     clearing site data.
                   </small>
                 </>

@@ -43,15 +43,28 @@ function run(items: ResearchAnswer[], input = base) {
   return { calls, go }
 }
 test('agent separates searches and final editing, preserves annotated media, corrections and scene links', async () => {
-  const { calls, go } = run([a, b, p, i, v, edit])
+  const { calls, go } = run([
+    a,
+    b,
+    p,
+    i,
+    v,
+    edit,
+    edit,
+    sample(
+      'Q1 | MATCH | Source one describes this [W1]\nQ2 | MATCH | Source one describes this [W1]\nQ3 | MATCH | Another source says so [W2]',
+      a.links[0].url,
+      b.links[0].url,
+    ),
+  ])
   const r = await go
-  assert.equal(r.agent.requests, 6)
+  assert.equal(r.agent.requests, 8)
   assert.ok(calls.slice(0, 5).every((c) => c.research.web))
   assert.ok(!calls[5].research.web)
   assert.match(calls[5].context, /Correction \[R2\] supports \[R1\]/)
   assert.ok(calls.slice(2, 5).every((c) => !c.context))
   assert.equal(r.links.length, 5)
-  assert.deepEqual(r.issues, [])
+  assert.deepEqual(r.issues, ['Some scenes have timing previews only. Review the picture cues.'])
   const plan = researchPlan({ ...r, question: base.prompt, sources: [], page: 'Page', model: 'test' })
   assert.equal(plan.scenes, 2)
   assert.deepEqual(plan.summary, { Web: 2, PDF: 1, Document: 0, Image: 1, YouTube: 1 })
@@ -93,7 +106,7 @@ test('two distinct documents already gathered skip that format search', async ()
     edit,
   ])
   const r = await go
-  assert.equal(calls.length, 5)
+  assert.equal(calls.length, 7)
   assert.equal(r.agent.stages[2].outcome, 'Skipped')
 })
 test('quota after initial evidence returns work without attempting another call', async () => {

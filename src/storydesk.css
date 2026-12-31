@@ -1,0 +1,193 @@
+.storyFrame {
+  margin: 10px 16px;
+  padding: 13px 14px;
+  border-radius: 13px;
+  background: #112c42;
+  color: #effaff;
+  font: 600 14px/1.26 system-ui;
+  flex: none;
+  overflow-wrap: anywhere;
+}
+.storyFrame > div:first-child {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.storyFrame small {
+  color: #ffd991;
+  font-size: 12px;
+  flex: none;
+}
+.storyFrame .mdNote,
+.storyFrame .mdNote a,
+.surface .tile .storyFrame .mdNote a {
+  color: #98e8e1 !important;
+  font-size: 12px;
+  display: inline-block;
+  height: auto;
+  padding: 0;
+  margin: 4px 0 0;
+}
+.flowPlot,
+.flowPlot > div {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  min-width: 0;
+}
+.flowPlot,
+.barPlot {
+  margin: 12px 0 4px;
+}
+.flowPlot > div {
+  flex: 1;
+}
+.flowPlot svg,
+.flowPlot small {
+  flex: none;
+  align-self: center;
+  color: #9ce2dd;
+}
+.flowPlot span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #24485f;
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+  padding: 8px 4px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.flowPlot > div:last-child span {
+  background: #93ead3;
+  color: #112c42;
+}
+.storyFrame[data-type='TIME'] .flowPlot span {
+  border-top: 3px solid #89e5d1;
+  border-radius: 2px;
+}
+.storyFrame[data-type='VS'] .flowPlot > div:first-child span {
+  background: #ffdbb5;
+  color: #112c42;
+}
+.barPlot > div {
+  display: grid;
+  grid-template-columns: 32% 1fr auto;
+  gap: 9px;
+  align-items: center;
+  margin: 5px 0;
+  font-size: 13px;
+}
+.barPlot > div > div {
+  background: #375b71;
+  border-radius: 6px;
+}
+.barPlot i {
+  display: block;
+  height: 12px;
+  background: #95ebdc;
+  border-radius: 6px;
+}
+.barPlot > div:nth-child(2) i {
+  background: #ffca99;
+}
+.researchJump.dock:has(.deskLaunch) {
+  max-width: 225px;
+}
+.researchJump .deskLaunch,
+.storyDesk button {
+  font: 600 13px/1.2 system-ui;
+  padding: 8px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--paper, #fff);
+  color: var(--accent, #6043cb);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.researchJump .deskLaunch,
+.storyDesk button[aria-pressed='true'] {
+  background: #523bc2;
+  color: white;
+}
+.storyDesk {
+  width: min(720px, 96vw);
+  max-height: 90dvh;
+  background: var(--paper, #fff);
+  color: var(--ink, #19253a);
+  border: 0;
+  border-radius: 18px;
+  padding: 0;
+  box-shadow: 0 30px 100px #09142e45;
+  overflow: hidden;
+  margin: auto;
+}
+.storyDesk::backdrop {
+  background: #0d183459;
+}
+.storyDesk header,
+.storyDesk nav {
+  display: flex;
+  align-items: center;
+  padding: 12px 18px;
+  gap: 4px;
+  justify-content: space-between;
+}
+.storyDesk nav {
+  justify-content: flex-start;
+  border-bottom: 1px solid #aab7ca55;
+  padding: 0 12px 10px;
+  overflow: auto;
+}
+.storyDesk .deskBody {
+  padding: 18px;
+  overflow: auto;
+  max-height: calc(90dvh - 115px);
+  overscroll-behavior: contain;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.deskBody article {
+  padding: 14px 0 24px;
+  border-bottom: 1px solid #aab7ca55;
+}
+.deskBody h3,
+.deskBody p,
+.deskBody .storyFrame {
+  margin: 6px 0 12px;
+}
+.deskBody summary {
+  cursor: pointer;
+}
+.deskBody details {
+  padding: 10px 0;
+}
+.deskBody summary b {
+  color: #117b76;
+}
+.deskBody summary b.needs {
+  color: #bc591c;
+}
+.deskBody .mdNote {
+  font-size: 14px;
+  line-height: 1.55;
+  margin: 8px 0;
+  white-space: normal;
+}
+@media (max-width: 480px) {
+  .storyDesk nav button {
+    padding: 8px 6px;
+    font-size: 12px;
+  }
+  .researchJump.dock:has(.deskLaunch) {
+    max-width: 190px;
+  }
+  .storyDesk nav {
+    gap: 2px;
+    padding-inline: 6px;
+  }
+}
