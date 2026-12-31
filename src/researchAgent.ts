@@ -1,16 +1,6 @@
 import type { ResearchAnswer, ResearchInput, WebLink } from './personal.mjs'
-import {
-  reviewTask,
-  frameTask,
-  safety,
-  auditTask,
-  claimsFor,
-  assess,
-  checkedFrame,
-  extractFrames,
-  type Frame,
-  type Finding,
-} from './editorial'
+import { reviewTask, frameTask, safety, extractFrames, type Frame, type Finding } from './editorial'
+import { reconcile } from './reconcile'
 import { coverage, resource } from './researchSources'
 import { sections } from './researchBoard'
 import { formats, goals, type Target } from './researchSearch'
@@ -70,12 +60,14 @@ const formatName: Record<Target, string> = {
 }
 const zhName: Record<Target, string> = { PDF: '原始文件', Image: '图片线索', YouTube: '视频线索' }
 
+export const initialBudget = (formats: number) => 11 + formats
 export async function investigate(
   input: ResearchInput,
   targets: Target[],
   signal: AbortSignal,
   progress: (s: string) => void,
   ask: Ask,
+  more?: (used: number) => boolean,
 ) {
   signal.throwIfAborted()
   if (
@@ -95,9 +87,12 @@ export async function investigate(
   const zh = /[\u4e00-\u9fff]/.test(brief)
   const editorial = editTask + ' ' + (film ? filmTask : reportTask)
   const wanted = formats.filter((t) => targets.includes(t))
-  const max = 5 + wanted.length
+
   if (
-    brief.length + Math.max(editorial.length, reviewTask.length + frameTask.length) + safety.length + 50 >
+    brief.length +
+      Math.max(editorial.length, reviewTask.length + frameTask.length) +
+      safety.length +
+      50 >
     4000
   )
     throw Error('Shorten the public brief to leave room for editorial instructions.')
@@ -105,6 +100,7 @@ export async function investigate(
     links: WebLink[] = [],
     issues: string[] = []
   const ledger = new Map<string, number>()
+  let approved = initialBudget(wanted.length)
   let requests = 0,
     halted = false
   function register(l: WebLink) {
@@ -126,8 +122,15 @@ export async function investigate(
       row.outcome = 'Skipped'
       return ''
     }
+    if (requests >= approved && !more?.(requests)) {
+      halted = true
+      row.outcome = 'Skipped'
+      issues.push('Request budget reached. Remaining checks require review.')
+      return ''
+    }
+    if (requests >= approved) approved += 4
     requests++
-    progress('Research agent · ' + requests + ' of up to ' + max + ' · ' + name + '…')
+    progress('Research agent · ' + requests + ' · ' + name + '…')
     try {
       const res = await ask(
         {
@@ -274,40 +277,18 @@ export async function investigate(
         .slice(0, 900)
     } else if (revision)
       issues.push('Editorial revision lost structure or timing. Original draft retained.')
-    const indexed = claimsFor(answer, answer === proposal.answer ? proposal.frames : {})
-    if (indexed.length) {
-      const directory = links.map((l, i) => 'R' + (i + 1) + ' ' + l.url).join('\n')
-      const query = indexed
-        .slice(0, 85)
-        .map((c) => c.id + ' | ' + c.text + ' | ' + c.refs.map((n) => 'R' + n).join(' '))
-        .join('\n')
-      const audit = await step(
-        'Check final script',
-        auditTask,
-        (query + '\n\nSource directory\n' + directory).slice(0, 60000),
-      )
-      findings = assess(indexed, audit, links)
-      const unresolved = findings.filter((c) => c.status !== 'Match' && c.status !== 'Cue')
-      if (unresolved.length)
-        issues.push(
-          unresolved.length + ' script lines need review. See the claim list for gaps and corrections.',
-        )
-      if (indexed.length > 85)
-        issues.push('The web audit covers up to 85 lines. Later lines remain open.')
-    } else issues.push('No script lines recognised for final checking.')
-    if (answer === proposal.answer) {
-      for (const [id, f] of Object.entries(proposal.frames)) {
-        const ok = checkedFrame(
-          f,
-          findings.filter((c) => c.chapter === Number(id)),
-        )
-        if (ok) frames[Number(id)] = ok
-        else {
-          issues.push('Scene ' + id + ' chart withheld. Check its numbers against the cited passage.')
-          frames[Number(id)] = { ...f, type: 'VS', values: undefined }
-        }
-      }
-    }
+    const final = await reconcile(
+      answer,
+      answer === proposal.answer ? proposal.frames : {},
+      links,
+      step,
+      issues,
+      zh,
+    )
+    answer = final.answer
+    findings = final.findings
+    Object.assign(frames, final.frames)
+    review = [review, final.summary].filter(Boolean).join('\n\n')
   }
   if (!edit) issues.push('Draft unavailable. Showing the original research notes.')
   if (checks) {

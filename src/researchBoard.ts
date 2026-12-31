@@ -424,6 +424,7 @@ function overview(
       .map((q) => ({
         ...q,
         reason: annotate(q.reason, turn.links),
+        ...(q.previous ? {previous:{...q.previous,reason:annotate(q.previous.reason,turn.links)}}:{}),
         assigned: annotate(q.refs.map((n) => '[W' + n + ']').join(' '), turn.links),
       }))
     const studio = !!turn.agent && !!r.time

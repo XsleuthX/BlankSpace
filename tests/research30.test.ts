@@ -52,7 +52,7 @@ test('agent separates searches and final editing, preserves annotated media, cor
     edit,
     edit,
     sample(
-      'Q1 | MATCH | Source one describes this [W1]\nQ2 | MATCH | Source one describes this [W1]\nQ3 | MATCH | Another source says so [W2]',
+      'Q1 | MATCH | Source one describes this [W1]\nQ2 | CUE | Street direction\nQ3 | MATCH | Source one describes this [W1]\nQ4 | CUE | Scene direction\nQ5 | MATCH | Another source says so [W2]',
       a.links[0].url,
       b.links[0].url,
     ),
@@ -64,7 +64,7 @@ test('agent separates searches and final editing, preserves annotated media, cor
   assert.match(calls[5].context, /Correction \[R2\] supports \[R1\]/)
   assert.ok(calls.slice(2, 5).every((c) => !c.context))
   assert.equal(r.links.length, 5)
-  assert.deepEqual(r.issues, ['Some scenes have timing previews only. Review the picture cues.'])
+  assert.deepEqual(r.issues, ['2 scene visuals replaced with production cues.'])
   const plan = researchPlan({ ...r, question: base.prompt, sources: [], page: 'Page', model: 'test' })
   assert.equal(plan.scenes, 2)
   assert.deepEqual(plan.summary, { Web: 2, PDF: 1, Document: 0, Image: 1, YouTube: 1 })

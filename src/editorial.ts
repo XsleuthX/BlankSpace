@@ -5,12 +5,15 @@ export const spoken = /presenter|narration|voice.?over|旁白|主持|口播/i
 export const safety =
   'For cyber stories cover evidence, impact and defensive responses only. Never infer attribution from capability. No attack procedures or usable impersonation materials. Use inert fictional examples for demonstrations.'
 export const reviewTask =
-  'Edit the supplied draft before publication. First give one line starting EDIT | with specific changes and remaining risks. Then output a complete revised Markdown draft starting # title. Follow the assignment. Check every part, balance time, remove tangents and repetitions, resolve the opening case on air and close with a concrete decision. Distinguish allegations, proven causes and unknowns. Do not introduce new facts. Preserve exact [R#] markers from the file beside each supported claim and media cue. Give original visual ideas separately from archive leads. Never cite media as proof of unrelated claims. Keep the revised text under 15,000 characters.'
+  'Run a storytelling pass. Follow one documented person or a clearly labelled hypothetical choice from a concrete opening, through a reversal to a payoff that changes the viewer’s decision. Never invent a real person, dialogue or sensory detail. Build bridges between scenes. Let the audience guess before the expert reveals. Read aloud for rhythm. Preserve a verified case and outcome when available. Avoid list-like narration. Edit the supplied draft before publication. First give one line starting EDIT | with specific changes and remaining risks. Then output a complete revised Markdown draft starting # title. Follow the assignment. Check every part, balance time, remove tangents and repetitions, resolve the opening case on air and close with a concrete decision. Distinguish allegations, proven causes and unknowns. Do not introduce new facts. Preserve exact [R#] markers from the file beside each supported claim and media cue. Give original visual ideas separately from archive leads. Never cite media as proof of unrelated claims. Keep the revised text under 15,000 characters.'
 export const frameTask =
-  'Keep ## MM:SS–MM:SS scene headings and ### Presenter, ### Evidence, ### Picture (or translations), full narration at 115–125 English words/minute and production desk. Inside EACH Picture add one separate metadata line in this exact format: FRAME | complete takeaway sentence under 105 characters | TYPE | caption | A | B | C | [R#]. TYPE is FLOW (process), TIME (chronology), VS (contrast) or BAR (comparison). Vary types. Caption under 32 characters. A, B, optional C are short labels under 20 characters. For BAR only, use label=number with plain nonnegative decimal values from one cited source, same units and scope, put units and period in caption. Cite the record supporting the diagram. For VS give only A and B. No other pipe characters. Keep actual picture directions too.'
+  'Keep ## MM:SS–MM:SS scene headings and ### Presenter, ### Evidence, ### Picture (or translations), full narration at 115–125 English words/minute and production desk. Inside EACH Picture add one separate metadata line in this exact format: FRAME | complete takeaway sentence under 105 characters | TYPE | caption | A | B | C | [R#]. TYPE is FLOW (process), TIME (chronology), VS (contrast) or BAR (comparison). Vary types. Caption under 32 characters. A, B, optional C are short labels under 20 characters. For BAR only, use label=number with plain nonnegative decimal values from one cited source, same units and scope, put units and period in caption. Cite the record supporting the diagram. Dates must name the actual milestone, distinguishing disclosure from occurrence. Do not imply causation. Give useful labels without dates if chronology is uncertain. For VS give only A and B. No other pipe characters. Keep actual picture directions too.'
 export const auditTask =
-  'Fact check the indexed final script in context against public originals. Return one plain line per Q number, in order. Exact format Q1 | MATCH | location and brief supporting passage paraphrase or correction followed by fresh inline web citations. Only use MATCH when every material part is supported by the assigned document, verify the actual passage, include page, section or paragraph and exact numbers. Use PARTIAL for missing qualifiers, faulty page, different source or mixed support, CONFLICT for contrary evidence, OPEN for insufficient evidence, CUE only for nonfactual creative questions or transitions. Seek primary evidence for gaps. Test causal links, outcomes, safety steps, dates and exceptions. Never cite a source just because the draft did. Do not echo input links or labels. Keep each explanation below 150 characters. No headings or tables. Return all rows even if uncertain.'
+  'Fact check the indexed final script in context against public originals. Return one plain line per Q number, in order. Exact format Q1 | MATCH | location and brief supporting passage paraphrase or correction followed by fresh inline web citations. Only use MATCH when every material part is supported by the assigned document, verify the actual passage, include page, section or paragraph and exact numbers. Use PARTIAL for missing qualifiers, faulty page, different source or mixed support, CONFLICT for contrary evidence, OPEN for insufficient evidence, CUE only for nonfactual creative questions or transitions. Seek primary evidence for gaps. Test causal links, outcomes, safety steps, dates and exceptions. Never cite a source just because the draft did. Do not echo input links or labels. Keep each explanation below 150 characters. No headings or tables. Return all rows even if uncertain. Each GRAPHIC is a single check. Include ALL displayed numbers in the explanation, check label-value pairs, units, order and the precise meaning of timeline dates. Report newer official updates even when a prior statement was true. Never use CUE for factual graphics. Check each row independently, including repeated claims.'
 export type Finding = {
+  graphic?: boolean
+  role?: string
+  previous?: { text: string; reason: string; status: Finding['status'] }
   id: string
   chapter: number
   text: string
@@ -19,6 +22,7 @@ export type Finding = {
   reason: string
 }
 export type Frame = {
+  fallback?: boolean
   summary: string
   type: 'FLOW' | 'TIME' | 'VS' | 'BAR'
   caption: string
@@ -32,7 +36,9 @@ const clean = (s: string) =>
     .replace(/\[W\d+\]/g, '')
     .replace(/\*\*|__/g, '')
     .trim()
-export function claimsFor(s: string, frames: Record<number, Frame> = {}) {
+export type Passage = { start: number; end: number; ids: string[] }
+export function claimsFor(s: string, frames: Record<number, Frame> = {}, passages?: Passage[]) {
+  let cursor = 0
   const items: Finding[] = []
   const rows = sections(s).rows
   const timed = rows.some((r) => r.time)
@@ -40,16 +46,33 @@ export function claimsFor(s: string, frames: Record<number, Frame> = {}) {
   for (const r of rows) {
     if (
       timed
-        ? !r.time || (!spoken.test(r.sub) && !/evidence|fact|证据|依据|事实/i.test(r.sub))
+        ? !r.time || (!passages && !spoken.test(r.sub) && !/evidence|fact|证据|依据|事实/i.test(r.sub))
         : /picture|visual|questions|interview|画面|采访/i.test(r.sub)
     )
       continue
     for (const para of r.body.split('\n')) {
       const ids = refs(para)
+      // A short line may also occur in the title or in a previous paragraph.
+      let start = para ? s.indexOf(para, cursor) : -1
+      while (
+        start >= 0 &&
+        (s.slice(s.lastIndexOf('\n', start - 1) + 1, start).trim() ||
+          s
+            .slice(start + para.length)
+            .split('\n', 1)[0]
+            .trim())
+      ) {
+        start = s.indexOf(para, start + 1)
+      }
+      const passage: Passage = { start, end: start + para.length, ids: [] }
+      if (start >= 0) cursor = passage.end
+      if (start >= 0) passages?.push(passage)
       for (const { segment } of seg.segment(clean(para))) {
         const text = segment.trim()
         if (!/[\p{L}\p{N}]/u.test(text)) continue
+        passage.ids.push('Q' + (items.length + 1))
         items.push({
+          role: r.sub,
           id: 'Q' + (items.length + 1),
           chapter: r.chapter,
           text,
@@ -69,6 +92,8 @@ export function claimsFor(s: string, frames: Record<number, Frame> = {}) {
       f.labels.map((l, i) => l + (f.values ? ' ' + f.values[i] : '')).join(' / ')
     items.push({
       id: 'Q' + (items.length + 1),
+      graphic: true,
+      role: 'Graphic',
       chapter: Number(id),
       text,
       refs: f.refs,
@@ -79,13 +104,13 @@ export function claimsFor(s: string, frames: Record<number, Frame> = {}) {
   return items
 }
 export function assess(items: Finding[], s: string, links: WebLink[]) {
+  const byId = new Map(items.map((c) => [c.id, c]))
   const seen = new Set<string>()
   for (const ln of s.split('\n')) {
-    const m = /^[\s*\-•\x60]*Q(\d+)[\s*]*\|\s*\**(MATCH|PARTIAL|CONFLICT|OPEN|CUE)\**\s*\|\s*(.+)$/i.exec(
-      ln,
-    )
+    const m =
+      /^[\s*\-•\x60]*Q(\d+)[\s*]*\|\s*\**(MATCH|PARTIAL|CONFLICT|OPEN|CUE)\**\s*\|\s*(.+)$/i.exec(ln)
     if (!m) continue
-    const item = items[Number(m[1]) - 1]
+    const item = byId.get('Q' + m[1])
     if (!item) continue
     if (seen.has(item.id)) {
       item.status = 'Open'
@@ -98,8 +123,12 @@ export function assess(items: Finding[], s: string, links: WebLink[]) {
     const docs = refs(item.reason)
       .map((i) => links[i - 1])
       .filter((l) => l && ['PDF', 'Document', 'Web'].includes(resource(l)?.format || ''))
-    if (status === 'CUE' && !/\d/.test(item.text)) {
+    if (status === 'CUE' && !/\d/.test(item.text) && !item.graphic) {
       item.status = 'Cue'
+      continue
+    }
+    if (status === 'PARTIAL' && docs.length) {
+      item.status = 'Partial'
       continue
     }
     if (status === 'CONFLICT') {
@@ -160,13 +189,20 @@ export function extractFrames(text: string) {
 }
 export function checkedFrame(f: Frame | undefined, claims: Finding[]) {
   if (!f) return
-  if (f.type !== 'BAR') return f
+  const graphic = claims.find((c) => c.graphic)
+  if (graphic && graphic.status !== 'Match') return
+  if (f.type !== 'BAR' && !graphic) return f
   const numbers = (s: string) =>
     (
       clean(s)
-        .replace(/(\d),(?=\d{3}\b)/g, '$1')
+        .replace(/(\d)[,\u202f](?=\d{3}\b)/g, '$1')
         .match(/\d+(?:\.\d+)?/g) || []
     ).map(Number)
+  if (graphic) {
+    const proof = numbers(graphic.reason)
+    if (!numbers(graphic.text).every((v) => proof.includes(v))) return
+    return f
+  }
   if (
     f.refs.some((id) =>
       f.values?.every((v) =>

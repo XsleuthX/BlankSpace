@@ -1,4 +1,4 @@
-# BlankSpace 3.1.0 · Research agent
+# BlankSpace 3.2.0 · Research agent
 
 [Open BlankSpace on Render](https://blankspace-studio.onrender.com/)
 
@@ -10,13 +10,13 @@ BlankSpace is a local-first research canvas for video teams. Arrange interviews,
 
 On a generated story map open **Story desk** beside Topics. Browse scenes on small screens, read the continuous script from the current scene pages, inspect the original AI claim assessments and open grouped scene sources. Reopen the desk after editing to reload narration. Claim assessments are a snapshot of the original draft. Check later edits yourself.
 
-The agent reviews its draft for coverage, pacing, story resolution and unsupported claims. A separate web pass checks up to 85 lines from narration, evidence and graphic summaries. Missing or ambiguous results stay open. A model match is a lead for a human editor. The app draws comparisons, timelines, process diagrams and charts locally. Numeric bars require matching figures in the cited text and the AI assessment. Keep an eye on units, denominators, dates and visual rights.
+The agent reviews its draft for coverage, pacing, story resolution and unsupported claims. Web checks cover narration, evidence, picture cues and graphic copy in batches of up to 48 rows. Supported fixes are checked again before application. Resolve any HOLD markers before recording. Expand changed rows in Story desk to compare the earlier text and assessment. Missing or ambiguous results stay open. A model match is a lead for a human editor. The app draws comparisons, timelines, process diagrams and charts locally. A graphic needs a matching document assessment that repeats each displayed figure. Unsupported graphics are replaced with labelled shooting cues. Keep an eye on units, denominators, dates and visual rights.
 
 ## Research agent
 
 Connect OpenAI in Settings. In Research, select **No cards**, switch memory off and leave snapshots empty. Choose **Build board** with **Web** on. Type a question, open the request review and enable **Research agent**. Edit the suggested brief and select the media types worth finding. Confirm the displayed request budget to begin.
 
-The agent uses a separate web search to check initial findings against current records and seek contradictory evidence. It looks for selected media, then drafts from those collected sources. A full run takes up to eight paid requests including up to three searches for media. Model and web tool charges vary. Cancel stops remaining requests. An earlier request may still be billed.
+The agent uses a separate web search to check initial findings against current records and seek contradictory evidence. It looks for selected media, then drafts from those collected sources. A run starts with a budget of 11 paid requests plus one per selected media type. You can approve additional groups of four requests for long scripts. Model and web tool charges vary. Cancel stops remaining requests. An earlier request may still be billed.
 
 Review the **Research log** before adding pages. It lists stage outcomes, original evidence, claim checks and scene coverage. A cited claim still needs editorial review. When a source search fails, the log identifies the gap. If final writing fails, review the original findings. Media links are leads and require availability and rights checks. The app saves chat locally. Exported projects contain the board and scene graphics, claim assessments, editorial notes and a short run summary. They exclude API keys and the raw research log.
 

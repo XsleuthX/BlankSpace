@@ -23,7 +23,7 @@ export function resource(link: WebLink): Resource | undefined {
   const safe = u.protocol === 'https:' && !u.port && !local
   const canonical = new URL(url)
   for (const key of [...canonical.searchParams.keys()])
-    if (/^(?:utm_.*|fbclid|gclid|mc_eid|mc_cid)$/i.test(key)) canonical.searchParams.delete(key)
+    if (/^(?:utm_.*|fbclid|trk|gclid|mc_eid|mc_cid)$/i.test(key)) canonical.searchParams.delete(key)
   const key = canonical.href.replace(/\/$/, '')
   const value: Resource = { url, key, format: 'Web' }
   let path = u.pathname
@@ -95,7 +95,7 @@ export function recordKey(l: WebLink) {
   if (r.video) return 'yt:' + r.video
   const u = new URL(r.key)
   u.hash = ''
-  if (u.hostname === 'www.police.gov.sg') u.pathname = u.pathname.toLowerCase()
+  if (['www.police.gov.sg','www.pdpc.gov.sg'].includes(u.hostname)) u.pathname = u.pathname.toLowerCase()
   if (u.hostname === 'www.elitigation.sg')
     u.pathname = u.pathname.replace(/^\/gd\/gd\/([^/]+)\/pdf$/i, '/gd/s/$1')
   return u.href

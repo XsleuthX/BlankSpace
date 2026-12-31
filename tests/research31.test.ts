@@ -68,7 +68,8 @@ test('editorial changes precede audit, survive preview, and keep non-chart diagr
       links: [],
     },
     {
-      answer: 'Q1 | MATCH | Table 10 and 25 [W1]\nQ2 | CUE | Opening\nQ3 | OPEN | Evidence missing',
+      answer:
+        'Q1 | MATCH | Table 10 and 25 [W1]\nQ2 | CUE | Opening\nQ3 | OPEN | Evidence missing\nQ4 | CUE | Directions\nQ5 | MATCH | Both stages, 10 and 25, page 3 [W1]',
       links: [pdf],
     },
   ]
@@ -88,5 +89,6 @@ test('editorial changes precede audit, survive preview, and keep non-chart diagr
   assert.ok(!r.answer.includes('FRAME'))
   const plan = researchPlan({ ...r, question: 'video', page: 'Page', sources: [], model: 'test' })
   assert.equal(r.agent.frames?.[1].type, 'VS')
-  assert.equal(plan.agent?.review, 'Clearer case resolution.')
+  assert.match(plan.agent?.review || '', /^Clearer case resolution\.\s+5\/5/)
+  assert.equal(r.agent.frames?.[1].fallback, undefined)
 })

@@ -52,6 +52,7 @@ export function AgentLog({ report, links }: { report: AgentReport; links: WebLin
                 {q.id} · {q.status}
               </b>{' '}
               {q.text}
+              {q.previous && <p>Rechecked edit · Previously {q.previous.status} — {q.previous.text}</p>}
               <Markdown value={annotate(q.reason, links)} />
             </div>
           ))}

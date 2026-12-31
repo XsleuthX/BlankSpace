@@ -66,7 +66,7 @@ The opt-in **Research agent** works on public briefs. It rejects attached contex
 4. Revise the draft in a separate editorial pass. A final web pass checks the resulting script and graphic copy. The app sends public draft lines with annotated source URLs. It checks citation overlap by document and flags discrepancies, conflicts and missing assessments. The model supplies paraphrases, not authenticated extracts. Inspect the linked passages yourself.
 5. Open **Research log** and **Evidence review** in the preview. Inspect the actual sources and discrepancies. Add the proposed pages or return to chat. The log counts requests and elapsed seconds per stage, not web tool calls or billed cost.
 
-This mode permits up to eight requests. A check by the same model can share the original draft’s errors. No item is automatically marked verified.
+The initial budget is 11 requests plus one per selected format. Each batch of up to 48 lines keeps the original claim IDs. Targeted edits require a second web check. A recording hold replaces an unresolved contradiction. Unsupported graphics become production cues. Inspect the earlier claim and its assessment under Claims. Longer runs ask before each extra four requests. A check by the same model can share the original draft’s errors. No item is automatically marked verified.
 
 ### Web search, visual evidence and new pages
 

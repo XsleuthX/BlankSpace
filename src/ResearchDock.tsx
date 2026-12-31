@@ -1,4 +1,4 @@
-import { investigate } from './researchAgent'
+import { investigate, initialBudget } from './researchAgent'
 import { AgentLog } from './AgentLog'
 import { researchPlan } from './researchBoard'
 import { BoardReview, BriefFields, type BoardPlan } from './ResearchPlan'
@@ -373,6 +373,7 @@ export function ResearchDock({
               action.signal,
               status,
               (input, signal) => requestResearch(input, signal, override || undefined),
+              (n)=>window.confirm(n+' requests used. Allow up to 4 more paid requests to finish checking this draft? Cancel keeps the draft and flags unfinished work.'),
             )
           : openAI && (override || research.web || research.visuals.length || research.board)
             ? await gather(
@@ -723,7 +724,7 @@ export function ResearchDock({
                               </p>
                             ) : (
                               <p>
-                                Gather evidence, edit the draft, build diagrams and check the final script against public records. Only your brief and the public results are used. This may take
+                                Edit the story, check every scene and graphic in batches and recheck corrections. Uses your public brief and public results. You’ll be asked before any extra requests. This may take
                                 several minutes.
                               </p>
                             )}
@@ -780,7 +781,7 @@ export function ResearchDock({
                         <div className="requestCount">
                           Up to{' '}
                           {review.agent
-                            ? 5 + review.agent.length
+                            ? initialBudget(review.agent.length)
                             : 1 + review.extra.length + Number(!!review.verify)}{' '}
                           paid{' '}
                           {review.agent || review.extra.length || review.verify ? 'requests' : 'request'}{' '}

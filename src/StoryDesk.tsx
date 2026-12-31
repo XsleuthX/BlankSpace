@@ -35,7 +35,7 @@ export function Storyboard({ c }: { c: Card }) {
   return (
     <div className="storyFrame" data-type={valid ? String(f.type) : 'TIME'}>
       <div>
-        <b>{valid ? String(f.caption) : 'Scene timing'}</b>
+        <b>{valid ? (f.fallback ? 'Cue · ' : '')+String(f.caption) : 'Scene timing'}</b>
         {!!pending && <small>{pending} to check</small>}
       </div>
       {bar ? (
@@ -217,6 +217,11 @@ export function StoryDesk({
                             <Markdown value={'Draft sources  ' + q.assigned} />
                           )}
                           <Markdown value={q.reason} />
+                          {q.previous && typeof q.previous.text==='string' && (
+                            <details><summary>Before correction · {String(q.previous.status)}</summary>
+                            <p>{q.previous.text}</p>
+                            {typeof q.previous.reason==='string' && <Markdown value={q.previous.reason}/>}</details>
+                          )}
                         </details>
                       ))}
                     </>
