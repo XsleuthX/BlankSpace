@@ -3,6 +3,7 @@ import type { Card, Plan } from './model'
 import { validPlan } from './workflow'
 import {
   chatRequest,
+  deepSeekErrors,
   researchURL,
   researchEndpoints,
   supportsVisuals,
@@ -162,6 +163,14 @@ async function sendJSON(
       cache: 'no-store',
       referrerPolicy: route === 'local' ? 'same-origin' : 'no-referrer',
     })
+    if (route !== 'direct' && response.status === 422 && url.endsWith('/api/research')) {
+      // Never echo upstream error bodies. Only known, constant client messages may surface.
+      status = 422
+      const error = (await response.json())?.error
+      const index = deepSeekErrors.indexOf(error)
+      if (index >= 0) status = -10 - index
+      throw Error()
+    }
     if (!response.ok) {
       status = response.status
       throw Error()
@@ -177,6 +186,7 @@ async function sendJSON(
   } catch {
     if (cancel.signal.aborted)
       throw Error(timedOut ? 'Connection timed out. Try again.' : 'Request cancelled.')
+    if (status <= -10) throw Error(deepSeekErrors[-10 - status])
     if (status === -1) throw Error('Unexpected response from the server.')
     if (status) throw Error(transportError(status, route, ownKey))
     // Never surface an exception or response body from a provider.

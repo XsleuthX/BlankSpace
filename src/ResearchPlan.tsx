@@ -7,7 +7,15 @@ import type { researchPlan } from './researchBoard'
 import { web } from './model'
 import { Markdown } from './Notes'
 
-export function BriefFields({ value, onChange }: { value: Brief; onChange: (b: Brief) => void }) {
+export function BriefFields({
+  value,
+  onChange,
+  interactive,
+}: {
+  value: Brief
+  onChange: (b: Brief) => void
+  interactive?: boolean
+}) {
   return (
     <div className="briefFields">
       <label>
@@ -32,6 +40,7 @@ export function BriefFields({ value, onChange }: { value: Brief; onChange: (b: B
           value={value.layout || 'pages'}
           onChange={(e) => onChange({ ...value, layout: e.target.value })}
         >
+          {interactive && <option value="interactive">Interactive canvas · editable nodes</option>}
           <option value="pages">Story map and pages</option>
           <option value="single">One-page canvas</option>
         </select>
@@ -139,21 +148,45 @@ export function BoardReview({
                 layout(e.target.value === 'single')
               }}
             >
-              <option value="single">One-page canvas</option>
+              <option value="single">
+                {plan.composed || plan.hasComposition ? 'Interactive canvas' : 'One-page canvas'}
+              </option>
               <option value="pages">Story map and pages</option>
             </select>
           </label>
         )}
         {plan.single && (
           <p>
-            One editable canvas. Use Topics to zoom to a scene. An untouched starter page will be used
-            when available.
+            One editable canvas. Use Topics to zoom to a scene. An untouched starter page will be used when
+            available.
           </p>
         )}
         <div className="planNumbers">
           {pages.length} {pages.length === 1 ? 'page' : 'pages'} · {total} cards
           {scenes ? ' · ' + scenes + ' timed scenes' : ''}
         </div>
+        {plan.composed && (
+          <details>
+            <summary>
+              {new Set(board.cards.map((c) => c.kind)).size} card types · {board.edges.length} connections
+            </summary>
+            <p>
+              {[...new Set(board.cards.map((c) => c.kind))]
+                .map((k) => board.cards.filter((c) => c.kind === k).length + ' ' + k)
+                .join(' · ')}
+            </p>
+            {board.cards
+              .filter((c) => c.kind === 'timeline')
+              .map((c) => (
+                <p key={c.id}>
+                  {c.title} ·{' '}
+                  {(Array.isArray(c.meta?.events) ? c.meta.events : [])
+                    .map((e) => e.when.slice(0, 5) + ' ' + e.title)
+                    .join(' · ')}
+                </p>
+              ))}
+          </details>
+        )}
         <div className="planCounts">
           {Object.entries(plan.summary).map(([k, v]) => (
             <span key={k}>
@@ -172,8 +205,8 @@ export function BoardReview({
             <FileSearch size={15} /> Evidence review · {links.length} citations
           </summary>
           <p>
-            Links are leads. Open the original to check the claim, date and page. A source can be cited
-            more than once.
+            Links are leads. Open the original to check the claim, date and page. A source can be cited more
+            than once.
           </p>
           {links.map((l, i) => (
             <a key={i} href={web(l.url)} target="_blank" rel="noreferrer">

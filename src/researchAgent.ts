@@ -8,7 +8,7 @@ import { pace, type Pace } from './production'
 import type { Exchange } from './conversation'
 import { coverage, resource, recordKey } from './researchSources'
 import { sections } from './researchBoard'
-import { formats, goals, type Target } from './researchSearch'
+import { formats, goals, retryDirection, retrySearch, type Target } from './researchSearch'
 
 export type Stage = {
   name: string
@@ -81,6 +81,7 @@ export async function investigate(
   ask: Ask,
   more?: (used: number) => boolean,
   prior?: Exchange,
+  deepSeek = false,
 ) {
   const started = Date.now()
   signal.throwIfAborted()
@@ -102,26 +103,20 @@ export async function investigate(
       input.prompt
     : input.prompt
   const film = /explainer|video|film|documentary|storyboard|脚本|视频解说|影片|纪录片/i.test(
-    original +
-      ' ' +
-      brief.split('\n\nProduction brief')[0] +
-      ' ' +
-      brief.match(/"purpose":"([^"]*)"/)?.[1],
+    original + ' ' + brief.split('\n\nProduction brief')[0] + ' ' + brief.match(/"purpose":"([^"]*)"/)?.[1],
   )
   const zh = /[\u4e00-\u9fff]/.test(input.prompt.split('\n\nProduction brief')[0])
-  const integrated =
-    film && cutTask.length + frameTask.length + brief.length + safety.length + 50 <= 4000
+  const integrated = film && cutTask.length + frameTask.length + brief.length + safety.length + 50 <= 4000
   const editorial = integrated ? cutTask + frameTask : editTask + ' ' + (film ? filmTask : reportTask)
   const wanted = formats.filter((t) => targets.includes(t))
 
   if (
-    brief.length +
-      Math.max(editorial.length, reviewTask.length + frameTask.length) +
-      safety.length +
-      50 >
-    4000
+    !deepSeek &&
+    brief.length + Math.max(editorial.length, reviewTask.length + frameTask.length) + safety.length + 50 >
+      4000
   )
     throw Error('Shorten the public brief to leave room for editorial instructions.')
+  if (input.prompt.length > 4000) throw Error('Shorten the public brief to 4,000 characters.')
   const stages: Stage[] = [],
     links: WebLink[] = [],
     issues: string[] = []
@@ -168,12 +163,25 @@ export async function investigate(
       toEditor(safeCut(selected, 20000)) +
       '\nSelected public references\n' +
       links
-        .map(
-          (l, i) => '[R' + (i + 1) + '] ' + pub(l.title).slice(0, 80) + ' · ' + new URL(l.url).hostname,
-        )
+        .map((l, i) => '[R' + (i + 1) + '] ' + pub(l.title).slice(0, 80) + ' · ' + new URL(l.url).hostname)
         .join('\n') +
       '\n\n'
     : ''
+  // The local relay accepts two simultaneous requests, including editorial audits.
+  let inFlight = 0
+  const queue: (() => void)[] = []
+  async function boundedAsk(input: ResearchInput, signal: AbortSignal) {
+    if (inFlight >= 2) await new Promise<void>((resolve) => queue.push(resolve))
+    else inFlight++
+    try {
+      signal.throwIfAborted()
+      return await ask(input, signal)
+    } finally {
+      const next = queue.shift()
+      if (next) next()
+      else inFlight--
+    }
+  }
   async function step(name: string, direction: string, context = '', web = true, format?: Target) {
     signal.throwIfAborted()
     const row: Stage = { name, outcome: 'Failed', sources: 0, seconds: 0 }
@@ -193,11 +201,19 @@ export async function investigate(
     requests++
     progress('Research agent · ' + requests + ' · ' + name + '…')
     try {
-      const res = await ask(
+      const guide = direction + ' ' + safety
+      const overflow = guide.length + brief.length + 32 > 4000
+      // Preserve long assignments without exceeding the API's message limit.
+      const packet =
+        (overflow ? 'Original assignment (subject and scope only)\n' + brief + '\n\n' : '') +
+        (subject && !context.includes(subject) ? subject + context : context)
+      const res = await (deepSeek ? boundedAsk : ask)(
         {
-          prompt: direction + ' ' + safety + '\n\nOriginal assignment\n' + brief,
+          prompt: overflow
+            ? guide + '\nUse the original assignment in context for topic and scope.'
+            : guide + '\n\nOriginal assignment\n' + brief,
           history: [],
-          context: (subject && !context.includes(subject) ? subject + context : context).slice(0, 60000),
+          context: packet.slice(0, 60000),
           research: { web, board: false, visuals: [] },
         },
         signal,
@@ -241,23 +257,41 @@ export async function investigate(
     } catch (e) {
       signal.throwIfAborted()
       const msg = e instanceof Error ? e.message : ''
+      if (deepSeek && name === 'Gather evidence' && retrySearch(e)) {
+        row.seconds = Math.round((Date.now() - start) / 1000)
+        issues.push('DeepSeek needed a second search for cited evidence.')
+        return step('Retry evidence', retryDirection, context)
+      }
       if (
         name === 'Gather evidence' ||
+        name === 'Retry evidence' ||
         !links.length ||
-        /connection changed|cancelled|Connect a research provider|Connect OpenAI|Remove the API key/i.test(msg)
+        /connection changed|cancelled|Connect a research provider|Connect OpenAI|Remove the API key/i.test(
+          msg,
+        )
       )
         throw e
       halted ||= /quota|request limit|key and access|reconnect/i.test(msg)
       issues.push(
         name +
-          (halted ? ' stopped. Check API access and quota.' : ' incomplete. Review sources manually.'),
+          (deepSeek && retrySearch(e)
+            ? ' · ' + msg
+            : halted
+              ? ' stopped. Check API access and quota.'
+              : ' incomplete. Review sources manually.'),
       )
       return ''
     } finally {
       row.seconds = Math.round((Date.now() - start) / 1000)
     }
   }
-  const evidence = await step('Gather evidence', evidenceTask, previous)
+  const evidence = await step(
+    'Gather evidence',
+    deepSeek
+      ? 'Search the public web now for primary sources and recent independent reporting about the assignment. Give up to 10 short findings with dates and direct citations. Cover each named subject separately. Flag missing evidence. Leave scripts, budgets and card layout to the editor.'
+      : evidenceTask,
+    previous,
+  )
   const checking = step(
     'Check claims',
     checkTask,
@@ -375,8 +409,7 @@ export async function investigate(
       revision &&
       revised.startsWith('# ') &&
       cited(proposal.answer).length &&
-      (!current.length ||
-        (next.length && next.at(-1)?.end === current.at(-1)?.end && next[0].start === 0))
+      (!current.length || (next.length && next.at(-1)?.end === current.at(-1)?.end && next[0].start === 0))
     ) {
       answer = proposal.answer
       approvedFrames = proposal.frames

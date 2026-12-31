@@ -1,10 +1,18 @@
-# BlankSpace 3.7.0 · Research and visual production
+# BlankSpace 3.8.0 · Research and visual production
 
 [Open BlankSpace on Render](https://blankspace-studio.onrender.com/)
 
 BlankSpace is a local-first research canvas for video teams. Arrange interviews, questions, sources and visual references on one board. Switch between Canvas, Mind map, Table, Mood board and Workflow to work with the same cards.
 
 **First visit?** Choose **+ → Newsroom demo** to open a separate board with all 20 card types. Try the [17-card field test](USABILITY.md) to follow a story from source material to an edit.
+
+## What's new in 3.8
+
+Connect DeepSeek Flash or V4 Pro. In **Research → Tools**, select **Build board**. Itineraries and storyboard prompts preselect **Interactive canvas**. You can also choose it under **Brief and research options → Board layout**. Review the request count, then review the cards before saving. Use **Topics** to jump between sections.
+
+- Research comes first. A separate text request proposes the editable layout. BlankSpace places the cards and links locally. Sources must match the provider's returned results. Check factual claims, permissions, estimated costs and travel times before use.
+- Daily timelines, scenes with nested shots, host drafts, tasks, a palette and connected budget charts appear when the model supplies relevant fields. Labelled media slots need files. The layout pass cannot generate footage or clear rights.
+- When DeepSeek skips web search or provides no matching citation, a board request can retry once within the displayed maximum. Invalid layouts fall back to the original research draft. No additional provider key is needed.
 
 ## What's new in 3.7
 

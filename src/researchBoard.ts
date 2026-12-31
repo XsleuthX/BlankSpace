@@ -1,3 +1,4 @@
+import { composeBoard } from './composition'
 import { onePage, outlineLabels, descriptiveTitle } from './outline'
 import { coverage, resource, sourceCard, recordKey } from './researchSources'
 import { card, fresh, uid, web, type Card } from './model'
@@ -6,12 +7,10 @@ import type { WebLink } from './personal.mjs'
 
 // Only source URLs returned by the search API are converted into web-link cards.
 export function annotate(s: string, links: WebLink[] = []) {
-  return s
-    .replace(/!?\[([^\]\n]*)\]\(https?:\/\/[^)\n]*\)/gi, '$1')
-    .replace(/\[W(\d+)\]/g, (label, n) => {
-      const url = web(links[Number(n) - 1]?.url)
-      return url ? label + '(' + url.replaceAll('(', '%28').replaceAll(')', '%29') + ')' : label
-    })
+  return s.replace(/!?\[([^\]\n]*)\]\(https?:\/\/[^)\n]*\)/gi, '$1').replace(/\[W(\d+)\]/g, (label, n) => {
+    const url = web(links[Number(n) - 1]?.url)
+    return url ? label + '(' + url.replaceAll('(', '%28').replaceAll(')', '%29') + ')' : label
+  })
 }
 
 type Chapter = {
@@ -216,8 +215,7 @@ function study(turn: Exchange) {
     (p) => !isQuestion(p.title) && !isQuestion(p.sub) && !refIds(p.body).some((k) => valid(turn, k)),
   )
   if (gaps.length) issues.push(gaps.length + ' notes have no direct citation.')
-  if (pieces.length > 180)
-    throw Error('Too many sections to preview. Refine this reply into fewer topics.')
+  if (pieces.length > 180) throw Error('Too many sections to preview. Refine this reply into fewer topics.')
   return { name, rows, chapters, timed, issues, links, pieces, gaps }
 }
 function link(b: ReturnType<typeof fresh>, a: Card, z: Card, horizontal = false) {
@@ -339,10 +337,7 @@ function detail(turn: Exchange, d: Study, part: Piece[], name: string, offset: n
           if (item.format === 'PDF') {
             const file = decodeFile(item.url)
             c.title =
-              short(
-                label + ' ' + (l.title.length > 100 || l.title.startsWith('#') ? file : l.title),
-                72,
-              ) +
+              short(label + ' ' + (l.title.length > 100 || l.title.startsWith('#') ? file : l.title), 72) +
               ' · p. ' +
               item.page
           }
@@ -473,9 +468,7 @@ function overview(
     const g = frame(
       (group.length === 1 ? '1 note' : group.length + ' notes') +
         '   /   ' +
-        (source
-          ? new URL(resourceFor(turn, source)!.url).hostname.replace(/^www\./, '')
-          : 'Review notes'),
+        (source ? new URL(resourceFor(turn, source)!.url).hostname.replace(/^www\./, '') : 'Review notes'),
       r.chapter ? r.chapter - 1 : 5,
       seq + 1,
     )
@@ -521,10 +514,7 @@ function overview(
           ? {
               pictureCue: short(
                 plain(
-                  cue.body.replace(
-                    /^TIMING\s*\|\s*pause=\d+\s*\|\s*guest=\d+\s*\|\s*demo=\d+\s*$/gim,
-                    '',
-                  ),
+                  cue.body.replace(/^TIMING\s*\|\s*pause=\d+\s*\|\s*guest=\d+\s*\|\s*demo=\d+\s*$/gim, ''),
                 ),
                 66,
               ),
@@ -644,17 +634,21 @@ function oneSheet(turn: Exchange, d: Study) {
     (p) => !/(?:preliminary checks|查证与更新|^documents|^photographs|^video references)/i.test(p.title),
   )
   const others = tail.filter((p) => !notes.includes(p))
-  const format = (ps: Chapter[]) =>
-    ps.map((p) => '**' + (p.sub || p.title) + '**\n' + p.body).join('\n\n')
-  const docs = [
-    root,
-    ...(notes.length ? [note('Production notes', format(notes))] : []),
-    ...(others.length ? [note('Source notes', format(others))] : []),
-  ]
-  if (cols === 1 && docs.length > 1) desk.h = 68 + docs.length * 326
-  const w = cols === 1 ? span - 40 : Math.floor((span - 20) / docs.length) - 20
+  const format = (ps: Chapter[]) => ps.map((p) => '**' + (p.sub || p.title) + '**\n' + p.body).join('\n\n')
+  function deskNotes(label: string, rows: Chapter[]) {
+    if (!rows.length) return []
+    if (measure(format(rows)) <= 13) return [note(label, format(rows))]
+    return rows
+      .flatMap(fragments)
+      .map((p, i) => note((p.sub || p.title || label) + ' · ' + serial(i + 1), p.body))
+  }
+  const docs = [root, ...deskNotes('Production notes', notes), ...deskNotes('Source notes', others)]
+  const columns = Math.min(docs.length, cols === 1 ? 1 : cols * 2)
+  const w = Math.floor((span - 20) / columns) - 20
+  const height = docs.length > 3 ? 390 : 309
+  desk.h = 68 + Math.ceil(docs.length / columns) * (height + 17)
   docs.forEach((c, i) =>
-    add(desk, c, 20 + (cols > 1 ? i * (w + 20) : 0), 54 + (cols === 1 ? 326 * i : 0), w, 309),
+    add(desk, c, 20 + (i % columns) * (w + 20), 54 + Math.floor(i / columns) * (height + 17), w, height),
   )
   const pool: Card[] = []
   for (const k of refIds(
@@ -708,14 +702,25 @@ function oneSheet(turn: Exchange, d: Study) {
 
 export function researchPlan(
   turn: Exchange,
-  single = turn.brief?.layout
-    ? turn.brief.layout === 'single'
-    : onePage(turn.question + ' ' + (turn.originalQuestion || '')),
+  single = turn.composition
+    ? true
+    : turn.brief?.layout
+      ? turn.brief.layout === 'single'
+      : onePage(turn.question + ' ' + (turn.originalQuestion || '')),
 ) {
   const d = study(turn),
     pages: ReturnType<typeof fresh>[] = []
+  let composed
+  if (single && turn.composition) {
+    try {
+      composed = composeBoard(turn)
+    } catch {
+      d.issues.push('The interactive layout was incomplete. Showing the research draft instead.')
+    }
+  }
   const long = d.pieces.length > 6 || d.timed.length > 1 || d.links.length > 7
-  if (single) pages.push(oneSheet(turn, d))
+  if (composed) pages.push(composed.board)
+  else if (single) pages.push(oneSheet(turn, d))
   else if (!long) pages.push(detail(turn, d, d.pieces, d.name, 0, true))
   else {
     const batches: Piece[][] = []
@@ -761,9 +766,11 @@ export function researchPlan(
     pages,
     agent: turn.agent,
     allLinks: turn.links || [],
-    issues: d.issues,
+    composed: !!composed,
+    hasComposition: !!turn.composition,
+    issues: composed ? [...new Set([...d.issues, ...composed.issues])] : d.issues,
     chapters: d.chapters,
-    scenes: d.timed.length,
+    scenes: composed?.scenes ?? d.timed.length,
     summary: coverage(d.links),
     gaps: d.gaps,
     links: d.links,

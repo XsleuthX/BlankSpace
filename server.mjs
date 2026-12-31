@@ -6,6 +6,7 @@ import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   chatRequest,
+  deepSeekErrors,
   researchRequest,
   researchEndpoints,
   supportsVisuals,
@@ -413,7 +414,9 @@ async function investigate(config, input, send, signal) {
   )
   try {
     return researchAnswer(data, input.research.web, config.id)
-  } catch {
+  } catch (error) {
+    if (config.id === 'deepseek' && deepSeekErrors.includes(error.message))
+      throw new RequestError(422, error.message)
     throw new RequestError(422, 'Incomplete research or missing web citations.')
   }
 }

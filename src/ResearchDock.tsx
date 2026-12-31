@@ -1,3 +1,4 @@
+import { compositionInput, composeBoard, wantsCanvas } from './composition'
 import { onePage } from './outline'
 import { investigate, initialBudget } from './researchAgent'
 import { AgentLog } from './AgentLog'
@@ -158,6 +159,7 @@ export function ResearchDock({
   const update = chat ? setDraft : compose
   const title = ai.split(' · ')[0]
   const connection = currentAI()
+  const deepSeek = connection?.id === 'deepseek'
   const available = !!connection && Object.hasOwn(researchEndpoints, connection.id)
   const visualsReady = !!connection && supportsVisuals(connection.id, connection.model)
   const personal = connection?.id === 'openai' && connection.personal
@@ -184,6 +186,15 @@ export function ResearchDock({
     [autoBoard, auto] = useState(false),
     [visualPanel, toggleVisuals] = useState(false)
   const [shots, setShots] = useState<SnapshotChoice[]>([])
+  const requestCount = review
+    ? (review.agent
+        ? initialBudget(review.agent.length)
+        : 1 +
+          review.extra.length +
+          Number(!!review.verify) +
+          Number(deepSeek && review.research.web && review.research.board)) +
+      Number(deepSeek && review.brief?.layout === 'interactive')
+    : 0
   const badges = [
     online && 'Web',
     autoBoard && 'Board',
@@ -393,8 +404,13 @@ export function ResearchDock({
                 ...(onePage(question) ? { layout: 'single' } : {}),
               }
             : !base && autoBoard
-              ? suggestBrief(question)
-              : undefined,
+              ? {
+                  ...suggestBrief(question),
+                  ...(deepSeek && wantsCanvas(question) ? { layout: 'interactive' } : {}),
+                }
+              : deepSeek && base?.composition
+                ? { ...(base.brief || suggestBrief(base.question)), layout: 'interactive' }
+                : undefined,
           choice,
           label: modelLabel,
           extra: !base && autoBoard && available && online ? extra : [],
@@ -417,9 +433,15 @@ export function ResearchDock({
         review.agent && review.refining ? review.refining.follow : review.input.prompt,
         review.brief,
       )
-      if (outgoing.length > 4000) throw Error('Shorten your brief before sending.')
+      if (outgoing.length > 4000)
+        throw Error(
+          'The brief and its settings exceed 4,000 characters. Shorten the prompt or assignment fields.',
+        )
       preview(undefined)
       const { research, choice: override } = review
+      const connectionBefore = currentAI()
+      const ask = (input: import('./personal.mjs').ResearchInput, signal?: AbortSignal) =>
+        requestResearch(input, signal, override || undefined)
       const result =
         review.agent && available
           ? await investigate(
@@ -432,13 +454,14 @@ export function ResearchDock({
               review.agent,
               action.signal,
               status,
-              (input, signal) => requestResearch(input, signal, override || undefined),
+              ask,
               (n) =>
                 window.confirm(
                   n +
                     ' requests used. Allow up to 4 more paid requests to finish checking this draft? Cancel keeps the draft and flags unfinished work.',
                 ),
               review.refining?.base,
+              deepSeek,
             )
           : available && (override || research.web || research.visuals.length || research.board)
             ? await gather(
@@ -446,8 +469,9 @@ export function ResearchDock({
                 review.extra,
                 action.signal,
                 status,
-                (input, signal) => requestResearch(input, signal, override || undefined),
+                ask,
                 review.verify,
+                deepSeek,
               )
             : {
                 answer: await requestChat({ ...review.input, prompt: outgoing }, action.signal),
@@ -456,6 +480,31 @@ export function ResearchDock({
               }
       if (action.signal.aborted) return
       const { answer, links, issues } = result
+      async function arrange(turn: Exchange): Promise<Exchange> {
+        if (!deepSeek || review?.brief?.layout !== 'interactive') return turn
+        status('DeepSeek · Arranging editable cards…')
+        try {
+          if (currentAI()?.model !== connectionBefore?.model || currentAI()?.id !== connectionBefore?.id)
+            throw Error('The AI connection changed. Try again.')
+          const composition = await requestChat(compositionInput(turn), action.signal)
+          action.signal.throwIfAborted()
+          const candidate = { ...turn, composition }
+          composeBoard(candidate)
+          return candidate
+        } catch (e) {
+          action.signal.throwIfAborted()
+          if (e instanceof Error && /connection changed|cancelled|Remove the API key/i.test(e.message))
+            throw e
+          return {
+            ...turn,
+            brief: { ...review.brief, layout: 'single' },
+            issues: [
+              ...(turn.issues || []),
+              'DeepSeek could not finish the interactive layout. Saved the research draft for review.',
+            ],
+          }
+        }
+      }
       if (review.refining) {
         const { base, follow, cards } = review.refining
         const proposed =
@@ -488,28 +537,34 @@ export function ResearchDock({
                 cards,
                 research.visuals.map((v, i) => '[V' + (i + 1) + '] ' + v.label),
               )
-        propose([...proposals.slice(-4), proposed])
+        const arranged = await arrange({ ...proposed, issues, brief: review.brief || proposed.brief })
+        action.signal.throwIfAborted()
+        propose([...proposals.slice(-4), arranged])
         setDraft('')
         setShots([])
         toggleVisuals(false)
         return
       }
-      const next = appendExchange(turns, {
-        resultId: uid(),
-        question: review.input.prompt,
-        brief: review.brief,
-        agent: 'agent' in result ? (result.agent as Exchange['agent']) : undefined,
-        issues,
-        answer,
-        model: review.label,
-        page: review.page,
-        links,
-        date: new Date().toISOString().slice(0, 10),
-        sources: [
-          ...citedSources(answer, review.input.context),
-          ...research.visuals.map((v, i) => '[V' + (i + 1) + '] ' + v.label),
-        ],
-      })
+      const next = appendExchange(
+        turns,
+        await arrange({
+          resultId: uid(),
+          question: review.input.prompt,
+          brief: review.brief,
+          agent: 'agent' in result ? (result.agent as Exchange['agent']) : undefined,
+          issues,
+          answer,
+          model: review.label,
+          page: review.page,
+          links,
+          date: new Date().toISOString().slice(0, 10),
+          sources: [
+            ...citedSources(answer, review.input.context),
+            ...research.visuals.map((v, i) => '[V' + (i + 1) + '] ' + v.label),
+          ],
+        }),
+      )
+      action.signal.throwIfAborted()
       show(next)
       setDraft('')
       setShots([])
@@ -880,6 +935,7 @@ export function ResearchDock({
                         <details className="rs-brief-options">
                           <summary>Brief and research options{review.agent ? ' · Agent on' : ''}</summary>
                           <BriefFields
+                            interactive={deepSeek}
                             value={review.brief}
                             onChange={(brief) => preview({ ...review, brief })}
                           />
@@ -972,14 +1028,20 @@ export function ResearchDock({
                             </p>
                           )}
                         </details>
+                        {deepSeek && review.brief.layout === 'interactive' && (
+                          <p>
+                            Interactive canvas · One extra text request uses this brief and draft to arrange
+                            editable cards. Missing files stay empty.
+                          </p>
+                        )}
+                        {deepSeek && review.research.web && (review.research.board || review.agent) && (
+                          <p>
+                            Includes one retry if DeepSeek skips search or returns no matching citations.
+                          </p>
+                        )}
                         <div className="requestCount">
-                          Up to{' '}
-                          {review.agent
-                            ? initialBudget(review.agent.length)
-                            : 1 + review.extra.length + Number(!!review.verify)}{' '}
-                          paid{' '}
-                          {review.agent || review.extra.length || review.verify ? 'requests' : 'request'} ·
-                          Preview before adding pages
+                          Up to {requestCount} paid {requestCount === 1 ? 'request' : 'requests'} · Preview
+                          before adding pages
                         </div>
                       </>
                     )}

@@ -13,6 +13,8 @@ export const endpoints: Readonly<Record<PersonalProvider, string>>
 export function validPersonal(id: unknown, value: unknown): boolean
 export function wantsNotes(prompt: string): boolean
 export function validateBrowserPlan(value: unknown, context: Reviewed[], allowDraft: boolean): Plan
+export const canvasPrefix:string
+export const deepSeekErrors:readonly string[]
 export function chatRequest(config: Personal, input: ChatInput, browser?: boolean): Wire
 export function readAnswer(id: string, data: unknown): string
 export function planRequest(config: Personal, input: { prompt: string; context: Reviewed[] }): Wire

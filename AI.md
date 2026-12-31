@@ -70,6 +70,10 @@ The initial budget is 11 requests plus one per selected format. Each batch of up
 
 ### Web search, visual evidence and new pages
 
+For DeepSeek board building, the review shows the maximum request count. One automatic retry can recover a skipped, empty or uncited initial web search. Quota errors, failed authentication and cancellation do not trigger a retry. The research agent counts retries within its budget. The local launcher limits simultaneous DeepSeek research calls to two.
+
+**Interactive canvas** adds one text request to the selected DeepSeek model with the assignment, brief, draft and cited titles. The second request contains no snapshot files or unrelated chat history. The model proposes fields in JSON. BlankSpace derives positioning, IDs, relations and trusted source links locally. Empty asset slots are prompts for further sourcing. A missing or unusable plan leaves the research available. Follow-ups can propose a fresh layout using the revised research. Manual page edits stay on the earlier board.
+
 1. Open **Research → Tools**. OpenAI uses Responses. Claude and DeepSeek use their own Messages endpoints and hosted search tools. Select DeepSeek Flash for snapshots. V4 Pro supports text and search only. Custom models and access to search depend on your provider account. The chat test does not check tool permissions.
 2. Switch on **Web** to request a public search. Search queries may disclose information from the request to external search providers. Review the prompt, source scope and earlier conversation. Keep sensitive material out. Search and image inputs can incur additional charges.
 3. Use **Attach visuals → Add snapshot** to choose up to three images, PDF pages or video frames on this page. Select a page or a time in seconds. Use a local attachment if a remote link is absent from the list. The review shows the exact JPEG previews. These are separate from the card text selection. No whole recording, audio track or original PDF is uploaded by this feature.

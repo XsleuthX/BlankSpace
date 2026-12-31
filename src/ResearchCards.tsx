@@ -162,7 +162,7 @@ export function ResearchCard({
 }
 
 export function topicName(g: Card, cards: Card[]) {
-  const scene = cards.find((c) => c.groupId === g.id && c.meta?.researchScene)
+  const scene = cards.find((c) => c.groupId === g.id && c.kind==='note' && c.meta?.researchScene)
   return scene ? [scene.meta?.clock, scene.title].filter(Boolean).join(' · ') : g.title
 }
 

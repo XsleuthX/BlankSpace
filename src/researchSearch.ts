@@ -11,6 +11,13 @@ export const goals = {
   YouTube:
     'Search site:youtube.com/watch for relevant individual videos from credible sources. Cite the direct watch page, not a playlist, search or channel. Identify the uploader and publication date when known. Never imply you watched the video.',
 }
+export const retrySearch = (error: unknown) =>
+  error instanceof Error &&
+  /^DeepSeek (skipped web search|search returned no usable results|citations did not match)/.test(
+    error.message,
+  )
+export const retryDirection =
+  'Use hosted web search for this assignment now. Start with three relevant original publishers. Give concise findings, each with a native citation or exact Markdown link from your search results. No invented links.'
 export async function gather(
   input: ResearchInput,
   targets: Target[],
@@ -18,23 +25,41 @@ export async function gather(
   progress: (s: string) => void,
   ask = requestResearch,
   verify = false,
+  deepSeek = false,
 ) {
   signal.throwIfAborted()
   progress('Researching the brief…')
-  const extra =
-    input.research.web && input.research.board ? formats.filter((k) => targets.includes(k)) : []
+  const extra = input.research.web && input.research.board ? formats.filter((k) => targets.includes(k)) : []
   const goal = extra.length
     ? '\nSeek direct citations for these formats when relevant: ' + extra.join(', ') + '.'
     : ''
-  const first = await ask(
-    goal && input.prompt.length + goal.length <= 4000
-      ? { ...input, prompt: input.prompt + goal }
-      : input,
-    signal,
-  )
+  const issues: string[] = []
+  let first: ResearchAnswer
+  try {
+    first = await ask(
+      goal && input.prompt.length + goal.length <= 4000 ? { ...input, prompt: input.prompt + goal } : input,
+      signal,
+    )
+  } catch (error) {
+    signal.throwIfAborted()
+    if (!deepSeek || !input.research.web || !input.research.board || !retrySearch(error)) throw error
+    progress('Retrying DeepSeek search for matching sources…')
+    const retry = retryDirection + '\n' + input.prompt
+    if (retry.length > 4000 && input.context.length + input.prompt.length + 15 > 60000) throw error
+    first = await ask(
+      retry.length <= 4000
+        ? { ...input, prompt: retry }
+        : {
+            ...input,
+            prompt: retryDirection + ' Follow the assignment in context.',
+            context: 'Assignment\n' + input.prompt + '\n' + input.context,
+          },
+      signal,
+    )
+    issues.push('DeepSeek needed a second search for cited evidence.')
+  }
   signal.throwIfAborted()
-  const links = [...first.links],
-    issues: string[] = []
+  const links = [...first.links]
   let answer = first.answer
   const wanted = new Set(extra)
   const cited = links.filter((_, i) => answer.includes('[W' + (i + 1) + ']'))
@@ -72,7 +97,12 @@ export async function gather(
     } catch (e) {
       signal.throwIfAborted()
       const msg = e instanceof Error ? e.message : ''
-      if (/connection changed|cancelled|Connect a research provider|Connect OpenAI|Remove the API key/i.test(msg)) throw e
+      if (
+        /connection changed|cancelled|Connect a research provider|Connect OpenAI|Remove the API key/i.test(
+          msg,
+        )
+      )
+        throw e
       issues.push('Update check incomplete. Check dates and sources manually.')
       halted = /quota|request limit|key and access/i.test(msg)
     }
@@ -156,7 +186,12 @@ export async function gather(
       } catch (e) {
         signal.throwIfAborted()
         const msg = e instanceof Error ? e.message : ''
-        if (/connection changed|cancelled|Connect a research provider|Connect OpenAI|Remove the API key/i.test(msg)) throw e
+        if (
+          /connection changed|cancelled|Connect a research provider|Connect OpenAI|Remove the API key/i.test(
+            msg,
+          )
+        )
+          throw e
         issues.push(format + ' search incomplete.')
         if (/request limit|key and access|quota/i.test(msg)) {
           issues.push('Check API access or quota.')
