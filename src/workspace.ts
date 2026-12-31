@@ -22,6 +22,7 @@ export type PageSeed = { board: Board; view: View }
 export type WorkspaceAction =
   | Exclude<LibraryAction, { type: 'import' | 'export' | 'builtins' }>
   | PageAction
+  | { type: 'researchPages'; boards: Board[] }
   | { type: 'importProject'; name: string; pages: PageSeed[]; active: number }
 export type BoardInfo = { id: string; title: string; updated: number; view?: View; count: number }
 export const emptyLibrary = (): Library => ({ projects: [], folders: [], activeProject: '', revision: 0 })
@@ -157,6 +158,13 @@ export async function plan(
     addProject(a.name, a.folderId, [makePage(fresh('Page 1'), 'canvas')])
   } else if (a.type === 'newFolder') {
     l.folders.push({ name: nameOf(a.name), id: uid(), folderId: folder(a.folderId) })
+  } else if (a.type === 'researchPages') {
+    const p=currentProject(l)
+    if(!a.boards.length)throw Error('No research pages to add.')
+    const pages=a.boards.map(b=>makePage(b,'canvas'))
+    p.pages.push(...pages)
+    p.activePage=pages[0].id
+    p.updated=time
   } else if (a.type === 'newPage') {
     const p = currentProject(l)
     const page = makePage({ ...(a.seed || fresh()), title: nameOf(a.name) }, a.view)

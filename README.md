@@ -1,4 +1,4 @@
-# BlankSpace 2.8.2 · Research models
+# BlankSpace 2.9.0 · Research briefs and story maps
 
 [Open BlankSpace on Render](https://blankspace-studio.onrender.com/)
 
@@ -16,9 +16,13 @@ Open **Research → Try Bishan Park board** to explore a curated example on a ne
 
 1. Connect OpenAI in Settings. In a new chat, **Research a topic** starts with no cards, memory or attached images. In any conversation, **Build board** enables **Web** with OpenAI. Check the card scope, memory and snapshots before sending.
 2. Give the place, question, time period and kinds of evidence you need. For example, “How does Bishan–Ang Mo Kio Park handle stormwater? Compare PUB’s design claims with independent measurements. Find a report, a photo and historical footage. List the questions we still need to ask.”
-3. Optionally select **PDF**, **Image** or **YouTube**. Each missing format allows one extra OpenAI request using only the brief and search instructions, up to four requests total. Web tools and model usage can incur charges. Check the review screen. Cancel stops further searches. Earlier requests may still be billed.
-4. Follow each finding’s wire to its cited source. Repeated links share a card. Only provider citations create web source cards. A file extension or citation alone cannot establish relevance, accuracy, availability or permission. Mark a source **Useful**, **Off topic** or **Disputed** as you check it. For PDF review status, edit the card.
-5. **Find images** searches Openverse by public keywords without a model key. Choose up to eight photographs to attach in a group on the current page. Select a card first to link the group to it. Review original files, credits and licence conditions before use.
+3. Select any missing formats to search for with **PDF**, **Image** or **YouTube**. On **Review before sending**, edit the assignment, audience, depth, visuals and evidence priorities. The suggested brief is generated locally from your question.
+4. Optionally choose **Check updates in a second web search**. This looks for corrections, newer statements and conflicting evidence. Treat its findings as leads. Check the dates and claims against the originals. With cards, memory or attachments, this search gets the brief alone. Otherwise it can also check the first draft.
+5. Check the request count before sending. A board uses one initial request, up to one additional search per requested missing format and one optional update check. At most five requests can run. Model and web tool usage can incur charges. Cancel stops subsequent searches. Earlier requests may still be billed.
+6. Check **Evidence review** and the proposed pages. Use **Refine first** for a revision or **Add pages** to save. **Back** leaves the response in chat. **Preview board** on a saved response repeats the layout step locally.
+7. Longer replies open on an overview. Timed chapters get a story map. Use **Open notes** to inspect the evidence and **Topics → Back to overview** to return. Use the page list for supporting materials, reporting questions and continuation pages. Short replies can fit on one page.
+8. Follow a finding’s wire to its source. Repeated links share a card on the same page. Only provider citations create web source cards. A citation alone cannot establish relevance, accuracy, availability or permission. Mark a source **Useful**, **Off topic** or **Disputed** as you check it. For PDF review status, edit the card.
+9. **Find images** searches Openverse by public keywords without a model key. Choose up to eight photographs to attach in a group on the current page. Select a card first to link the group to it. Review original files, credits and licence conditions before use.
 
 Media stays linked. Some thumbnail requests go to Wikimedia, Openverse and YouTube when the page is viewed. Click to load a remote PDF or YouTube player. If the host restricts previews, use the original link. Review the video itself before quoting it. The app does not automatically watch videos, download a document collection or check reuse rights.
 
@@ -32,7 +36,7 @@ Check the selected clips and recordings before submitting. You can include extra
 
 In **Research**, choose **Refine result** on any saved reply. Try “Keep the evidence, challenge the main assumption and add a Singapore angle.” Review the outgoing request. Refinement includes the selected answer, its questions and source labels. Earlier chat and additional cards are excluded by default. Add sources or new visuals if the model needs original evidence. Enable Web for fresh searches with OpenAI.
 
-Read the highlighted changes, open **Original result** to compare, or continue prompting against the proposal. **Approve revision** adds a separate result to the local conversation. **Discard revision** leaves the original unchanged. **Create page** on the approved result makes a new board. Pages created from earlier results are independent. Chat keeps up to 40 turns in this project on this device.
+Read the highlighted changes, open **Original result** to compare, or continue prompting against the proposal. **Approve revision** adds a separate result to the local conversation. **Discard revision** leaves the original unchanged. Choose **Preview board** on the approved result and confirm the pages you want to add. Pages created from earlier results are independent. Chat keeps up to 40 turns in this project on this device.
 
 ## Assemble soundbites
 
@@ -54,7 +58,7 @@ On Render, choose **Share → Start live session** and send a trusted teammate t
 - **Move a selection.** Shift-click the cards or Shift-drag a box, then drag any selected card by its title. Locked members stay put. Right-click a card, a selection or an empty spot for actions that apply there. Right-click an empty spot in Mind map to reset manual placement.
 - **Edit in place.** Open a card and start with the fields at the top. Expand **Other Options** for specialist fields. On a video, drag the thin track to seek. Click the chevron by the speaker to open the vertical volume slider. Some devices require their hardware volume controls.
 - **Plan a Scene.** Add a Scene and choose **Add shot**. Click the frame to attach media and the caption to edit the shot. Drag the numbered grip or use the arrows to reorder. The header totals the durations. Choose **Other Options → Scene** on a shot to move it. Existing shots with a Scene parent appear inside it on Canvas. Standalone shots remain accessible. Table, asset views and First Cut export retain individual shot records.
-- **Build a research board.** In Research, choose OpenAI and enable **Web** for current sources. **Attach visuals** adds up to three chosen snapshots. Select **Build board** and review the request before sending. The resulting new page connects your question to draft findings and cited sources. Start with a public topic and check the originals before publishing.
+- **Build a research board.** In Research, choose OpenAI and enable **Web** for current sources. **Attach visuals** adds up to three chosen snapshots. Select **Build board** and review the request before sending. Preview the proposed pages and check the sources before adding them. Start with a public topic and check the originals before publishing.
 
 ## Open BlankSpace
 

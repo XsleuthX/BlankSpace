@@ -504,9 +504,9 @@
   margin: 14px 0 6px;
   font-size: 15px;
 }
-.rs-answer .researchHeading[aria-level="2"] {
+.rs-answer .researchHeading[aria-level='2'] {
   font-size: 18px;
-  letter-spacing: -.3px;
+  letter-spacing: -0.3px;
 }
 .researchModel label {
   display: flex;
@@ -553,5 +553,256 @@
   .research .rs-send button {
     font-size: 12px;
     padding: 7px 9px;
+  }
+}
+
+.briefFields {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 9px;
+  margin: 10px 0;
+}
+.briefFields label,
+.planWhich {
+  display: grid;
+  gap: 4px;
+  font-weight: 570;
+  font-size: 12px;
+  min-width: 0;
+}
+.briefFields label:last-child {
+  grid-column: 1/-1;
+}
+.briefFields input,
+.briefFields select,
+.planWhich select {
+  width: 100%;
+  min-width: 0;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  border-radius: 8px;
+  padding: 8px;
+  font-size: 14px;
+  font-weight: 420;
+}
+.rsVerify,
+.requestCount {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  margin: 10px 0;
+}
+.rsVerify input {
+  accent-color: var(--accent);
+  width: 16px;
+  height: 16px;
+}
+.requestCount {
+  background: var(--tint);
+  color: var(--accent);
+  font-weight: 600;
+  padding: 8px;
+  border-radius: 10px;
+}
+.research .planReview {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  width: 100%;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.planReview header,
+.planReview footer,
+.planReview summary,
+.planReview a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.planReview header,
+.planReview footer {
+  flex: none;
+  padding: 11px 15px;
+  border-bottom: 1px solid var(--line);
+}
+.planReview header svg,
+.planReview a,
+.planReview summary {
+  color: var(--accent);
+}
+.planReview header strong {
+  font-size: 17px;
+}
+.planReview header button,
+.planReview footer .primary {
+  margin-left: auto;
+}
+.planReview footer {
+  border-top: 1px solid var(--line);
+  border-bottom: none;
+  flex-wrap: wrap;
+}
+.planReview button {
+  padding: 8px 10px;
+  gap: 5px;
+  font-size: 14px;
+}
+.planReview svg {
+  flex: none;
+}
+.planBody {
+  overflow: auto;
+  max-height: min(55dvh, 490px);
+  padding: 14px 17px;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+.planNumbers {
+  font-weight: 620;
+}
+.planCounts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0 12px;
+}
+.planCounts span {
+  padding: 4px 8px;
+  background: var(--hover);
+  border-radius: 8px;
+  font-size: 12px;
+}
+.planBody p {
+  margin: 7px 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.planBody .planIssue {
+  padding-left: 10px;
+  border-left: 3px solid #de9748;
+  color: var(--ink);
+}
+.planBody details {
+  margin: 6px 0;
+}
+.planBody summary {
+  list-style: none;
+  cursor: pointer;
+  font-weight: 570;
+  padding: 6px 0;
+}
+.planBody details a {
+  padding: 5px 0;
+  font-size: 13px;
+}
+.planBody .mdNote a {
+  display: inline;
+}
+.planWhich {
+  margin: 14px 0;
+}
+.planItem {
+  background: var(--hover);
+  border-radius: 10px;
+  padding: 5px 9px;
+}
+.planItem summary {
+  font-size: 13px;
+  color: var(--ink);
+}
+.planItem[open] svg:first-child {
+  transform: rotate(90deg);
+}
+.planItem > div {
+  padding: 8px 14px;
+  user-select: text;
+}
+.planItem .mdNote {
+  white-space: pre-wrap;
+  overflow: visible;
+  max-height: none;
+  font-size: 14px;
+}
+.researchScene {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+  color: var(--ink);
+  overflow: auto;
+}
+.sceneBanner {
+  flex: none;
+  padding: 20px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 17px;
+  background: #11263d;
+  color: #f7faff;
+}
+.sceneBanner > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 5px;
+  font-size: 14px;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  font-weight: 650;
+  color: #8cecd9;
+}
+.sceneBanner strong {
+  font-size: 24px;
+  line-height: 1.13;
+  letter-spacing: -0.6px;
+  overflow-wrap: anywhere;
+}
+.sceneProgress i {
+  height: 4px;
+  background: #456079;
+  border-radius: 5px;
+  flex: 1;
+}
+.sceneProgress .now {
+  background: #84f2d1;
+}
+.surface .tile .researchScene p {
+  margin: 15px 22px 6px;
+  line-height: 1.4;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+  flex: none;
+}
+.researchScene button {
+  margin: auto 10px 10px;
+  padding: 9px 12px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  align-self: flex-start;
+  min-height: 38px;
+  color: var(--accent);
+  font-size: 14px;
+}
+@media (max-width: 560px) {
+  .briefFields {
+    grid-template-columns: 1fr;
+  }
+  .briefFields input,
+  .briefFields select,
+  .planWhich select {
+    font-size: 16px;
+  }
+  .planReview footer {
+    gap: 4px;
+    padding: 9px;
+  }
+  .planReview button {
+    padding: 8px 6px;
+    font-size: 13px;
   }
 }

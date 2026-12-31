@@ -12,6 +12,7 @@ export function revisionInput(base: Exchange, follow: string, cards: string) {
   const previous = JSON.stringify({
     originalQuestion: base.originalQuestion || base.question,
     previousRequest: base.question,
+    brief: base.brief,
     previousAnswer: base.answer.replace(/\[([WSV]\d+)\]/g, '[P$1]'),
     earlierSources: base.sources.map((s) => s.replace(/^\[([SV]\d+)\]/, '[P$1]')),
     earlierWeb: base.links?.map(
@@ -68,6 +69,7 @@ export function resolveRevision(
   if (!answer.trim()) throw Error('The revision is empty.')
   return {
     ...turn,
+    brief:base.brief,
     answer,
     links,
     sources,

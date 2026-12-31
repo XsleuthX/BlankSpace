@@ -1,0 +1,178 @@
+import { topicName } from './ResearchCards'
+import { useState } from 'react'
+import { Check, ChevronRight, FileSearch, Globe2, Layers, Play, X } from 'lucide-react'
+import type { Brief } from './researchBrief'
+import type { researchPlan } from './researchBoard'
+import { web } from './model'
+import { Markdown } from './Notes'
+
+export function BriefFields({ value, onChange }: { value: Brief; onChange: (b: Brief) => void }) {
+  return (
+    <div className="briefFields">
+      <label>
+        Assignment
+        <input
+          value={value.purpose}
+          maxLength={125}
+          onChange={(e) => onChange({ ...value, purpose: e.target.value })}
+        />
+      </label>
+      <label>
+        Audience
+        <input
+          value={value.audience}
+          maxLength={125}
+          onChange={(e) => onChange({ ...value, audience: e.target.value })}
+        />
+      </label>
+      <label>
+        Depth
+        <select value={value.depth} onChange={(e) => onChange({ ...value, depth: e.target.value })}>
+          <option>Quick</option>
+          <option>Standard</option>
+          <option>Detailed</option>
+        </select>
+      </label>
+      <label>
+        Visuals &amp; documents
+        <input
+          maxLength={200}
+          value={value.assets}
+          onChange={(e) => onChange({ ...value, assets: e.target.value })}
+        />
+      </label>
+      <label>
+        Evidence to prioritise
+        <input
+          maxLength={320}
+          value={value.evidence}
+          onChange={(e) => onChange({ ...value, evidence: e.target.value })}
+        />
+      </label>
+    </div>
+  )
+}
+export type BoardPlan = ReturnType<typeof researchPlan>
+type ReviewProps = {
+  plan: BoardPlan
+  cancel: () => void
+  approve: () => void
+  refine?: () => void
+  pending: boolean
+  error: string
+}
+export function BoardReview({ plan, cancel, approve, refine, pending, error }: ReviewProps) {
+  const [selected, pick] = useState(0)
+  const { pages, scenes, links, issues } = plan
+  const board = pages[selected]
+  const total = pages.reduce((n, b) => n + b.cards.length, 0)
+  return (
+    <section className="planReview" aria-label="Board preview">
+      <header>
+        <Layers size={19} />
+        <strong>Review the board</strong>
+        <button disabled={pending} aria-label="Close board preview" onClick={cancel}>
+          <X size={18} />
+        </button>
+      </header>
+      <div className="planBody">
+        <div className="planNumbers">
+          {pages.length} {pages.length === 1 ? 'page' : 'pages'} · {total} cards
+          {scenes ? ' · ' + scenes + ' timed scenes' : ''}
+        </div>
+        <div className="planCounts">
+          {Object.entries(plan.summary).map(([k, v]) => (
+            <span key={k}>
+              {v} {k}
+            </span>
+          ))}
+        </div>
+        {issues.map((issue, i) => (
+          <p className="planIssue" key={i}>
+            {issue}
+          </p>
+        ))}
+        <details>
+          <summary>
+            <FileSearch size={15} /> Evidence review · {links.length} citations
+          </summary>
+          <p>
+            Links are leads. Open the original to check the claim, date and page. A source can be cited
+            more than once.
+          </p>
+          {links.map((l, i) => (
+            <a key={i} href={web(l.url)} target="_blank" rel="noreferrer">
+              <Globe2 size={13} />
+              {new URL(l.url).hostname} · {l.title.slice(0, 95)}
+            </a>
+          ))}
+          {plan.gaps.map((p, i) => (
+            <p key={i}>
+              <b>Check · {p.sub || p.title}</b> — {p.body.slice(0, 120)}
+            </p>
+          ))}
+        </details>
+        <label className="planWhich">
+          Preview page
+          <select value={selected} onChange={(e) => pick(Number(e.target.value))}>
+            {pages.map((p, i) => (
+              <option key={p.id} value={i}>
+                {i + 1} / {pages.length} {p.title}
+              </option>
+            ))}
+          </select>
+        </label>
+        {board.cards
+          .filter((c) => c.kind === 'group')
+          .map((g) => (
+            <details className="planItem" key={g.id}>
+              <summary>
+                <ChevronRight size={15} />
+                {topicName(g, board.cards)}
+              </summary>
+              {board.cards
+                .filter((c) => c.groupId === g.id)
+                .map((c) => (
+                  <div key={c.id}>
+                    {c.url ? (
+                      <a href={web(c.meta?.sourcePage) || web(c.url)} target="_blank" rel="noreferrer">
+                        {c.kind === 'video' ? <Play size={13} /> : <Globe2 size={13} />}
+                        {c.title}
+                      </a>
+                    ) : (
+                      <>
+                        <b>{c.title}</b>
+                        <Markdown value={c.body} />
+                      </>
+                    )}
+                  </div>
+                ))}
+            </details>
+          ))}
+        <p>
+          Approval adds new pages to this project. Existing pages and manual edits stay intact. Media
+          previews can load from external sites.
+        </p>
+      </div>
+      {error && (
+        <div className="rs-alert" role="alert">
+          {error}
+        </div>
+      )}
+      <footer>
+        <button disabled={pending} onClick={cancel}>
+          Back
+        </button>
+        {refine && (
+          <button disabled={pending} onClick={refine}>
+            Refine first
+          </button>
+        )}
+        <button disabled={pending} className="primary" onClick={approve}>
+          <Check size={15} />
+          Add {pages.length === 1 ? 'page' : pages.length + ' pages'}
+        </button>
+      </footer>
+    </section>
+  )
+}

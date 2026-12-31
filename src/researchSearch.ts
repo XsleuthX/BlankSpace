@@ -1,3 +1,4 @@
+import { checkUpdates } from './researchBrief'
 import { requestResearch } from './ai'
 import { resource, coverage } from './researchSources'
 import type { ResearchAnswer, ResearchInput } from './personal.mjs'
@@ -16,6 +17,7 @@ export async function gather(
   signal: AbortSignal,
   progress: (s: string) => void,
   ask = requestResearch,
+  verify = false,
 ) {
   signal.throwIfAborted()
   progress('Researching the brief…')
@@ -36,7 +38,46 @@ export async function gather(
   let answer = first.answer
   const wanted = new Set(extra)
   const cited = links.filter((_, i) => answer.includes('[W' + (i + 1) + ']'))
-  if (input.research.web && input.research.board)
+  let halted = false
+  if (verify && input.research.board && input.research.web) {
+    progress('Checking newer reports and conflicting evidence…')
+    try {
+      const updates = await checkUpdates(input, first.answer, signal, ask)
+      signal.throwIfAborted()
+      const pending = [...links]
+      let citedCheck = false
+      const checked = updates.answer
+        .replace(/\[W(\d+)\]/g, (_, id) => {
+          const item = updates.links[Number(id) - 1]
+          if (!item || !resource(item)) throw Error('Missing source')
+          let at = pending.findIndex((l) => l.url === item.url)
+          if (at < 0) {
+            at = pending.length
+            pending.push(item)
+          }
+          citedCheck = true
+          return '[W' + (at + 1) + ']'
+        })
+        .replace(/^#{1,6}\s+/gm, '')
+      const section =
+        '\n\n## ' +
+        (/[一-鿿]/.test(input.prompt) ? '查证与更新' : 'Evidence check · review updates') +
+        '\n' +
+        checked
+      if (citedCheck && pending.length <= 64 && answer.length + section.length <= 23800) {
+        answer += section
+        links.splice(0, links.length, ...pending)
+        cited.push(...pending.filter((_, i) => checked.includes('[W' + (i + 1) + ']')))
+      } else issues.push('Update check could not be included. Recheck the original sources.')
+    } catch (e) {
+      signal.throwIfAborted()
+      const msg = e instanceof Error ? e.message : ''
+      if (/connection changed|cancelled|Connect OpenAI|Remove the API key/i.test(msg)) throw e
+      issues.push('Update check incomplete. Check dates and sources manually.')
+      halted = /quota|request limit|key and access/i.test(msg)
+    }
+  }
+  if (!halted && input.research.web && input.research.board)
     for (const format of formats) {
       if (!wanted.has(format) || coverage(cited)[format]) continue
       if (links.length >= 64 || answer.length >= 23800) {

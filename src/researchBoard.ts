@@ -12,203 +12,483 @@ export function annotate(s: string, links: WebLink[] = []) {
       return url ? label + '(' + url.replaceAll('(', '%28').replaceAll(')', '%29') + ')' : label
     })
 }
+
+type Chapter = {
+  title: string
+  body: string
+  time?: string
+  start?: number
+  end?: number
+  chapter: number
+  sub: string
+}
+const marks = /\[([WSV])(\d+)\]/g
+const timing = /(?:^|\s|\[|\()((?:\d{1,2}:)?\d{1,3}:\d{2})\s*[–—\-→~至]\s*((?:\d{1,2}:)?\d{1,3}:\d{2})/
+const clean = (s: string) =>
+  s
+    .replace(/\*\*|__/g, '')
+    .replace(/^[\s#·|:—–\-]+|[\s·|:—–\-]+$/g, '')
+    .trim()
+const unnumber = (s: string) =>
+  clean(s).replace(/^(?:(?:scene|chapter|part)\s+)?\d{1,3}(?:\s*[.)、:：|·—–-]\s*|\s{2,})/i, '')
+const seconds = (s: string) => s.split(':').reduce((n, v) => n * 60 + Number(v), 0)
+const short = (s: string, n: number) =>
+  Array.from(s).length > n
+    ? Array.from(s)
+        .slice(0, n - 1)
+        .join('')
+        .trimEnd() + '…'
+    : s
+const isQuestion = (s: string) =>
+  /open questions?|reporting next|unknown|verify|待查|待核|问题|追问|疑问|待确认/i.test(s)
+const plain = (s: string) =>
+  s
+    .replace(/!?\[([^\]]*)\]\(https?:\/\/[^)\s]*\)/gi, '$1')
+    .replace(marks, '')
+    .replace(/[*_#>|]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+
+// A chapter owns its clock, including when a model puts it on a line before a subheading.
 export function sections(answer: string) {
-  const rows: { title: string; body: string }[] = []
-  const lines = answer.trim().split(/\n/)
-  let title = ''
-  if (/^# /.test(lines[0])) title = lines.shift()!.slice(2).trim()
-  let head = '',
-    body: string[] = []
+  const lines = answer.trim().split(/\r?\n/)
+  const title = /^#\s+/.test(lines[0]) ? lines.shift()!.replace(/^#\s+/, '').trim() : ''
+  const rows: Chapter[] = []
+  let chapter = 0,
+    head = '',
+    sub = '',
+    body: string[] = [],
+    refs: string[] = title.match(marks) || []
+  let clock: Partial<Chapter> = {}
   function flush() {
-    const value = body.join('\n').trim()
-    if (head || value) rows.push({ title: head || 'Findings', body: value })
-    head = ''
+    const text = body.join('\n').trim()
+    if (text) {
+      rows.push({ title: head || 'Findings', body: [text, ...refs].join(' '), chapter, sub, ...clock })
+      refs = []
+    }
     body = []
   }
-  for (const line of lines) {
-    const heading = /^#{1,3}\s+(.+)/.exec(line)
-    if (heading && rows.length < 11) {
+  function takeClock(line: string) {
+    const m = timing.exec(line.replace(/\*\*/g, ''))
+    if (!m) return line
+    clock = { time: m[1] + '–' + m[2], start: seconds(m[1]), end: seconds(m[2]) }
+    return clean(
+      line
+        .replace(/\*\*/g, '')
+        .replace(m[0], ' ')
+        .replace(/^\s*[\])]?[\s·|,()—–\-]*\d+\s*(?:seconds?|secs?|s\b|秒)\s*\)?/i, '')
+        .replace(/^[\])]/, ''),
+    )
+  }
+  for (let i = 0; i < lines.length; i++) {
+    let line = lines[i].trim()
+    if (/^(-{3,}|\*{3,})$/.test(line)) continue
+    const h = /^(#{1,6})\s+(.+)$/.exec(line)
+    if (h) {
       flush()
-      head = heading[1].trim()
-    } else body.push(line)
+      refs.push(...(h[2].match(marks) || []))
+      const label = h[2].replace(marks, '')
+      if (h[1].length <= 2 || !head || timing.test(label)) {
+        chapter++
+        clock = {}
+        head = unnumber(takeClock(label)) || 'Section ' + chapter
+        sub = ''
+      } else sub = clean(label)
+      continue
+    }
+    if (!body.length && !clock.time && line.length < 100) line = takeClock(line)
+    if (/^\|/.test(line) && /^\s*\|[\s:|\-]+\|\s*$/.test(lines[i + 1] || '')) {
+      const headers = line
+        .split('|')
+        .slice(1, -1)
+        .map((v) => v.trim())
+      body.push('**' + headers.join(' · ') + '**')
+      i++
+      while (/^\s*\|/.test(lines[i + 1] || '')) {
+        const cells = lines[++i]
+          .trim()
+          .replace(/^\||\|$/g, '')
+          .split('|')
+          .map((s) => s.trim())
+        body.push('• ' + cells.join('  ·  '))
+      }
+      continue
+    }
+    if (line || (body.length && body.at(-1))) body.push(line)
   }
   flush()
-  if (rows.length === 1 && rows[0].body) {
-    const chunks = rows[0].body.split(/\n\s*\n/).filter(Boolean)
-    if (chunks.length > 1)
-      return {
-        title,
-        rows: chunks.slice(0, 8).map((s, i) => ({
-          title: i ? 'Finding ' + (i + 1) : rows[0].title,
-          body: i === 7 ? chunks.slice(7).join('\n\n') : s,
-        })),
-      }
-  }
+  if (!rows.length) rows.push({ title: head || 'Findings', body: answer.trim(), chapter, sub, ...clock })
+  else if (refs.length) rows[rows.length - 1].body += ' ' + refs.join(' ')
   return { title, rows }
 }
-// Keep every citation linked to its finding. Repeated URLs share a card even when
-// the publisher supplied tracking parameters or two topics cite the same source.
-export function researchBoard(turn: Exchange) {
+
+const refIds = (s: string) => Array.from(new Set(s.match(marks) || []))
+// Estimate wrapped lines by visible text. Links keep their annotation tokens until layout is done.
+function measure(s: string) {
+  return s
+    .split('\n')
+    .reduce((n, l) => n + Math.max(1, Math.ceil(l.replace(/[^\x00-\xff]/g, 'xx').length / 45)), 0)
+}
+function fragments(row: Chapter) {
+  const out: string[] = []
+  let chunk = ''
+  const add = (s: string) => {
+    if (chunk && (measure(chunk + '\n' + s) > 12 || refIds(chunk + '\n' + s).length > 2)) {
+      out.push(chunk.trim())
+      chunk = ''
+    }
+    if (s || chunk) chunk += (chunk ? '\n' : '') + s
+  }
+  const lines = row.body.split('\n')
+  for (let i = 0; i < lines.length; i++) {
+    let l = lines[i]
+    if (/^\*\*[^*]{1,95}\*\*$/.test(l)) {
+      let next = i + 1
+      while (next < lines.length && !lines[next].trim()) next++
+      if (lines[next] && l.length + lines[next].length <= 410) {
+        l += '\n' + lines[next]
+        i = next
+      }
+    }
+    while (l.length > 416) {
+      const at = Math.max(
+        l.lastIndexOf('. ', 399) + 1,
+        l.lastIndexOf('。', 399) + 1,
+        l.lastIndexOf(' ', 399),
+      )
+      let stop = at > 200 ? at : 400
+      const bracket = l.lastIndexOf('[', stop - 1)
+      if (bracket >= 0 && stop - bracket < 8) stop = bracket
+      if (/[\uD800-\uDBFF]/.test(l[stop - 1])) stop--
+      add(l.slice(0, stop))
+      l = l.slice(stop).trimStart()
+    }
+    if (l.trim()) add(l)
+  }
+  if (chunk.trim()) out.push(chunk.trim())
+  return out.map((body, i) => ({ ...row, body, part: i }))
+}
+const fills = ['#ffdfd6', '#dfebff', '#d5f6ea', '#ffefc8', '#e9e4fd', '#dbf1f5']
+const strokes = ['#e37860', '#729ce2', '#46b185', '#dd9b37', '#9f84de', '#499db5']
+const serial = (i: number) => String(i).padStart(2, '0')
+type Piece = ReturnType<typeof fragments>[number]
+const native = (turn: Exchange, label: string) =>
+  turn.sources.find((s) => s.startsWith(label + ' ') && !s.endsWith(' Unmatched reference'))
+function valid(turn: Exchange, label: string) {
+  return label[1] === 'W' ? !!resourceFor(turn, label) : !!native(turn, label)
+}
+function resourceFor(turn: Exchange, label: string) {
+  const link = turn.links?.[Number(label.slice(2, -1)) - 1]
+  return link && resource(link)
+}
+function study(turn: Exchange) {
   const { title, rows } = sections(turn.answer)
-  const name = (
-    title.replace(/\[W\d+\]/g, '').trim() ||
-    turn.originalQuestion ||
-    turn.question ||
-    'Research'
-  )
-    .replace(/\s+/g, ' ')
-    .slice(0, 72)
-  const board = fresh(name)
+  const name = short(plain(title) || turn.originalQuestion || turn.question || 'Research', 72)
+  const chapters = rows.filter((r, i) => !i || rows[i - 1].chapter !== r.chapter)
+  const timed = chapters.filter((r) => r.time)
+  const issues = [...(turn.issues || [])]
+  if (timed.some((r, i) => r.end! <= r.start! || (i && timed[i - 1].end !== r.start)))
+    issues.push('Check gaps, overlaps or invalid scene durations.')
+  const refs = refIds(rows.map((r) => r.body).join('\n'))
+  const unresolved = refs.filter((k) => !valid(turn, k))
+  if (unresolved.length) issues.push('Unknown references ' + unresolved.join(' '))
+  const links = (turn.links || []).filter((_, i) => refs.includes('[W' + (i + 1) + ']'))
+  const pieces = rows.flatMap(fragments)
+  const gaps = pieces.filter((p) => !isQuestion(p.title) && !refIds(p.body).some((k) => valid(turn, k)))
+  if (gaps.length) issues.push(gaps.length + ' notes have no direct citation.')
+  if (pieces.length > 180)
+    throw Error('Too many sections to preview. Refine this reply into fewer topics.')
+  return { name, rows, chapters, timed, issues, links, pieces, gaps }
+}
+function link(b: ReturnType<typeof fresh>, a: Card, z: Card, horizontal = false) {
+  b.edges.push({
+    id: uid(),
+    from: a.id,
+    to: z.id,
+    route: horizontal ? { start: 'right', end: 'left' } : { start: 'bottom', end: 'top' },
+  })
+}
+function frame(label: string, index: number, topic: number) {
+  return card({
+    kind: 'group',
+    title: label,
+    color: strokes[index % 6],
+    meta: { frame: true, researchTopic: topic, frameFill: fills[index % 6] },
+  })
+}
+type Study = ReturnType<typeof study>
+function detail(turn: Exchange, d: Study, part: Piece[], name: string, offset: number, rooted: boolean) {
+  const b = fresh(name)
   const links = turn.links || []
-  const seen = new Map<string, Card>()
   const root = card({
-    title: name,
-    body:
-      (turn.originalQuestion || turn.question) +
-      (turn.originalQuestion ? '\n\nRevision · ' + turn.question : ''),
-    w: 348,
-    h: 302,
+    title: d.name,
+    body: turn.originalQuestion || turn.question,
+    w: 456,
+    h: 356,
     color: '#eee9ff',
     tags: ['Research brief'],
-    meta: { researchRoot: true, model: turn.model, date: turn.date },
+    meta: {
+      researchRoot: true,
+      model: turn.model,
+      date: turn.date,
+      summary: coverage(d.links),
+      issues: d.issues,
+      topics: d.chapters.length,
+    },
   })
-  board.cards.push(root)
-  const linked = new Set<string>()
-  const connect = (a: Card, b: Card, right: boolean) => {
-    const key = a.id + ':' + b.id
-    if (linked.has(key)) return
-    linked.add(key)
-    board.edges.push({
-      id: uid(),
-      from: a.id,
-      to: b.id,
-      route: right ? { start: 'right', end: 'left' } : { start: 'left', end: 'right' },
-    })
-  }
-  const columns: [Card[][], Card[][]] = [[], []]
-  const height = [0, 0]
-  const palette = ['#e8f0ff', '#e5f6ee', '#ffeedf', '#f1eaff', '#fce8ef', '#e0f3f8']
-  const titleIds = [...title.matchAll(/\[W(\d+)\]/g)].map((m) => m[0])
-  if (!rows.length) rows.push({ title: 'Findings', body: turn.answer })
-  if (titleIds.length) rows[0].body += ' ' + titleIds.join(' ')
-  const project = new Map<string, Card>()
-  for (const [i, row] of rows.entries()) {
-    const section = row.title.replace(/\[W\d+\]/g, '').trim() || 'Findings'
-    const question = /questions?|unknown|verify|待查|待核|问题|追问|疑问|待确认/i.test(section)
-    const side = height[1] <= height[0] ? 1 : 0,
-      right = side === 1
-    const frame = card({
-      kind: 'group',
-      title: String(i + 1).padStart(2, '0') + '  ' + section,
-      meta: { frame: true, researchTopic: i + 1, frameFill: palette[i % palette.length] },
-      color: ['#83a8dd', '#74bf96', '#e5ae78', '#b6a0dc', '#db8ca9', '#6fbacb'][i % palette.length],
-      parentId: root.id,
-    })
-    const text = row.title + ' ' + row.body
-    const has = Array.from(text.matchAll(/\[W(\d+)\]/g)).some((m) => web(links[Number(m[1]) - 1]?.url))
+  if (rooted) b.cards.push(root)
+  const used = new Map<string, Card>()
+  const groups: Card[][] = []
+  const edgeKeys = new Set<string>()
+  const width = 504
+  for (const [i, r] of part.entries()) {
+    const order = offset + i
+    const chapter = r.chapter || 0
+    const label =
+      serial(chapter) + '  ' + (r.time ? r.time + '  /  ' : '') + short(r.title, r.time ? 31 : 48)
+    const g = frame(label, chapter ? chapter - 1 : 5, order + 1)
+    const children: Card[] = []
+    const refs = refIds(r.body)
+    const has = refs.some((k) => valid(turn, k))
+    const question = isQuestion(r.title) || isQuestion(r.sub)
     const finding = card({
       kind: question ? 'question' : 'note',
-      title: section,
-      body: annotate(row.body, links),
-      w: 368,
-      h: Math.min(465, Math.max(186, 125 + Math.ceil(row.body.length / 38) * 21)),
-      color: question ? '#fff3cc' : '#ffffff',
-      parentId: frame.id,
-      groupId: frame.id,
+      title: short((r.sub || r.title) + (r.part ? ' · ' + (r.part + 1) : ''), 60),
+      body: annotate(r.body, links),
+      w: width - 40,
+      h: Math.max(182, 151 + measure(r.body) * 26) + (question ? 26 : 0),
+      color: '#ffffff',
+      parentId: g.id,
+      groupId: g.id,
+      start: r.start,
+      end: r.end,
       tags: [question ? 'To report' : has ? 'Check sources' : 'Needs evidence'],
-      meta: { researchDraft: true },
+      meta: {
+        researchDraft: true,
+        researchChapter: chapter,
+        section: r.title,
+        subheading: r.sub,
+        clock: r.time || '',
+        citations: refs,
+      },
     })
-    const children: Card[] = []
-    function place(c: Card) {
-      c.groupId = frame.id
+    const place = (c: Card) => {
+      c.w = width - 40
+      c.groupId = g.id
       c.parentId = finding.id
       children.push(c)
     }
-    for (const match of text.matchAll(/\[([WSV])(\d+)\]/g)) {
-      const n = Number(match[2])
-      if (match[1] !== 'W') {
-        const label = turn.sources.find((l) => l.startsWith(match[0] + ' '))
-        if (!label) continue
-        let ref = project.get(match[0])
-        if (!ref) {
-          ref = card({
+    for (const label of refs) {
+      const item = label[1] === 'W' ? resourceFor(turn, label) : undefined
+      const local = native(turn, label)
+      if (!item && !local) continue
+      const key = item?.key || label
+      let c = used.get(key)
+      if (!c) {
+        if (item) {
+          const l = links[Number(label.slice(2, -1)) - 1]
+          c = sourceCard(l, label, turn.date)
+          if (item.format === 'PDF') {
+            const file = decodeFile(item.url)
+            c.title =
+              short(
+                label + ' ' + (l.title.length > 100 || l.title.startsWith('#') ? file : l.title),
+                72,
+              ) +
+              ' · p. ' +
+              item.page
+          }
+          if (item.format === 'Web') c.h = 165
+        } else
+          c = card({
             kind: 'reference',
-            title: match[0] + ' · ' + turn.page,
-            body: label.slice(match[0].length).trim(),
+            title: label + ' · ' + turn.page,
+            body: local!.slice(label.length).trim(),
             color: '#e5f1ff',
-            w: 322,
-            h: 155,
+            h: 156,
           })
-          project.set(match[0], ref)
-          place(ref)
-        }
-        if (ref.groupId === frame.id) connect(finding, ref, right)
-        else connect(finding, ref, ref.x > frame.x)
-        continue
+        used.set(key, c)
+        place(c)
       }
-      const link = links[n - 1],
-        item = link && resource(link)
-      if (!item) continue
-      let ref = seen.get(item.key)
-      if (!ref) {
-        ref = sourceCard(link, match[0], turn.date)
-        seen.set(item.key, ref)
-        place(ref)
+      if (!edgeKeys.has(finding.id + c.id)) {
+        edgeKeys.add(finding.id + c.id)
+        link(b, finding, c)
       }
-      if (ref.groupId === frame.id) connect(finding, ref, right)
-      else connect(finding, ref, ref.x > frame.x)
     }
-    frame.w = children.length ? 800 : 426
-    const stack = children.reduce((h, c) => h + c.h + 16, -16)
-    const inner = Math.max(stack, finding.h)
-    frame.h = inner + 86
-    frame.x = right ? root.w + 126 : -126 - frame.w
-    frame.y = height[side]
-    finding.x = right ? frame.x + 28 : frame.x + frame.w - 28 - finding.w
-    finding.y = frame.y + 60 + (inner - finding.h) / 2
-    let top = frame.y + 60 + (inner - stack) / 2
-    for (const c of children) {
-      c.x = right ? frame.x + frame.w - 26 - c.w : frame.x + 26
-      c.y = top
-      top += c.h + 16
-    }
-    // The frame doubles as the hub when the section is collapsed.
-    connect(root, frame, right)
-    board.edges.push({
-      id: uid(),
-      from: frame.id,
-      to: finding.id,
-      route: right ? { start: 'left', end: 'left' } : { start: 'right', end: 'right' },
-    })
-    const group = [frame, finding, ...children]
-    columns[side].push(group)
-    height[side] += frame.h + 52
-    board.cards.push(...group)
+    g.w = width
+    g.h = 76 + finding.h + children.reduce((n, c) => n + 18 + c.h, 0)
+    b.cards.push(g, finding, ...children)
+    groups.push([g, finding, ...children])
   }
-  columns.forEach((groups, i) => {
-    for (const g of groups) for (const c of g) c.y += Math.round((root.h - height[i] + 52) / 2)
-  })
-  const leftover = turn.sources.filter((s) => !project.has(s.split(' ')[0]))
-  if (leftover.length) {
+  const cols = groups.length < 3 ? groups.length : groups.length === 4 ? 2 : 3
+  let y = 0
+  for (let j = 0; j < groups.length; j += cols) {
+    const row = groups.slice(j, j + cols)
+    const h = Math.max(...row.map((a) => a[0].h))
+    for (const [k, [g, f, ...cs]] of row.entries()) {
+      g.x = k * (width + 52)
+      g.y = y
+      const before = k ? row[k - 1][0] : groups[j - cols]?.[0] || (rooted ? root : undefined)
+      if (before) {
+        if (rooted) g.parentId = root.id
+        link(b, before, g, k !== 0)
+      }
+      b.edges.push({ id: uid(), from: g.id, to: f.id, route: { start: 'left', end: 'left' } })
+      let top = y + 56
+      for (const c of [f, ...cs]) {
+        c.x = g.x + 20
+        c.y = top
+        top += c.h + 18
+      }
+    }
+    y += h + 54
+  }
+  if (rooted) {
+    root.x = -root.w - 52
+    const extras = turn.sources.filter(
+      (s) => !used.has(s.split(' ')[0]) && !refIds(turn.answer).includes(s.split(' ')[0]),
+    )
+    if (extras.length) {
+      const c = card({
+        kind: 'reference',
+        title: 'Project sources · ' + turn.page,
+        body: extras.join('\n'),
+        x: root.x,
+        y: root.h + 40,
+        w: root.w,
+        h: 240,
+        parentId: root.id,
+      })
+      b.cards.push(c)
+      link(b, root, c)
+    }
+  }
+  return b
+}
+function decodeFile(url: string) {
+  let name = new URL(url).pathname.split('/').pop() || 'Report'
+  try {
+    name = decodeURIComponent(name)
+  } catch {}
+  return name.replace(/\.pdf$/i, '').replace(/[-_]+/g, ' ')
+}
+export function researchBoard(turn: Exchange) {
+  const d = study(turn)
+  return detail(turn, d, d.pieces, d.name, 0, true)
+}
+
+// Stamp chapter links with page titles so exported copies remain navigable after ID remapping.
+function overview(
+  turn: Exchange,
+  d: Study,
+  rows: Chapter[],
+  pages: ReturnType<typeof fresh>[],
+  offset: number,
+) {
+  const b = fresh(
+    (d.timed.length ? 'Story map' : 'Overview') +
+      (offset ? ' ' + (offset / 8 + 1) : '') +
+      ' · ' +
+      short(d.name, 44),
+  )
+  const cols = rows.length > 6 ? 4 : rows.length > 4 ? 3 : 2
+  const panels: Card[] = []
+  for (const [i, r] of rows.entries()) {
+    const seq = offset + i
+    const group = d.pieces.filter((p) => p.chapter === r.chapter)
+    const first = group.find((p) => p.body.length > 45) || group[0]
+    const excerpt = plain(first.body)
+    const opening = excerpt.match(/^.{52,165}[.!?。！？][”’"]?(?=\s|$)/)?.[0]
+    const dest = pages.find((p) => p.cards.some((c) => c.meta?.researchChapter === r.chapter))
+    const source = group.flatMap((p) => refIds(p.body)).find((k) => k[1] === 'W' && valid(turn, k))
+    const g = frame(
+      (group.length === 1 ? '1 note' : group.length + ' notes') +
+        '   /   ' +
+        (source
+          ? new URL(resourceFor(turn, source)!.url).hostname.replace(/^www\./, '')
+          : 'Review notes'),
+      r.chapter ? r.chapter - 1 : 5,
+      seq + 1,
+    )
+    g.x = (i % cols) * 480
+    g.y = Math.floor(i / cols) * 489
+    g.w = 436
+    g.h = 444
+    const prev = i % cols ? panels[i - 1] : panels[i - cols]
+    if (prev) link(b, prev, g, !!(i % cols))
+    panels.push(g)
     const c = card({
-      kind: 'reference',
-      title: 'Project sources · ' + turn.page,
-      body: leftover.join('\n'),
-      x: 0,
-      y: root.h + 92,
-      w: root.w,
-      h: 220,
-      parentId: root.id,
-      color: '#e3f2ff',
+      title: short(r.title, 66),
+      body: opening || short(excerpt, 158),
+      w: 394,
+      h: 364,
+      x: g.x + 21,
+      y: g.y + 55,
+      parentId: g.id,
+      groupId: g.id,
+      start: r.start,
+      end: r.end,
+      meta: {
+        researchScene: true,
+        sequence: seq + 1,
+        total: d.timed.length || d.chapters.length,
+        clock: r.time || '',
+        destination: dest?.title,
+        destinationId: dest?.id,
+        researchChapter: r.chapter,
+        publisher: source ? new URL(resourceFor(turn, source)!.url).hostname.replace(/^www\./, '') : '',
+        model: turn.model,
+      },
     })
-    board.cards.push(c)
-    board.edges.push({ id: uid(), from: root.id, to: c.id })
+    b.cards.push(g, c)
   }
-  root.meta = {
-    ...root.meta,
-    summary: coverage(links.filter((link) => seen.has(resource(link)?.key || ''))),
-    topics: rows.length,
-    issues: turn.issues || [],
+  return b
+}
+export function researchPlan(turn: Exchange) {
+  const d = study(turn),
+    pages: ReturnType<typeof fresh>[] = []
+  const long = d.pieces.length > 6 || d.timed.length > 1 || d.links.length > 7
+  if (!long) pages.push(detail(turn, d, d.pieces, d.name, 0, true))
+  else {
+    const batches: Piece[][] = []
+    for (const chapter of d.chapters) {
+      const parts = d.pieces.filter((p) => p.chapter === chapter.chapter)
+      const last = batches.at(-1)
+      if (
+        last &&
+        last.length + parts.length <= 6 &&
+        (!d.timed.length || (!chapter.time && !last[0].time))
+      ) {
+        last.push(...parts)
+      } else {
+        for (let i = 0; i < parts.length; i += 6) batches.push(parts.slice(i, i + 6))
+      }
+    }
+    let offset = 0
+    for (const part of batches) {
+      const name =
+        serial(pages.length + 1) + ' · ' + short(part[0].title, 37) + ' · ' + short(d.name, 21)
+      pages.push(detail(turn, d, part, name, offset, offset === 0))
+      offset += part.length
+    }
+    const outline = d.timed.length ? d.timed : d.chapters
+    const maps = []
+    for (let i = 0; i < outline.length; i += 8)
+      maps.push(overview(turn, d, outline.slice(i, i + 8), pages, i))
+    for (const page of pages) {
+      const marker = page.cards.find((c) => c.meta?.researchTopic)
+      const map = maps.find((m) => m.cards.some((c) => c.meta?.destinationId === page.id)) || maps[0]
+      if (marker && map) marker.meta = { ...marker.meta, destination: map.title, destinationId: map.id }
+    }
+    pages.unshift(...maps)
   }
-  return board
+  return {
+    pages,
+    issues: d.issues,
+    chapters: d.chapters,
+    scenes: d.timed.length,
+    summary: coverage(d.links),
+    gaps: d.gaps,
+    links: d.links,
+  }
 }

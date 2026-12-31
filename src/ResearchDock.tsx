@@ -1,3 +1,6 @@
+import { researchPlan } from './researchBoard'
+import { BoardReview, BriefFields, type BoardPlan } from './ResearchPlan'
+import { suggestBrief, briefPrompt, type Brief } from './researchBrief'
 import { PhotoSearch, type AttachPhotos } from './PhotoSearch'
 import { exampleResearch } from './researchExample'
 import { formats, gather, summary as countSources, type Target } from './researchSearch'
@@ -62,10 +65,12 @@ type Props = {
   choose: (s: string) => void
   busy: boolean
   settings: () => void
-  build: (turn: Exchange) => Promise<void>
+  build: (boards: Board[]) => Promise<void>
   saveNote: (title: string, body: string) => void
 }
 type Preview = {
+  brief?: Brief
+  verify?: boolean
   choice: ResearchChoice
   label: string
   extra: Target[]
@@ -110,6 +115,11 @@ export function ResearchDock({
   saveNote,
   build,
 }: Props) {
+  const [proposal, setProposal] = useState<{ plan: BoardPlan; turn: Exchange; pageId: string }>()
+  function inspect(turn: Exchange) {
+    setProposal({ plan: researchPlan(turn), turn, pageId: board.id })
+    report('')
+  }
   const [photos, browse] = useState(false)
   const [extra, include] = useState<Target[]>([])
   const [progress, status] = useState('')
@@ -152,6 +162,7 @@ export function ResearchDock({
   const [preparing, prepare] = useState(false)
   const generation = useRef(0)
   useEffect(() => {
+    setProposal(undefined)
     search(false)
     auto(false)
     browse(false)
@@ -249,6 +260,7 @@ export function ResearchDock({
       await store(next)
       show(next)
       target()
+      inspect(next[next.length - 1])
     } catch (e) {
       report(e instanceof Error ? e.message : 'Could not save this revision.')
     } finally {
@@ -327,6 +339,7 @@ export function ResearchDock({
             source.pages +
             (source.pages === 1 ? ' page' : ' pages')
         preview({
+          brief: !base && autoBoard ? suggestBrief(question) : undefined,
           choice,
           label: modelLabel,
           extra: !base && autoBoard && openAI && online ? extra : [],
@@ -345,18 +358,25 @@ export function ResearchDock({
         })
         return
       }
+      const outgoing = briefPrompt(review.input.prompt, review.brief)
+      if (outgoing.length > 4000) throw Error('Shorten your brief before sending.')
       preview(undefined)
       const { research, choice: override } = review
       const { answer, links, issues } =
         openAI && (override || research.web || research.visuals.length || research.board)
           ? await gather(
-              { ...review.input, research },
+              { ...review.input, prompt: outgoing, research },
               review.extra,
               action.signal,
               status,
               (input, signal) => requestResearch(input, signal, override || undefined),
+              review.verify,
             )
-          : { answer: await requestChat(review.input, action.signal), links: [], issues: [] }
+          : {
+              answer: await requestChat({ ...review.input, prompt: outgoing }, action.signal),
+              links: [],
+              issues: [],
+            }
       if (action.signal.aborted) return
       if (review.refining) {
         const { base, follow, cards } = review.refining
@@ -382,6 +402,7 @@ export function ResearchDock({
       }
       const next = appendExchange(turns, {
         question: review.input.prompt,
+        brief: review.brief,
         issues,
         answer,
         model: review.label,
@@ -404,7 +425,7 @@ export function ResearchDock({
       } catch {
         warn('This chat could not be saved. Keep a copy of replies and reopen the project.')
       }
-      if (research.board && !action.signal.aborted) await build(next[next.length - 1])
+      if (research.board && !action.signal.aborted) inspect(next[next.length - 1])
     } catch (e) {
       if (!action.signal.aborted)
         report(e instanceof Error ? e.message : 'Request failed. Review your connection.')
@@ -418,6 +439,45 @@ export function ResearchDock({
     }
   }
 
+  if (proposal && expanded && chat && proposal.pageId === board.id) {
+    return (
+      <section
+        className="ask dock research expanded"
+        aria-label="AI assistant"
+        onPointerDown={(e) => e.stopPropagation()}
+      >
+        <BoardReview
+          plan={proposal.plan}
+          pending={pending}
+          error={error || warning}
+          cancel={() => {
+            setProposal(undefined)
+            report('')
+          }}
+          refine={
+            turns.includes(proposal.turn)
+              ? () => {
+                  setProposal(undefined)
+                  target(proposal.turn)
+                }
+              : undefined
+          }
+          approve={async () => {
+            if (pending) return
+            wait(true)
+            try {
+              await build(proposal.plan.pages)
+              setProposal(undefined)
+            } catch (e) {
+              report(e instanceof Error ? e.message : 'Could not save pages.')
+            } finally {
+              wait(false)
+            }
+          }}
+        />
+      </section>
+    )
+  }
   return (
     <section
       aria-label="AI assistant"
@@ -551,7 +611,7 @@ export function ResearchDock({
                     <button
                       disabled={pending}
                       aria-pressed={autoBoard}
-                      title="Create a new canvas page from this reply"
+                      title="Plan research pages and review them before adding"
                       onClick={() => {
                         auto(!autoBoard)
                         if (!autoBoard && openAI) search(true)
@@ -611,6 +671,39 @@ export function ResearchDock({
                       {review.input.history.length === 2 ? 'exchange' : 'exchanges'}
                     </div>
                     <div className="rs-question">{review.refining?.follow || review.input.prompt}</div>
+                    {review.brief && (
+                      <>
+                        <BriefFields
+                          value={review.brief}
+                          onChange={(brief) => preview({ ...review, brief })}
+                        />
+                        {review.research.web && (
+                          <label className="rsVerify">
+                            <input
+                              type="checkbox"
+                              checked={!!review.verify}
+                              onChange={(e) => preview({ ...review, verify: e.target.checked })}
+                            />
+                            Check updates in a second web search
+                          </label>
+                        )}
+                        {review.verify && (
+                          <p>
+                            {review.input.context ||
+                            review.input.history.length ||
+                            review.research.visuals.length
+                              ? 'Checks the brief alone. Private context and the draft stay out of the second search.'
+                              : 'Compares your brief and first draft with newer sources.'}{' '}
+                            Confirm any corrections against the linked evidence.
+                          </p>
+                        )}
+                        <div className="requestCount">
+                          Up to {1 + review.extra.length + Number(!!review.verify)} paid{' '}
+                          {review.extra.length || review.verify ? 'requests' : 'request'} · Preview
+                          before adding pages
+                        </div>
+                      </>
+                    )}
                     {review.refining && (
                       <p>
                         Revising a selected result. Its full text and source labels are included below.
@@ -625,16 +718,12 @@ export function ResearchDock({
                     )}
                     {review.extra.length > 0 && (
                       <p>
-                        <b>Up to {review.extra.length + 1} paid requests.</b> For each missing format (
-                        {review.extra.join(', ')}), a separate OpenAI web search uses your brief without
-                        additional card text, history or snapshots.
+                        For each missing format ({review.extra.join(', ')}), a separate OpenAI web search
+                        uses your brief without additional card text, history or snapshots.
                       </p>
                     )}
                     {review.research.board && (
-                      <p>
-                        A new canvas page will be built from the reply. Your original page will stay
-                        intact. Image and YouTube thumbnails may load from external hosts.
-                      </p>
+                      <p>Review the proposed pages after research. Your original page stays intact.</p>
                     )}
                     {!!review.research.visuals.length && (
                       <div className="rv-preview">
@@ -686,7 +775,7 @@ export function ResearchDock({
                           onClick={async () => {
                             wait(true)
                             try {
-                              await build(exampleResearch)
+                              inspect(exampleResearch)
                             } catch (e) {
                               report((e as Error).message)
                             } finally {
@@ -706,7 +795,7 @@ export function ResearchDock({
                           Ask about your cards or develop a story angle. You can review the text before
                           sending.{' '}
                           {openAI
-                            ? 'Build board starts a web search. Use Attach visuals to include snapshots.'
+                            ? 'Build board suggests an editable brief. Review the results before adding pages.'
                             : 'Connect OpenAI for live web search and visual analysis.'}
                         </div>
                         <div className="rs-options">
@@ -751,6 +840,12 @@ export function ResearchDock({
                           {!!turn.links?.length && ' · ' + countSources({ links: turn.links })}
                           {turn.revision ? ' · Revision ' + turn.revision : ''}
                         </div>
+                        {turn.brief && (
+                          <details>
+                            <summary>Research brief</summary>
+                            <div>{Object.values(turn.brief).join(' · ')}</div>
+                          </details>
+                        )}
                         {!!turn.issues?.length && (
                           <div className="rs-caption">{turn.issues.join(' ')}</div>
                         )}
@@ -798,7 +893,7 @@ export function ResearchDock({
                             onClick={async () => {
                               wait(true)
                               try {
-                                await build(turn)
+                                inspect(turn)
                               } catch (e) {
                                 report(e instanceof Error ? e.message : 'Unable to create page.')
                               } finally {
@@ -807,7 +902,7 @@ export function ResearchDock({
                             }}
                           >
                             <PanelsTopLeft size={14} />
-                            Create page
+                            Preview board
                           </button>
                           <button
                             onClick={() => choose(workflowDraft(turn, memory ? turns.slice(0, i) : []))}
@@ -916,7 +1011,7 @@ export function ResearchDock({
           </button>
           <button className="primary" disabled={pending} onClick={submit}>
             <ArrowUp size={16} />
-            {(review.research.board ? 'Send & build with ' : 'Send to ') +
+            {(review.research.board ? 'Research with ' : 'Send to ') +
               (review.choice ? review.label : title)}
           </button>
         </div>

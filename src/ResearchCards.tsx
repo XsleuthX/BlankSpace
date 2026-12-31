@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { createContext, useContext, useState } from 'react'
 import {
   ArrowUpRight,
   BookOpen,
@@ -160,8 +160,15 @@ export function ResearchCard({
   )
 }
 
+export function topicName(g: Card, cards: Card[]) {
+  const scene = cards.find((c) => c.groupId === g.id && c.meta?.researchScene)
+  return scene ? [scene.meta?.clock, scene.title].filter(Boolean).join(' · ') : g.title
+}
+
 export function ResearchJump({ cards, go }: { cards: Card[]; go: (ids: string[]) => void }) {
   const groups = cards.filter((c) => c.kind === 'group' && c.meta?.researchTopic)
+  const jump = useContext(OpenResearchPage)
+  const map = groups.find((g) => g.meta?.destination)
   if (!groups.length) return null
   const root = cards.find((c) => c.meta?.researchRoot)
   return (
@@ -172,17 +179,19 @@ export function ResearchJump({ cards, go }: { cards: Card[]; go: (ids: string[])
         aria-label="Explore research topics"
         onChange={(e) => {
           const id = e.target.value
+          if (id === 'map' && map) return jump(map)
           if (id) go(id === 'all' ? [] : [id])
         }}
       >
         <option disabled value="">
           Topics ({groups.length})
         </option>
+        {map && <option value="map">Back to overview</option>}
         <option value="all">Full board</option>
         {root && <option value={root.id}>Research brief</option>}
         {groups.map((g) => (
-          <optgroup key={g.id} label={g.title}>
-            <option value={g.id}>{g.title}</option>
+          <optgroup key={g.id} label={topicName(g, cards)}>
+            <option value={g.id}>{topicName(g, cards)}</option>
             {!g.meta?.folded &&
               cards
                 .filter((c) => c.groupId === g.id)
@@ -194,6 +203,36 @@ export function ResearchJump({ cards, go }: { cards: Card[]; go: (ids: string[])
           </optgroup>
         ))}
       </select>
+    </div>
+  )
+}
+
+export const OpenResearchPage = createContext<(c: Card) => void>(() => {})
+export function ResearchScene({ c }: { c: Card }) {
+  const go = useContext(OpenResearchPage)
+  const n = Number(c.meta?.sequence) || 1,
+    total = Number(c.meta?.total) || 1
+  return (
+    <div className="researchScene">
+      <div className="sceneBanner">
+        <div>
+          <span>
+            {c.meta?.clock ? 'Scene' : 'Topic'} {String(n).padStart(2, '0')}
+          </span>
+          <span>{String(c.meta?.clock || '')}</span>
+        </div>
+        <strong>{c.title}</strong>
+        <div aria-hidden className="sceneProgress">
+          {Array.from({ length: Math.min(40, Math.max(1, total)) }, (_, i) => (
+            <i className={i + 1 === n ? 'now' : ''} key={i} />
+          ))}
+        </div>
+      </div>
+      <p>{c.body}</p>
+      <button onPointerDown={(e) => e.stopPropagation()} onClick={() => go(c)}>
+        <BookOpen size={16} />
+        Open notes <ArrowUpRight size={15} />
+      </button>
     </div>
   )
 }

@@ -75,6 +75,11 @@ export async function exportProject(
     at += b.cards.length
     const cards = slice.map((c) => {
       const { media, assetId, ...data } = c
+      // Resolve links by position in the portable project, even after renames or repeated previews.
+      if (data.meta?.destinationId) {
+        const destinationIndex = project.pages.findIndex((page) => page.id === data.meta?.destinationId)
+        data.meta = { ...data.meta, destinationIndex }
+      }
       if (!media) return data
       if (!files.has(media)) files.set(media, files.size)
       return { ...data, file: files.get(media) }
@@ -122,7 +127,12 @@ export function parseProject(raw: any): Package | undefined {
     const cards = item.cards.map((c: any) => {
       if (c?.file === undefined) return c
       const file = raw.files[c.file]
-      if (!Number.isInteger(c.file) || c.file < 0 || typeof file !== 'string' || !file.startsWith('data:'))
+      if (
+        !Number.isInteger(c.file) ||
+        c.file < 0 ||
+        typeof file !== 'string' ||
+        !file.startsWith('data:')
+      )
         throw Error('A page references a missing attachment.')
       return { ...c, media: file }
     })
@@ -132,6 +142,15 @@ export function parseProject(raw: any): Package | undefined {
     const view: View = validView(item.view)
     return { board, view, settings: cleanSettings(item.settings, board.cards) }
   })
+  for (const { board } of pages) {
+    for (const card of board.cards) {
+      const to = card.meta?.destinationIndex
+      if (Number.isInteger(to) && pages[to]) {
+        const dest = pages[to].board
+        card.meta = { ...card.meta, destinationId: dest.id, destination: dest.title }
+      }
+    }
+  }
   return {
     pages,
     active: raw.active,

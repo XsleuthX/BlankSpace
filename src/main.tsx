@@ -1,12 +1,11 @@
 import {addPhotos} from './photoResearch'
-import {ResearchJump} from './ResearchCards'
+import {ResearchJump,OpenResearchPage} from './ResearchCards'
 import {StoryPanel} from './StoryPanel'
 import {storyIntent} from './assembly'
 import { BridgePanel, type Reader } from './BridgePanel'
 import { applySelection, requestFor } from './bridge'
 import { LivePanel, LiveButton } from './LivePanel'
 import { Room, invite, type RoomInfo } from './room'
-import { researchBoard } from './researchBoard'
 import { storyboardView, moveShot, newShot, withShots } from './storyboard'
 import type { MenuState } from './QuickMenu'
 import type { Route } from './wires'
@@ -1797,6 +1796,15 @@ function App() {
             </button>
           ))}
         </nav>
+          <OpenResearchPage.Provider value={c=>{
+            const dest=project.pages.find(p=>p.id===c.meta?.destinationId) ||
+              project.pages.find(p=>p.name===c.meta?.destination)
+            if(!dest)return toast('Notes page unavailable. Check the project pages.')
+            void transact({type:'selectPage',id:dest.id}).then(()=>{
+              const match=bref.current.cards.find(n=>n.meta?.researchDraft&&n.meta.researchChapter===c.meta?.researchChapter)
+              if(match?.groupId)focusCards([match.groupId])
+            }).catch(fail)
+          }}>
         {view==='canvas'&&<ResearchJump cards={stageCards.cards} go={focusCards}/>}
         {activeView ? (
           <PDFJump.Provider value={pdfRequest}>
@@ -1875,6 +1883,7 @@ function App() {
             open={open}
           />
         )}
+        </OpenResearchPage.Provider>
         {activeView && (
           <div className="paletteTools dock">
             {(Object.keys(toolIcons) as Array<keyof typeof toolIcons>).map((k) => {
@@ -1989,17 +1998,12 @@ function App() {
           project={project}
           board={board}
           chosen={chosen}
-          build={async (turn) => {
+          build={async (boards) => {
             if (live.current.activeProject !== project.id || bref.current.id !== board.id)
-              throw Error('The page changed. Use Build board on the saved reply.')
-            const seed = researchBoard(turn)
+              throw Error('The page changed. Reopen the saved reply.')
+            await transact({ type: 'researchPages', boards })
             expand(false)
-            await transact({ type: 'newPage', name: seed.title, view: 'canvas', seed })
-            toast(
-              'Created a research page with ' +
-                seed.cards.length +
-                ' cards. Review AI drafts against the sources.',
-            )
+            toast('Added '+boards.length+' research '+(boards.length===1?'page':'pages')+'. Review drafts against their sources.')
           }}
           ai={ai}
           expanded={promptOpen}
@@ -2624,7 +2628,7 @@ function App() {
                     <ChevronRight />
                   </button>
                   <small>
-                    BlankSpace 2.8.0 · {status}. Download a project backup before changing browsers or
+                    BlankSpace 2.9.0 · {status}. Download a project backup before changing browsers or
                     clearing site data.
                   </small>
                 </>
