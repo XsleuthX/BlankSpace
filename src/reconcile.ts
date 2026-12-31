@@ -1,6 +1,7 @@
 import {
   assess,
   productionCue,
+  pdfPage,
   auditTask,
   checkedFrame,
   claimsFor,
@@ -92,11 +93,43 @@ export async function reconcile(
 ) {
   const passages: import('./editorial').Passage[] = []
   const findings = claimsFor(answer, drafts, passages)
+  // Unscripted interview questions are production decisions. Statements, numbers and loaded premises stay in review.
+  for (const r of sections(answer).rows) {
+    if (r.time || !/interview questions|采访问题/i.test(r.sub + ' ' + r.title)) continue
+    for (const line of r.body.split('\n')) {
+      const text = line
+        .replace(/^[-*•\s]+/, '')
+        .replace(/^ASK\s*\|\s*/i, '')
+        .trim()
+      if (
+        !/^(?:what would you (?:ask|look for|say|do)|what should we ask|how would you (?:explain|describe|illustrate)|what remains unknown|what evidence would you need|你会如何|您会怎样)[^\d.?!。？！\[\]]*[?？]$/i.test(
+          text,
+        )
+      )
+        continue
+      findings.push({
+        role: 'Interview',
+        id: 'Q' + (findings.length + 1),
+        chapter: r.chapter,
+        route: 'Interview',
+        text,
+        refs: [],
+        local: true,
+        status: 'Cue',
+        reason: 'Interview prompt · record a real answer.',
+      })
+    }
+  }
   const frames: Record<number, Frame> = {}
   for (const q of findings)
     if (productionCue(q)) {
       q.status = 'Cue'
       q.local = true
+      q.route = /ASK\s*\|/i.test(q.text)
+        ? 'Interview'
+        : /fictional|mock|dummy|illustrat|虚构/i.test(q.text)
+          ? 'Fiction'
+          : 'Production'
       q.reason = 'Production direction · classified locally, no web check.'
     }
   const ordered = findings
@@ -107,10 +140,21 @@ export async function reconcile(
   async function audit(items: Finding[], label: string) {
     const gaps: Finding[] = []
     const groups = batches(items)
-    for (let offset = 0; offset < groups.length; offset += 3) {
-      await Promise.all(
-        groups.slice(offset, offset + 3).map(async (group, j) => {
-          const i = offset + j
+    const tail = groups.at(-1)
+    if (tail && groups.length > 1 && tail.length < 10) {
+      const prev = groups[groups.length - 2]
+      if (
+        prev.length >= 26 &&
+        [...prev, ...tail].reduce((n, q) => n + row(q).length + q.reason.length, 0) <= 24000
+      )
+        tail.unshift(...prev.splice(Math.ceil((prev.length + tail.length) / 2)))
+    }
+    let cursor = 0
+    await Promise.all(
+      Array.from({ length: Math.min(groups.length, 3) }, async () => {
+        while (cursor < groups.length) {
+          const i = cursor++
+          const group = groups[i]
           const query = group.map(row).join('\n')
           const file = query + '\n\nAssigned sources\n' + directory(group)
           if (file.length > 60000)
@@ -125,9 +169,9 @@ export async function reconcile(
           if (reply && !label.endsWith(' gaps')) {
             gaps.push(...group.filter((q) => /^No (graphic )?check returned/.test(q.reason)))
           }
-        }),
-      )
-    }
+        }
+      }),
+    )
     if (gaps.length) await audit(gaps, label + ' gaps')
   }
   if (!findings.length) issues.push('No script lines recognised for final checking.')
@@ -150,7 +194,7 @@ export async function reconcile(
   )
   const candidates: Finding[] = []
   const diagrams = new Map<string, Frame>()
-  const pageOf = (s: string) => Number(/\bPDF\s+p(?:age)?\.?\s*(\d{1,5})\b/i.exec(s)?.[1])
+  const pageOf = pdfPage
   const exact = new Map<string, number>()
   const direct = new Set<string>()
   for (const q of fixable) {
@@ -160,7 +204,8 @@ export async function reconcile(
     if (!l) continue
     if (resource(l)?.format === 'PDF') {
       const p = pageOf(q.reason)
-      if (!p) continue
+      const citedAnchor = Number(/^#page=(\d+)$/i.exec(new URL(l.url).hash)?.[1])
+      if (!p || (citedAnchor && citedAnchor !== p)) continue
       const url = new URL(l.url)
       url.hash = 'page=' + p
       const pinned = { ...l, url: url.href }
@@ -175,7 +220,7 @@ export async function reconcile(
     candidates.push({ ...q, refs: [n], status: 'Open', reason: 'No check returned.', relink: undefined })
   }
   const groups = batches(
-    fixable.filter((q) => !direct.has(q.id)),
+    fixable.filter((q) => !direct.has(q.id) && !q.pageIssue),
     32,
   )
   for (const [i, group] of groups.entries()) {
@@ -240,6 +285,8 @@ export async function reconcile(
     }
     const old = byId.get(q.id)!
     const { text, status, reason } = old
+    delete old.pageIssue
+    delete old.relink
     Object.assign(old, q, { previous: { text, status, reason, refs: old.refs } })
     if (q.graphic) drafts[q.chapter] = diagrams.get(q.id)!
     changed++
@@ -310,5 +357,6 @@ export async function reconcile(
     ' holds · ' +
     replaced +
     ' alternative visuals'
+  answer = answer.replace(/^([ \t]*[-*•]?[ \t]*)(?:CUE|PROP|ASK)\s*\|\s*/gim, '$1')
   return { answer, findings, frames, summary }
 }

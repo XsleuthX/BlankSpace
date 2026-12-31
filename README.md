@@ -1,4 +1,4 @@
-# BlankSpace 3.3.0 · Research agent
+# BlankSpace 3.4.0 · Research agent
 
 [Open BlankSpace on Render](https://blankspace-studio.onrender.com/)
 
@@ -27,6 +27,13 @@ Choose **Refine result** on a public agent reply. With OpenAI and Web on, the ag
 **Story desk** includes six locally drawn illustration themes, each paired with the scene diagram or an alternative shooting cue. The Script tab estimates delivery at 120 words or 240 Chinese characters per minute. A typical scene reserves three seconds of pause, plus twelve for an expert answer and ten for a demonstration when indicated by its title or picture direction. Short scenes use smaller allowances. The estimate is a prompt for a timed read.
 
 Use **Claims** to filter recording issues, graphics, production cues and repairs. Simple production-only directions are classified locally. When an audit suggests a replacement document, the agent checks the exact line again. For a proposed PDF page it requires the same page in the recheck. Verify the original yourself before recording. Media searches and verification batches can overlap in groups of up to three. Use elapsed time in the log, since individual stage times overlap.
+
+## What's new in 3.4
+
+- **Revised stories get a fresh media search.** Refine result searches each enabled format again, even with a full source list. Review changes to document, image and video leads before approval. Scene matching uses shared words. Check relevance, availability and rights before use.
+- **PDF checks include the page.** An ambiguous or missing page keeps a PDF claim open. A proposed page correction requires a second check of the line and page. Confirm the page in the original PDF yourself. The model can misread page labels.
+- **Production cues and timing.** Simple staging instructions can pass locally. Check their wording separately from web evidence. For eligible video briefs the agent drafts and edits in one request with a separate edit as a fallback. Preliminary verification can run alongside media discovery. Up to three batches of claim checks run concurrently.
+- **Editorial review.** Before adding a draft or approving a revision, expand the review to see recording issues, changed scenes and dropped sources. Reopen it in Story desk → Review. These are checks of the generated draft. Later edits are outside the snapshot.
 
 ## Choose a research model
 

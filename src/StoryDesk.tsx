@@ -1,3 +1,5 @@
+import { EditorialDesk } from './EditorialDesk'
+import type { Edition } from './edition'
 import { useState, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { ArrowRight, X } from 'lucide-react'
@@ -150,6 +152,22 @@ export function StoryDesk({
   const script = rows.flatMap((r) => r.lines).join('\n\n')
   const pending = rows.flatMap((r) => checks(r.scene)).filter(needs).length
   const review = rows[0]?.scene.meta?.review
+  const edition = rows[0]?.scene.meta?.edition as Edition | undefined
+  const visibleCheck = (q: Check) =>
+    filter === 'All' ||
+    (filter === 'Presenter review'
+      ? needs(q) && spoken.test(q.role || '')
+      : filter === 'PDF pages and holds'
+        ? !!q.pageIssue || q.status === 'Conflict'
+        : filter === 'Needs review'
+          ? needs(q)
+          : filter === 'Narration'
+            ? spoken.test(q.role || '')
+            : filter === 'Graphics'
+              ? q.graphic
+              : filter === 'Production cues'
+                ? q.status === 'Cue'
+                : !!q.previous)
   return (
     <>
       <button className="deskLaunch" disabled={busy} onClick={show} aria-label="Open story desk">
@@ -164,7 +182,7 @@ export function StoryDesk({
             </button>
           </header>
           <nav>
-            {['Scenes', 'Script', 'Claims', 'Sources'].map((t) => (
+            {['Scenes', 'Script', 'Claims', 'Sources', ...(edition ? ['Review'] : [])].map((t) => (
               <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)}>
                 {t}
                 {t === 'Claims' && pending ? ' · ' + pending : ''}
@@ -193,15 +211,36 @@ export function StoryDesk({
                   value={filter}
                   onChange={(e) => setFilter(e.target.value)}
                 >
-                  {['All', 'Needs review', 'Narration', 'Graphics', 'Production cues', 'Repaired'].map(
-                    (t) => (
-                      <option key={t}>{t}</option>
-                    ),
-                  )}
+                  {[
+                    'All',
+                    'Presenter review',
+                    'PDF pages and holds',
+                    'Needs review',
+                    'Narration',
+                    'Graphics',
+                    'Production cues',
+                    'Repaired',
+                  ].map((t) => (
+                    <option key={t}>{t}</option>
+                  ))}
                 </select>
               </p>
             )}
-            {tab === 'Sources' ? (
+            {tab === 'Claims' &&
+              filter !== 'All' &&
+              !rows.some((r) => checks(r.scene).some(visibleCheck)) && (
+                <p>No checks match this filter.</p>
+              )}
+            {tab === 'Review' ? (
+              <EditorialDesk
+                edition={edition}
+                findings={rows.flatMap((r) => checks(r.scene))}
+                focus={(f) => {
+                  setFilter(f)
+                  setTab('Claims')
+                }}
+              />
+            ) : tab === 'Sources' ? (
               <>
                 <p>
                   {ledger.size} distinct records on scene pages · Open individual page references below.
@@ -220,78 +259,71 @@ export function StoryDesk({
                 ))}
               </>
             ) : (
-              rows.map(({ scene: c, lines, missing }) => (
-                <article key={c.id}>
-                  <small>{String(c.meta?.clock)}</small>
-                  <h3>{c.title}</h3>
-                  {missing && <p>Scene page unavailable.</p>}
-                  {tab === 'Scenes' ? (
-                    <>
-                      <Storyboard c={c} />
-                      <p>{c.body}</p>
-                      <Clock c={c} lines={lines} />
-                      <button
-                        disabled={missing}
-                        onClick={() => {
-                          dialog.current?.close()
-                          jump(c)
-                        }}
-                      >
-                        Open scene ↗
-                      </button>
-                    </>
-                  ) : tab === 'Script' ? (
-                    lines.length ? (
+              rows
+                .filter(
+                  (r) => tab !== 'Claims' || filter === 'All' || checks(r.scene).some(visibleCheck),
+                )
+                .map(({ scene: c, lines, missing }) => (
+                  <article key={c.id}>
+                    <small>{String(c.meta?.clock)}</small>
+                    <h3>{c.title}</h3>
+                    {missing && <p>Scene page unavailable.</p>}
+                    {tab === 'Scenes' ? (
                       <>
+                        <Storyboard c={c} />
+                        <p>{c.body}</p>
                         <Clock c={c} lines={lines} />
-                        {lines.map((l, i) => (
-                          <p key={i}>{l}</p>
-                        ))}
+                        <button
+                          disabled={missing}
+                          onClick={() => {
+                            dialog.current?.close()
+                            jump(c)
+                          }}
+                        >
+                          Open scene ↗
+                        </button>
                       </>
+                    ) : tab === 'Script' ? (
+                      lines.length ? (
+                        <>
+                          <Clock c={c} lines={lines} />
+                          {lines.map((l, i) => (
+                            <p key={i}>{l}</p>
+                          ))}
+                        </>
+                      ) : (
+                        <p>Check missing narration.</p>
+                      )
                     ) : (
-                      <p>Check missing narration.</p>
-                    )
-                  ) : (
-                    <>
-                      {!checks(c).length && <p>No final checks available.</p>}
-                      {checks(c)
-                        .filter(
-                          (q) =>
-                            filter === 'All' ||
-                            (filter === 'Needs review'
-                              ? needs(q)
-                              : filter === 'Narration'
-                                ? spoken.test(q.role || '')
-                                : filter === 'Graphics'
-                                  ? q.graphic
-                                  : filter === 'Production cues'
-                                    ? q.status === 'Cue'
-                                    : !!q.previous),
-                        )
-                        .map((q, i) => (
-                          <details key={i} open={needs(q)}>
-                            <summary>
-                              <b className={needs(q) ? 'needs' : ''}>{String(q.status)}</b> {q.text}
-                            </summary>
-                            {typeof q.assigned === 'string' && q.assigned && (
-                              <Markdown value={'Draft sources  ' + q.assigned} />
-                            )}
-                            <Markdown value={q.reason} />
-                            {q.previous && typeof q.previous.text === 'string' && (
-                              <details>
-                                <summary>Before correction · {String(q.previous.status)}</summary>
-                                <p>{q.previous.text}</p>
-                                {typeof q.previous.reason === 'string' && (
-                                  <Markdown value={q.previous.reason} />
-                                )}
-                              </details>
-                            )}
-                          </details>
-                        ))}
-                    </>
-                  )}
-                </article>
-              ))
+                      <>
+                        {!checks(c).length && <p>No final checks available.</p>}
+                        {checks(c)
+                          .filter(visibleCheck)
+                          .map((q, i) => (
+                            <details key={i} open={needs(q)}>
+                              <summary>
+                                <b className={needs(q) ? 'needs' : ''}>{String(q.status)}</b> {q.text}
+                              </summary>
+                              {typeof q.assigned === 'string' && q.assigned && (
+                                <Markdown value={'Draft sources  ' + q.assigned} />
+                              )}
+                              {q.pageIssue && <p>{String(q.pageIssue)}</p>}
+                              <Markdown value={q.reason} />
+                              {q.previous && typeof q.previous.text === 'string' && (
+                                <details>
+                                  <summary>Before correction · {String(q.previous.status)}</summary>
+                                  <p>{q.previous.text}</p>
+                                  {typeof q.previous.reason === 'string' && (
+                                    <Markdown value={q.previous.reason} />
+                                  )}
+                                </details>
+                              )}
+                            </details>
+                          ))}
+                      </>
+                    )}
+                  </article>
+                ))
             )}
           </div>
         </dialog>,

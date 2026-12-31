@@ -1,0 +1,94 @@
+.editionBox {
+  margin: 12px 0;
+  padding: 13px;
+  border-radius: 14px;
+  background: #f3f7fa;
+  border: 1px solid #d8e3ed;
+  color: #17364a;
+  font:
+    14px/1.45 system-ui,
+    sans-serif;
+  overflow-wrap: anywhere;
+  text-align: left;
+  white-space: normal;
+}
+.editionBox > header,
+.storyDesk .editionBox > header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: space-between;
+  padding: 0;
+  background: none;
+  color: inherit;
+}
+.editionBox > header span {
+  font-weight: 650;
+  font-size: 12px;
+  border-radius: 16px;
+  background: #ffebc6;
+  padding: 4px 8px;
+  color: #754013;
+}
+.editionBox .edStats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+  margin: 12px 0;
+}
+.editionBox .edStats div {
+  font: 600 11px/1.3 system-ui;
+  color: #496074;
+  background: #fff;
+  padding: 8px 4px;
+  border-radius: 8px;
+  text-align: center;
+}
+.editionBox .edStats b {
+  display: block;
+  font-size: 19px;
+  color: #143f56;
+}
+.editionBox details {
+  border: 0;
+  border-top: 1px solid #d3dfe9;
+  padding: 9px 0;
+  margin: 0;
+  background: none;
+}
+.editionBox summary {
+  font-weight: 650;
+  cursor: pointer;
+  color: #1d4960;
+  line-height: 1.55;
+}
+.editionBox p,
+.storyDesk .editionBox p {
+  font-size: 13px;
+  color: #475f72;
+  margin: 6px 0 10px;
+}
+.editionBox .edRow {
+  padding: 9px;
+  margin: 7px 0;
+  background: white;
+  border-radius: 9px;
+}
+.editionBox .edRow strong {
+  font: 700 12px/1.7 system-ui;
+  color: #25665d;
+}
+.editionBox a {
+  display: block;
+  margin: 7px 0;
+  color: #4239ae;
+  text-decoration: underline;
+}
+.editionBox .edOld {
+  color: #597082;
+  font-size: 13px;
+}
+.editionBox .edWarn {
+  color: #874215;
+}

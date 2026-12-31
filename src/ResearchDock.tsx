@@ -836,7 +836,7 @@ export function ResearchDock({
                       <p>
                         Revising the selected result shown below.{' '}
                         {review.agent &&
-                          'The agent uses the previous draft and its public references, searches for updates and rechecks the revision.'}
+                          'The agent uses the previous draft and its public references, searches for updates and rechecks the revision.'}{' '}
                         No changes are saved until you approve.
                       </p>
                     )}

@@ -246,6 +246,7 @@ function detail(turn: Exchange, d: Study, part: Piece[], name: string, offset: n
               request: turn.question,
               original: turn.originalQuestion,
               delta: turn.agent.delta,
+              edition: turn.agent.edition,
               elapsedSeconds: turn.agent.elapsedSeconds,
               pacing: turn.agent.pacing,
               stages: turn.agent.stages,
@@ -496,6 +497,7 @@ function overview(
               studio: true,
               frameData,
               pacing: turn.agent?.pacing?.[r.chapter],
+              edition: seq === 0 ? turn.agent?.edition : undefined,
               checks,
               frameSources: annotate(
                 frameData?.refs.map((n) => '[W' + n + ']').join(' ') || '',

@@ -70,7 +70,9 @@ export function resource(link: WebLink): Resource | undefined {
       return {
         ...value,
         format: 'Image',
-        key: 'https://commons.wikimedia.org/wiki/File:' + encodeURIComponent(commons[1].replaceAll(' ','_')),
+        key:
+          'https://commons.wikimedia.org/wiki/File:' +
+          encodeURIComponent(commons[1].replaceAll(' ', '_')),
         preview:
           'https://commons.wikimedia.org/wiki/Special:FilePath/' +
           encodeURIComponent(commons[1].replaceAll(' ', '_')) +
@@ -96,7 +98,9 @@ export function recordKey(l: WebLink) {
   if (r.video) return 'yt:' + r.video
   const u = new URL(r.key)
   u.hash = ''
-  if (['www.police.gov.sg','www.pdpc.gov.sg'].includes(u.hostname)) u.pathname = u.pathname.toLowerCase()
+  if (u.hostname === 'www.abs.org.sg') u.hostname = 'abs.org.sg'
+  if (['www.police.gov.sg', 'www.pdpc.gov.sg'].includes(u.hostname))
+    u.pathname = u.pathname.toLowerCase()
   if (u.hostname === 'www.elitigation.sg')
     u.pathname = u.pathname.replace(/^\/gd\/gd\/([^/]+)\/pdf$/i, '/gd/s/$1')
   return u.href
