@@ -4,6 +4,8 @@ import { validPlan } from './workflow'
 import {
   chatRequest,
   researchURL,
+  researchModels,
+  type ResearchModel,
   researchAnswer,
   researchRequest,
   validResearch,
@@ -281,12 +283,13 @@ async function personalAnswer(
       key,
       true,
       signal,
+      kind==='research' && Object.hasOwn(researchModels,model) ? 250000 : undefined,
     )
   }
   const credentials = { id, key, model }
   if (request.kind === 'research') {
     const { headers, payload } = researchRequest(credentials, request.input)
-    const data = await sendJSON(researchURL, headers, payload, 'direct', key, true, signal)
+    const data = await sendJSON(researchURL, headers, payload, 'direct', key, true, signal, Object.hasOwn(researchModels,model) ? 240000 : undefined)
     return researchAnswer(data, request.input.research.web)
   }
   const { headers, payload } =
@@ -376,16 +379,18 @@ function chatContent(input: ChatInput) {
     throw Error('Use up to 16 recent messages totalling 24,000 characters.')
   return { prompt, context, history: history.map(({ role, content }) => ({ role, content })) }
 }
-export async function requestResearch(input: ResearchInput, signal?: AbortSignal): Promise<ResearchAnswer> {
+export async function requestResearch(input: ResearchInput, signal?: AbortSignal, override?: ResearchModel): Promise<ResearchAnswer> {
   const selected = active
   if (selected?.id !== 'openai' || !validResearch(input.research))
     throw Error('Connect OpenAI and check the chosen visuals.')
   checkAbort(signal)
+  if (override !== undefined && (!selected.personal || !Object.hasOwn(researchModels,override)))
+    throw Error('Research model selection requires a personal OpenAI connection.')
   const clean = { ...chatContent(input), research: input.research }
   let result
   try {
     result = selected.personal
-      ? await personalAnswer(selected, { kind: 'research', input: clean }, signal)
+      ? await personalAnswer(override ? {...selected,model:override} : selected, { kind: 'research', input: clean }, signal)
       : await api(selected, 'research', { provider: 'openai', ...clean }, signal)
   } catch (e) {
     if (e instanceof Error && e.message.includes('Check the provider, model name'))

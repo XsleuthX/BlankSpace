@@ -29,6 +29,8 @@ export type WebLink = {
 export type Research = { web: boolean; board: boolean; visuals: { label: string; data: string }[] }
 export type ResearchInput = ChatInput & { research: Research }
 export type ResearchAnswer = { answer: string; links: WebLink[] }
+export const researchModels: Readonly<{'gpt-6.2-sol': string; 'gpt-6.3-astra': string}>
+export type ResearchModel = keyof typeof researchModels
 export const researchURL: string
 export function validResearch(o: unknown): boolean
 export function researchRequest(config: Personal, input: ResearchInput): Wire

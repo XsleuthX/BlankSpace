@@ -245,7 +245,7 @@ export const Face = memo(function Face({
       </>
     )
   return (
-    <div className="cardContent">
+    <div className={'cardContent'+(c.meta?.researchDraft&&!map?' researchFinding':'')}>
       {c.kind !== 'note' && c.kind !== 'task' && !map && (
         <div className="kindline">
           <Icon size={15} />

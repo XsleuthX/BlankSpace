@@ -12,7 +12,7 @@ export function annotate(s: string, links: WebLink[] = []) {
       return url ? label + '(' + url.replaceAll('(', '%28').replaceAll(')', '%29') + ')' : label
     })
 }
-function sections(answer: string) {
+export function sections(answer: string) {
   const rows: { title: string; body: string }[] = []
   const lines = answer.trim().split(/\n/)
   let title = ''

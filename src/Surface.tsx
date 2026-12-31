@@ -393,6 +393,8 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
   useEffect(() => {
     const el = host.current!
     const wheel = (e: WheelEvent) => {
+      const note = e.target instanceof Element && e.target.closest('.researchFinding .mdNote')
+      if (note && note.scrollHeight>note.clientHeight && !e.ctrlKey) return
       if (interactive(e.target) && !(e.target as Element).closest('.grip')) return
       e.preventDefault()
       if (drag.current || gesture.current) return
@@ -442,6 +444,8 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
     }
   }, [])
   const start = (ev: React.PointerEvent, c?: Card, resize = false) => {
+    const note = ev.target instanceof Element && ev.target.closest('.researchFinding .mdNote')
+    if (ev.pointerType==='touch' && note && note.scrollHeight>note.clientHeight) return
     if (gesture.current || ev.button > 1 || (!resize && interactive(ev.target))) return
     if (resize && (ev.button !== 0 || !c || !canResize(c, p.map, p.locks))) return
     setEntry(undefined)

@@ -1,10 +1,16 @@
-# BlankSpace 2.8 · Research boards
+# BlankSpace 2.8.1 · Research model comparison
 
 [Open BlankSpace on Render](https://blankspace-studio.onrender.com/)
 
 BlankSpace is a local-first research canvas for video teams. Arrange interviews, questions, sources and visual references on one board. Switch between Canvas, Mind map, Table, Mood board and Workflow to work with the same cards.
 
 **First visit?** Choose **+ → Newsroom demo** to open a separate board with all 17 card types. Try the [17-card field test](USABILITY.md) to follow a story from source material to an edit.
+
+## Compare research models
+
+With a personal OpenAI connection, choose a model inside **Research**. The default follows Settings. Try **GPT-6.2 Sol** for a first pass or **GPT-6.3 Astra** for difficult claims. This choice leaves Story Assembly and Workflow alone.
+
+**Compare Sol & Astra** requests two independent drafts after you review and confirm. Each model receives the same material and runs a live web search. The comparison shows how long the responses took, which sources they cited and which topics have no web citations. Consider whether the links support the findings. Keep one reply in local chat, then use **Create page** or **Refine result**. See the [comparison guide](AI.md#compare-research-models) for costs and a test brief.
 
 ## Research a topic
 

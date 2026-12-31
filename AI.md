@@ -50,11 +50,21 @@ Only use this mode in a browser and a copy of BlankSpace you trust. Extensions o
 
 The assistant initially uses **Selected** when cards are selected, otherwise **This page**. The preview can include titles, excerpts, translations, speaker names, timecodes, timeline events, connection labels, credit and rights information, page names and source links. By default, the assistant uses text. For spoken material, add transcript excerpts with timecodes. Opening a remote file separately can contact its host.
 
+### Compare research models
+
+Connect a personal OpenAI API key. The **Research model** menu applies to research and follow-ups, including any extra format searches you enable. The Settings option follows your configured model. Managed servers retain their own configuration. No key is copied into a page.
+
+For a trial, choose **Compare Sol & Astra**, **No cards**, and **Memory off**. Try “How did the Bishan Park river redesign change flood management in Singapore? Separate design capacity from measured outcomes. Identify an independent source, a primary report and useful footage. State which figures are missing.” Review the materials before sending.
+
+Comparison makes two paid Responses API requests, using the same prompt, context, history, snapshots, medium reasoning effort and 14,000-token output ceiling. Both requests require web search. Independent searches may return different material. No extra format lookups run in comparison mode. Astra has higher token rates. Check [API pricing](https://openai.com/api/pricing/) before use. An interrupted or unsuccessful request may incur charges. A failed model never triggers automatic fallback.
+
+Switch between drafts to inspect coverage, source links and response time. Check each important number against the cited passage, compare publication dates, identify repeated coverage of the same report and count the questions actually answered. Topic and link counts alone cannot measure accuracy. **Keep** adds only the chosen reply to chat. **Discard** drops both drafts. Pending comparisons are temporary and disappear on reload. When refining a saved reply, select either model for a single proposed revision and approve it separately.
+
 ### Web search, visual evidence and new pages
 
 1. Choose OpenAI with a model that supports Responses, web search and image input. The ordinary chat connection test exercises a different endpoint. Claude and DeepSeek keep their text chat and workflow features.
 2. Switch on **Web** to request a public search. Search queries may disclose information from the request to external search providers. Review the prompt, source scope and earlier conversation. Keep sensitive material out. Search and image inputs can incur additional charges.
-3. Use **Visuals → Add snapshot** to choose up to three images, PDF pages or video frames on this page. Select a page or a time in seconds. Use a local attachment if a remote link is absent from the list. The review shows the exact JPEG previews. These are separate from the card text selection. No whole recording, audio track or original PDF is uploaded by this feature.
+3. Use **Attach visuals → Add snapshot** to choose up to three images, PDF pages or video frames on this page. Select a page or a time in seconds. Use a local attachment if a remote link is absent from the list. The review shows the exact JPEG previews. These are separate from the card text selection. No whole recording, audio track or original PDF is uploaded by this feature.
 4. Choose **Build board** and ask “How have Singapore’s late-night transport options changed since 2020? Separate official timetables, operator claims and unanswered questions. Include dates and primary sources.” Review the message, then choose **Send & build with OpenAI**. A successful reply opens as an editable new canvas in the same project. Your original page remains available. **Create page** on an existing response also works without an extra API call.
 5. Review each link. **[S1]** refers to a card excerpt in that request, **[V1]** to a snapshot and **[W1]** to an annotated web source. A search needs a completed search call and usable URL annotations. Citations identify sources and do not guarantee that the source supports the claim. Cards and links are laid out locally. No external app jobs are started.
 
@@ -131,4 +141,4 @@ The service validates the allowed origin and bearer token on every hosted data r
 
 Only the direct local launcher accepts an optional `personal` object containing `key` and `model` on POST requests. It requires a matching browser origin. Hosted mode rejects personal credentials. The app’s personal-key routes use fixed provider URLs and reject redirects.
 
-The Node service limits concurrent requests to two per process, with a shared limit of 30 hosted requests per minute. The timeout is 90 seconds. Check the account, model ID, quota, context size and service variables when a request fails. A successful chat test does not guarantee structured planning support. The automated tests use simulated provider responses. Live API access and provider billing were not tested for this release.
+The Node service limits concurrent requests to two per process, with a shared limit of 30 hosted requests per minute. The timeout is 240 seconds for Sol and Astra research and 90 seconds for other requests. Check the account, model ID, quota, context size and service variables when a request fails. A successful chat test does not guarantee structured planning support. The automated tests use simulated provider responses. Live API access and provider billing were not tested for this release.

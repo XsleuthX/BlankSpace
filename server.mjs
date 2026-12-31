@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 import {
   chatRequest,
   researchRequest,
+  researchModels,
   researchURL,
   researchAnswer,
   validResearch,
@@ -594,7 +595,7 @@ export function createHandler(env = process.env, send = globalThis.fetch) {
           config,
           input,
           send,
-          AbortSignal.any([abort.signal, AbortSignal.timeout(90000)]),
+          AbortSignal.any([abort.signal, AbortSignal.timeout(researching && Object.hasOwn(researchModels,config.model) ? 240000 : 90000)]),
         )
         if (containsSecret(JSON.stringify(result), protectedValues))
           throw chatting || researching ? invalidReply() : invalidPlan()
