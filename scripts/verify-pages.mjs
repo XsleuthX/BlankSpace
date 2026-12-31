@@ -20,6 +20,7 @@ const providerUrls = [
   'https://api.openai.com/v1/chat/completions',
   'https://api.anthropic.com/v1/messages',
   'https://api.deepseek.com/chat/completions',
+  'https://api.deepseek.com/anthropic/v1/messages',
 ]
 const found = new Set()
 function verifyPublicText(source, file) {

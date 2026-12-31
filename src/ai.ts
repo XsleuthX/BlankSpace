@@ -4,6 +4,8 @@ import { validPlan } from './workflow'
 import {
   chatRequest,
   researchURL,
+  researchEndpoints,
+  supportsVisuals,
   researchModels,
   type ResearchModel,
   researchAnswer,
@@ -91,9 +93,7 @@ function validateServer({ base, token }: Server) {
     !/^\/[a-zA-Z0-9._/-]*$/.test(url.pathname) ||
     /(^|\.)(openai\.com|anthropic\.com|deepseek\.com)$/.test(url.hostname)
   )
-    throw Error(
-      'Use the HTTPS address of your BlankSpace server, without credentials or query parameters.',
-    )
+    throw Error('Use the HTTPS address of your BlankSpace server, without credentials or query parameters.')
   if (!/^[A-Za-z0-9._~-]{32,256}$/.test(token.trim()) || /^sk-/i.test(token.trim()))
     throw Error('Enter the separate BlankSpace access token. Never enter a provider API key here.')
   return { base: url.href.replace(/\/+$/, ''), token: token.trim() }
@@ -214,6 +214,7 @@ async function api(
     token,
     false,
     signal,
+    endpoint === 'research' ? 250000 : undefined,
   )
 }
 
@@ -288,23 +289,23 @@ async function personalAnswer(
       key,
       true,
       signal,
-      kind === 'research' && Object.hasOwn(researchModels, model) ? 250000 : undefined,
+      kind === 'research' ? 250000 : undefined,
     )
   }
   const credentials = { id, key, model }
   if (request.kind === 'research') {
-    const { headers, payload } = researchRequest(credentials, request.input)
+    const { headers, payload } = researchRequest(credentials, request.input, true)
     const data = await sendJSON(
-      researchURL,
+      researchEndpoints[id],
       headers,
       payload,
       'direct',
       key,
       true,
       signal,
-      Object.hasOwn(researchModels, model) ? 240000 : undefined,
+      240000,
     )
-    return researchAnswer(data, request.input.research.web)
+    return researchAnswer(data, request.input.research.web, id)
   }
   const { headers, payload } =
     request.kind === 'plan'
@@ -344,10 +345,16 @@ const ping = { prompt: 'Reply only with OK.', context: '', history: [] }
 
 // Connect stores the choice only for the current tab. Test is always an explicit,
 // separate choice and cannot include a board title, card text or past replies.
-export async function connectPersonal(creds: Credentials, test = false, signal?: AbortSignal) {
+export async function connectPersonal(
+  creds: Credentials,
+  test = false,
+  signal?: AbortSignal,
+  reuseKey = false,
+) {
   checkAbort(signal)
   const { id } = creds
-  const key = creds.key.trim(),
+  const key =
+      reuseKey && creds.key === '' && active?.personal && active.id === id ? active.key : creds.key.trim(),
     model = creds.model.trim()
   if (
     !Object.hasOwn(endpoints, id) ||
@@ -399,10 +406,15 @@ export async function requestResearch(
   override?: ResearchModel,
 ): Promise<ResearchAnswer> {
   const selected = active
-  if (selected?.id !== 'openai' || !validResearch(input.research))
-    throw Error('Connect OpenAI and check the chosen visuals.')
+  if (!selected || !Object.hasOwn(researchEndpoints, selected.id) || !validResearch(input.research))
+    throw Error('Connect a research provider and check the chosen visuals.')
+  if (input.research.visuals.length && !supportsVisuals(selected.id, selected.model))
+    throw Error('Choose DeepSeek Flash to attach visuals.')
   checkAbort(signal)
-  if (override !== undefined && (!selected.personal || !Object.hasOwn(researchModels, override)))
+  if (
+    override !== undefined &&
+    (selected.id !== 'openai' || !selected.personal || !Object.hasOwn(researchModels, override))
+  )
     throw Error('Research model selection requires a personal OpenAI connection.')
   const clean = { ...chatContent(input), research: input.research }
   let result
@@ -413,7 +425,7 @@ export async function requestResearch(
           { kind: 'research', input: clean },
           signal,
         )
-      : await api(selected, 'research', { provider: 'openai', ...clean }, signal)
+      : await api(selected, 'research', { provider: selected.id, ...clean }, signal)
   } catch (e) {
     if (e instanceof Error && e.message.includes('Check the provider, model name'))
       throw Error('No complete research result. Check model support and try a narrower question.')
@@ -509,8 +521,7 @@ export async function createPictures(
   signal: AbortSignal,
 ) {
   const selected = active
-  if (!selected?.personal || selected.id !== 'openai')
-    throw Error('Connect a personal OpenAI key first.')
+  if (!selected?.personal || selected.id !== 'openai') throw Error('Connect a personal OpenAI key first.')
   if (
     !prompt.trim() ||
     prompt.includes(selected.key) ||

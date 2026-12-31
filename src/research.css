@@ -875,3 +875,115 @@
   gap: 11px;
   padding: 16px 22px;
 }
+
+/* Keep the question in reach when a tools drawer is expanded. */
+.rs-drawers {
+  flex: none;
+  border-bottom: 1px solid var(--line);
+}
+.rs-drawer-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 13px;
+}
+.rs-drawer-row > span {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rs-drawer-row button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 6px 9px;
+  font-size: 13px;
+  font-weight: 580;
+  border-radius: 9px;
+  background: var(--hover);
+}
+.rs-drawer-row button[aria-expanded='true'] {
+  background: var(--tint);
+  color: var(--accent);
+}
+.rs-drawer-row button[aria-expanded='true'] svg:last-child {
+  transform: rotate(180deg);
+}
+.rs-drawer-body {
+  overflow: auto;
+  max-height: min(330px, 38dvh);
+  padding-bottom: 6px;
+  scrollbar-width: thin;
+}
+.rs-drawer-body[hidden] {
+  display: none;
+}
+.rs-drawer-body .rs-options {
+  display: flex;
+  flex-wrap: wrap;
+  padding: 0 15px 6px;
+  gap: 6px;
+}
+.research .rs-sample {
+  width: 100%;
+  display: flex;
+  text-align: left;
+  gap: 11px;
+  justify-content: flex-start;
+  align-items: center;
+  color: var(--accent);
+  background: var(--tint);
+  border: 1px solid color-mix(in srgb, var(--accent) 15%, transparent);
+  border-radius: 12px;
+  padding: 12px;
+  margin: 4px 0 14px;
+  white-space: normal;
+}
+.research .rs-sample > svg {
+  flex: none;
+}
+.research .rs-sample > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+.research .rs-sample strong {
+  display: block;
+  font-size: 14px;
+  letter-spacing: -0.15px;
+}
+.research .rs-sample small {
+  display: block;
+  font-size: 12px;
+  font-weight: 450;
+  color: var(--muted);
+  margin-top: 3px;
+}
+.research .rs-sample:hover {
+  border-color: var(--accent);
+}
+.rs-log:empty {
+  display: none;
+}
+.rs-brief-options summary {
+  color: var(--accent);
+  font-weight: 600;
+}
+@media (max-width: 480px) {
+  .rs-drawer-row {
+    gap: 6px;
+    padding: 6px 9px;
+  }
+  .rs-drawer-row button {
+    min-height: 35px;
+    padding: 6px 8px;
+  }
+  .research .rs-sample {
+    padding: 11px 9px;
+    gap: 8px;
+  }
+}

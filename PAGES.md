@@ -1,8 +1,8 @@
-# BlankSpace 2.3 on GitHub Pages
+# BlankSpace 3.7 on GitHub Pages
 
 The `blankspace-v2.3` branch includes the static site in `docs/`. The build bundles Inter, the example boards and media, the PDF reader and the local planner. Publish the entire generated folder so the browser can load the reader when a PDF opens. The Node service, launchers and editable project sources stay outside the site.
 
-Each visitor works in their own browser storage. The library groups older boards into projects when opened at the same origin. Back up important projects before switching sites or browsers. A public URL shares the application and its fictional demos. To exchange a board, export a BlankSpace project and send it through a channel appropriate for its contents. The backup includes attached files. Local conversations are excluded. Replies copied to notes or saved workflow prompts travel with the project.
+Each visitor works in their own browser storage. The library groups older boards into projects when opened at the same origin. Back up important projects before switching sites or browsers. A public URL shares the application and its bundled examples, including Story Edit 02. To exchange a board, export a BlankSpace project and send it through a channel appropriate for its contents. The backup includes attached files. Local conversations are excluded. Replies copied to notes or saved workflow prompts travel with the project.
 
 ## Publish the prepared build
 
@@ -32,7 +32,7 @@ The Pages build replaces the generated `docs/` folder. The verification script c
 
 The browser handles capture, media, PDF reading, file exchange and basic workflows without a model. The assistant and model-based planning require a connection. Keep credentials out of the repository, `docs/` and all build-time variables. Use only fictional data in public examples.
 
-For OpenAI research, enable **Web** or **Visuals** in the assistant. Direct connections use the Responses endpoint. A managed service must also run version 2.3 to handle POST `/api/research`. Upgrade both service files together. A working chat test alone does not exercise web search, image input or the new route.
+Use **Research → Tools** for web search, snapshots and boards. Direct connections use OpenAI Responses or the selected provider’s Messages endpoint. For DeepSeek snapshots use Flash. If browser access is blocked, use the local launcher or a managed service running BlankSpace 3.7 to handle POST `/api/research`. Upgrade both service files together. A working chat test alone does not exercise web search, image input or the new route.
 
 ### Managed connection for a team
 

@@ -142,3 +142,24 @@
     padding: 0 10px;
   }
 }
+
+.ai-settings .ai-capabilities {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--accent);
+  font-weight: 550;
+}
+.ai-settings .ai-choice select {
+  width: 100%;
+  text-overflow: ellipsis;
+}
+.ai-help summary {
+  font-size: 13px;
+  color: var(--accent);
+  cursor: pointer;
+  font-weight: 550;
+}
+.ai-help small {
+  display: block;
+  margin-top: 7px;
+}

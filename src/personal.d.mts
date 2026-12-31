@@ -33,5 +33,7 @@ export const researchModels: Readonly<{'gpt-6.2-sol': string; 'gpt-6.3-astra': s
 export type ResearchModel = keyof typeof researchModels
 export const researchURL: string
 export function validResearch(o: unknown): boolean
-export function researchRequest(config: Personal, input: ResearchInput): Wire
-export function researchAnswer(data: unknown, web: boolean): ResearchAnswer
+export const researchEndpoints: Readonly<Record<PersonalProvider, string>>
+export function supportsVisuals(id: string, model: string): boolean
+export function researchRequest(config: Personal, input: ResearchInput, browser?: boolean): Wire
+export function researchAnswer(data: unknown, web: boolean, id?: PersonalProvider): ResearchAnswer

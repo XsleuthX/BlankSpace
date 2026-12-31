@@ -7,8 +7,8 @@ import { fileURLToPath } from 'node:url'
 import {
   chatRequest,
   researchRequest,
-  researchModels,
-  researchURL,
+  researchEndpoints,
+  supportsVisuals,
   researchAnswer,
   validResearch,
   defaults,
@@ -405,14 +405,14 @@ function validateResearch(body) {
 }
 async function investigate(config, input, send, signal) {
   const data = await requestProvider(
-    { ...config, url: new URL(researchURL) },
+    { ...config, url: new URL(researchEndpoints[config.id]) },
     researchRequest(config, input),
     send,
     signal,
     invalidReply,
   )
   try {
-    return researchAnswer(data, input.research.web)
+    return researchAnswer(data, input.research.web, config.id)
   } catch {
     throw new RequestError(422, 'Incomplete research or missing web citations.')
   }
@@ -451,7 +451,7 @@ async function requestProvider(config, { headers, payload }, send, signal, inval
         'The provider rejected the request. Check the model, endpoint and context length.',
       )
     }
-    return await readJSON(upstream.body, invalidResponse)
+    return await readJSON(upstream.body, invalidResponse, payload.tools ? 2_000_000 : undefined)
   } catch (error) {
     if (error instanceof RequestError) throw error
     if (signal.aborted) throw new RequestError(504, 'Model request timed out or was cancelled.')
@@ -567,7 +567,8 @@ export function createHandler(env = process.env, send = globalThis.fetch) {
           : providers.get(body.provider)
       if (!config) throw new RequestError(400, 'Choose a configured provider.')
       // A fixed test exercises the model and response format with no board data.
-      if (researching && (config.id !== 'openai' || !validResearch(body?.research)))
+      if (researching && (!Object.hasOwn(researchEndpoints,config.id) || !validResearch(body?.research) ||
+        (body.research.visuals.length && !supportsVisuals(config.id,config.model))))
         throw new RequestError(400, 'Check the provider and attachments.')
       const input = researching
         ? validateResearch(body)
@@ -595,7 +596,7 @@ export function createHandler(env = process.env, send = globalThis.fetch) {
           config,
           input,
           send,
-          AbortSignal.any([abort.signal, AbortSignal.timeout(researching && Object.hasOwn(researchModels,config.model) ? 240000 : 90000)]),
+          AbortSignal.any([abort.signal, AbortSignal.timeout(researching ? 240000 : 90000)]),
         )
         if (containsSecret(JSON.stringify(result), protectedValues))
           throw chatting || researching ? invalidReply() : invalidPlan()

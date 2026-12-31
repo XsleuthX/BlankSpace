@@ -436,3 +436,32 @@ test('OpenAI research validates tools and visual inputs on both local and hosted
   assert.equal((await remote.request({ ...body, personal }, route, { headers: hostedHeaders })).status, 403)
   assert.equal(remote.calls.length, 1)
 })
+
+for (const provider of ['deepseek', 'anthropic'] as const) {
+  test(provider + ' hosted research relays images, web citations and only its own credentials', async () => {
+    const url = 'https://example.org/study'
+    const server = relay(hosted, () => Response.json({
+      stop_reason: 'end_turn',
+      content: [
+        { type: 'web_search_tool_result', content: [{ type: 'web_search_result', title: 'Study', url }] },
+        { type: 'text', text: 'Finding.', citations: [{ type: 'web_search_result_location', url }] },
+      ],
+    }))
+    const research = {
+      web: true, board: true,
+      visuals: [{ label: 'Diagram', data: 'data:image/jpeg;base64,/9j/AAAA' }],
+    }
+    const reply = await server.request(
+      { ...sample, provider, research }, '/api/research', { headers: hostedHeaders },
+    )
+    assert.equal(reply.status, 200)
+    assert.deepEqual(reply.data, { answer: 'Finding. [W1]', links: [{ title: 'Study', url }] })
+    const call = server.calls[0]
+    assert.equal(call.url, provider === 'deepseek'
+      ? 'https://api.deepseek.com/anthropic/v1/messages' : endpoints.anthropic)
+    assert.equal(call.init.headers['x-api-key'], provider === 'deepseek' ? deepseek : anthropic)
+    assert.equal(call.init.headers['anthropic-dangerous-direct-browser-access'], undefined)
+    assert.ok(!Object.values(env).some(key => call.init.body.includes(key)))
+    assert.match(call.init.body, /image\/jpeg/)
+  })
+}

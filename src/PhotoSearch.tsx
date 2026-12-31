@@ -66,7 +66,7 @@ export function PhotoSearch({
           value={q}
           maxLength={140}
           onChange={(e) => write(e.target.value)}
-          placeholder="Bishan Park, Singapore"
+          placeholder="Changi Airport, Singapore"
           disabled={busy}
         />
         <button type="submit" className="primary" disabled={!q.trim() || busy}>

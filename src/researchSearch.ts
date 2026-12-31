@@ -72,7 +72,7 @@ export async function gather(
     } catch (e) {
       signal.throwIfAborted()
       const msg = e instanceof Error ? e.message : ''
-      if (/connection changed|cancelled|Connect OpenAI|Remove the API key/i.test(msg)) throw e
+      if (/connection changed|cancelled|Connect a research provider|Connect OpenAI|Remove the API key/i.test(msg)) throw e
       issues.push('Update check incomplete. Check dates and sources manually.')
       halted = /quota|request limit|key and access/i.test(msg)
     }
@@ -156,7 +156,7 @@ export async function gather(
       } catch (e) {
         signal.throwIfAborted()
         const msg = e instanceof Error ? e.message : ''
-        if (/connection changed|cancelled|Connect OpenAI|Remove the API key/i.test(msg)) throw e
+        if (/connection changed|cancelled|Connect a research provider|Connect OpenAI|Remove the API key/i.test(msg)) throw e
         issues.push(format + ' search incomplete.')
         if (/request limit|key and access|quota/i.test(msg)) {
           issues.push('Check API access or quota.')

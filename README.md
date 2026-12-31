@@ -1,10 +1,16 @@
-# BlankSpace 3.6.0 · Research and visual production
+# BlankSpace 3.7.0 · Research and visual production
 
 [Open BlankSpace on Render](https://blankspace-studio.onrender.com/)
 
 BlankSpace is a local-first research canvas for video teams. Arrange interviews, questions, sources and visual references on one board. Switch between Canvas, Mind map, Table, Mood board and Workflow to work with the same cards.
 
 **First visit?** Choose **+ → Newsroom demo** to open a separate board with all 20 card types. Try the [17-card field test](USABILITY.md) to follow a story from source material to an edit.
+
+## What's new in 3.7
+
+- Open **Why is Singapore getting hacked?** to import Story Edit 02 as a separate project. No key is needed.
+- **Tools** holds web search, attachments, board building and context. **Ideas** offers prompts and the example.
+- Choose a provider and model in **Workspace settings**. OpenAI, Claude and DeepSeek can search and create boards. For DeepSeek image input choose Flash.
 
 ## What's new in 3.6
 
@@ -32,7 +38,7 @@ The agent reviews its draft for coverage, pacing, story resolution and unsupport
 
 ## Research agent
 
-Connect OpenAI in Settings. In Research, select **No cards**, switch memory off and leave snapshots empty. Choose **Build board** with **Web** on. Type a question, open the request review and enable **Research agent**. Edit the suggested brief and select the media types worth finding. Confirm the displayed request budget to begin.
+Connect a supported model in Settings. In Research → Tools, select **No cards**, switch memory off and leave snapshots empty. Choose **Build board** with **Web** on. Type a question, open the request review and enable **Research agent**. Edit the suggested brief and select the media types worth finding. Confirm the displayed request budget to begin.
 
 The agent uses a separate web search to check initial findings against current records and seek contradictory evidence. It looks for selected media, then drafts from those collected sources. A run starts with a budget of 11 paid requests plus one per selected media type. You can approve additional groups of four requests for long scripts. Model and web tool charges vary. Cancel stops remaining requests. An earlier request may still be billed.
 
@@ -40,7 +46,7 @@ Review the **Research log** before adding pages. It lists stage outcomes, origin
 
 ### Follow up on a board
 
-Choose **Refine result** on a public agent reply. With OpenAI and Web on, the agent inherits the brief and media choices. It receives the selected public script, the original question and up to 24 referenced sources as context. The current request takes priority. Adding cards or snapshots switches to ordinary refinement. Review changed lines and sources, approve the revision, then add the new pages. The previous pages stay intact. This workflow starts from the saved chat response. Manual changes to canvas cards are separate.
+Choose **Refine result** on a public agent reply. With a research provider and Web on, the agent inherits the brief and media choices. It receives the selected public script, the original question and up to 24 referenced sources as context. The current request takes priority. Adding cards or snapshots switches to ordinary refinement. Review changed lines and sources, approve the revision, then add the new pages. The previous pages stay intact. This workflow starts from the saved chat response. Manual changes to canvas cards are separate.
 
 **Story desk** includes six locally drawn illustration themes, each paired with the scene diagram or an alternative shooting cue. The Script tab estimates delivery at 120 words or 240 Chinese characters per minute. A typical scene reserves three seconds of pause, plus twelve for an expert answer and ten for a demonstration when indicated by its title or picture direction. Short scenes use smaller allowances. The estimate is a prompt for a timed read.
 
@@ -55,13 +61,13 @@ Use **Claims** to filter recording issues, graphics, production cues and repairs
 
 ## Choose a research model
 
-With a personal OpenAI connection, choose a model inside **Research**. The default follows Settings. Try **GPT-6.2 Sol** for a first pass or **GPT-6.3 Astra** for difficult claims. This choice leaves Story Assembly and Workflow alone.
+With a personal OpenAI connection, choose a model inside **Research → Tools**. The default follows Settings. Try **GPT-6.2 Sol** for a first pass or **GPT-6.3 Astra** for difficult claims. This choice leaves Story Assembly and Workflow alone.
 
 ## Research a topic
 
-Open **Research → Try Bishan Park board** to explore a curated example on a new page without making a paid request. Use **Topics** to focus on a group, finding or source. The brief summarises what came in with the original result. Move or collapse a group by its header.
+Choose **Research → Ideas** to find the seven-minute Singapore explainer. Review the import, then open **Story desk** to read all six scenes.
 
-1. Connect OpenAI in Settings. In a new chat, **Research a topic** starts with no cards, memory or attached images. In any conversation, **Build board** enables **Web** with OpenAI. Check the card scope, memory and snapshots before sending.
+1. Connect OpenAI, Claude or DeepSeek in Settings. Open **Tools** and choose **Build board** to enable **Web**. Check the card scope, memory and snapshots before sending.
 2. Give the place, question, time period and kinds of evidence you need. For example, “How does Bishan–Ang Mo Kio Park handle stormwater? Compare PUB’s design claims with independent measurements. Find a report, a photo and historical footage. List the questions we still need to ask.”
 3. Select any missing formats to search for with **PDF**, **Image** or **YouTube**. On **Review before sending**, edit the assignment, audience, depth, visuals and evidence priorities. The suggested brief is generated locally from your question.
 4. Optionally choose **Check updates in a second web search**. This looks for corrections, newer statements and conflicting evidence. Treat its findings as leads. Check the dates and claims against the originals. With cards, memory or attachments, this search gets the brief alone. Otherwise it can also check the first draft.
@@ -105,7 +111,7 @@ On Render, choose **Share → Start live session** and send a trusted teammate t
 - **Move a selection.** Shift-click the cards or Shift-drag a box, then drag any selected card by its title. Locked members stay put. Right-click a card, a selection or an empty spot for actions that apply there. Right-click an empty spot in Mind map to reset manual placement.
 - **Edit in place.** Open a card and start with the fields at the top. Expand **Other Options** for specialist fields. On a video, drag the thin track to seek. Click the chevron by the speaker to open the vertical volume slider. Some devices require their hardware volume controls.
 - **Plan a Scene.** Add a Scene and choose **Add shot**. Click the frame to attach media and the caption to edit the shot. Drag the numbered grip or use the arrows to reorder. The header totals the durations. Choose **Other Options → Scene** on a shot to move it. Existing shots with a Scene parent appear inside it on Canvas. Standalone shots remain accessible. Table, asset views and First Cut export retain individual shot records.
-- **Build a research board.** In Research, choose OpenAI and enable **Web** for current sources. **Attach visuals** adds up to three chosen snapshots. Select **Build board** and review the request before sending. Preview the proposed pages and check the sources before adding them. Start with a public topic and check the originals before publishing.
+- **Build a research board.** In Research → Tools, enable **Web** for current sources. **Attach visuals** adds up to three chosen snapshots. Select **Build board** and review the request before sending. Preview the proposed pages and check the sources before adding them. Start with a public topic and check the originals before publishing.
 
 ## Open BlankSpace
 

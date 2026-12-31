@@ -627,7 +627,7 @@ export function DataEditor({ c, b, change, action }: Fields) {
               placeholder="Annual scam losses in Singapore, SGD millions, 2020–2025"
             />
             <small>
-              Only this prompt goes to OpenAI web search. Check units, dates and rows before applying.
+              Only this prompt goes to the selected provider for web search. Check units, dates and rows before applying.
             </small>
             <button
               disabled={job.busy || !question.trim()}

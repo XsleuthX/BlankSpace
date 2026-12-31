@@ -5,7 +5,7 @@ import { researchPlan } from './researchBoard'
 import { BoardReview, BriefFields, type BoardPlan } from './ResearchPlan'
 import { suggestBrief, briefPrompt, type Brief } from './researchBrief'
 import { PhotoSearch, type AttachPhotos } from './PhotoSearch'
-import { exampleResearch } from './researchExample'
+import { supportsVisuals, researchEndpoints } from './personal.mjs'
 import { formats, gather, summary as countSources, type Target } from './researchSearch'
 import { resolveRevision, revisionInput, saveRevision } from './revisions'
 import { ResearchCompare } from './ResearchCompare'
@@ -49,6 +49,7 @@ import type { Project } from './workspace'
 type ResearchChoice = ResearchModel | ''
 type Mode = 'chat' | 'workflow'
 type Props = {
+  sample: () => void
   attachPhotos: AttachPhotos
   assembly: (s: string) => void
   project: Project
@@ -103,6 +104,7 @@ const starters = [
   ],
 ]
 export function ResearchDock({
+  sample,
   attachPhotos,
   assembly,
   project,
@@ -156,8 +158,21 @@ export function ResearchDock({
   const update = chat ? setDraft : compose
   const title = ai.split(' · ')[0]
   const connection = currentAI()
-  const openAI = connection?.id === 'openai'
-  const personal = openAI && connection.personal
+  const available = !!connection && Object.hasOwn(researchEndpoints, connection.id)
+  const visualsReady = !!connection && supportsVisuals(connection.id, connection.model)
+  const personal = connection?.id === 'openai' && connection.personal
+  const [drawer, setDrawer] = useState<'tools' | 'ideas' | ''>('')
+  const contextName =
+    current === 'none'
+      ? 'No cards'
+      : current === 'page'
+        ? 'This page'
+        : current === 'selection'
+          ? chosen.length + ' selected'
+          : 'Whole project'
+  useEffect(() => {
+    setDrawer('')
+  }, [expanded, mode, board.id, ai, !!review])
   const [pickedModel, pickModel] = useState<ResearchChoice>('')
   const choice = personal ? pickedModel : ''
   const modelLabel = choice ? researchModels[choice] : ai
@@ -169,6 +184,15 @@ export function ResearchDock({
     [autoBoard, auto] = useState(false),
     [visualPanel, toggleVisuals] = useState(false)
   const [shots, setShots] = useState<SnapshotChoice[]>([])
+  const badges = [
+    online && 'Web',
+    autoBoard && 'Board',
+    shots.length > 0 && shots.length + ' visual' + (shots.length === 1 ? '' : 's'),
+    contextName,
+    !base && memory && 'Memory',
+  ]
+    .filter(Boolean)
+    .join(' · ')
   const [preparing, prepare] = useState(false)
   const generation = useRef(0)
   useEffect(() => {
@@ -249,6 +273,7 @@ export function ResearchDock({
     warn('')
   }
   function target(turn?: Exchange) {
+    setDrawer('')
     refine(turn)
     propose([])
     preview(undefined)
@@ -257,7 +282,7 @@ export function ResearchDock({
     changeScope(undefined)
     confirmClear(false)
     auto(false)
-    search(!!(turn?.agent && openAI))
+    search(!!(turn?.agent && available))
     setShots([])
     toggleVisuals(false)
     if (turn) focus()
@@ -336,7 +361,7 @@ export function ResearchDock({
           read,
         )
         const visuals: Research['visuals'] = []
-        if (openAI)
+        if (visualsReady)
           for (const item of shots) {
             const asset = board.cards.find((c) => c.id === item.id)
             if (!asset) throw Error('A selected visual has changed. Remove it or select it again.')
@@ -354,7 +379,7 @@ export function ResearchDock({
             (source.pages === 1 ? ' page' : ' pages')
         const continuing = !!(
           base?.agent &&
-          openAI &&
+          available &&
           online &&
           !source.text &&
           !visuals.length &&
@@ -372,13 +397,13 @@ export function ResearchDock({
               : undefined,
           choice,
           label: modelLabel,
-          extra: !base && autoBoard && openAI && online ? extra : [],
+          extra: !base && autoBoard && available && online ? extra : [],
           input: base
             ? revisionInput(base, question, source.text)
             : { prompt: question, history, context: source.text },
           refining: base ? { base, follow: question, cards: source.text } : undefined,
           research: {
-            web: openAI && online,
+            web: available && online,
             visuals,
             board: continuing || (!base && autoBoard),
           },
@@ -396,7 +421,7 @@ export function ResearchDock({
       preview(undefined)
       const { research, choice: override } = review
       const result =
-        review.agent && openAI
+        review.agent && available
           ? await investigate(
               {
                 ...review.input,
@@ -415,7 +440,7 @@ export function ResearchDock({
                 ),
               review.refining?.base,
             )
-          : openAI && (override || research.web || research.visuals.length || research.board)
+          : available && (override || research.web || research.visuals.length || research.board)
             ? await gather(
                 { ...review.input, prompt: outgoing, research },
                 review.extra,
@@ -620,133 +645,215 @@ export function ResearchDock({
             />
           ) : chat ? (
             <>
-              {personal && !review && (
-                <div className="researchModel">
-                  <label>
-                    Model
-                    <select
-                      aria-label="Research model"
-                      value={choice}
-                      disabled={pending}
-                      onChange={(e) => pickModel(e.target.value as ResearchChoice)}
+              {!review && !pending && (
+                <div className="rs-drawers">
+                  <div className="rs-drawer-row">
+                    <button
+                      aria-expanded={drawer === 'tools'}
+                      aria-controls="rs-tools"
+                      onClick={() => setDrawer(drawer === 'tools' ? '' : 'tools')}
                     >
-                      <option value="">Settings · {connection.model}</option>
-                      {(Object.keys(researchModels) as ResearchModel[]).map((id) => (
-                        <option key={id} value={id}>
-                          {researchModels[id]}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <span>
-                    {choice === 'gpt-6.3-astra'
-                      ? 'Complex · higher cost'
-                      : choice
-                        ? 'Balanced'
-                        : 'Research only'}
-                  </span>
-                </div>
-              )}
-              {!review && (
-                <div className="rs-tools">
-                  <select
-                    aria-label="Research sources"
-                    disabled={pending}
-                    value={current}
-                    onChange={(e) => changeScope(e.target.value as Scope)}
-                  >
-                    <option value="none">No cards</option>
-                    <option value="selection">Selected ({chosen.length})</option>
-                    <option value="page">This page ({board.cards.length})</option>
-                    <option value="project">Whole project</option>
-                  </select>
+                      <SlidersHorizontal size={14} /> Tools <ChevronDown size={14} />
+                    </button>
+                    <span title={badges}>{badges}</span>
+                    {!base && (
+                      <button
+                        aria-expanded={drawer === 'ideas'}
+                        aria-controls="rs-ideas"
+                        onClick={() => setDrawer(drawer === 'ideas' ? '' : 'ideas')}
+                      >
+                        Ideas <ChevronDown size={14} />
+                      </button>
+                    )}
+                  </div>
+                  <div className="rs-drawer-body" id="rs-tools" hidden={drawer !== 'tools'}>
+                    {personal && !review && (
+                      <div className="researchModel">
+                        <label>
+                          Model
+                          <select
+                            aria-label="Research model"
+                            value={choice}
+                            disabled={pending}
+                            onChange={(e) => pickModel(e.target.value as ResearchChoice)}
+                          >
+                            <option value="">Settings · {connection.model}</option>
+                            {(Object.keys(researchModels) as ResearchModel[]).map((id) => (
+                              <option key={id} value={id}>
+                                {researchModels[id]}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <span>
+                          {choice === 'gpt-6.3-astra'
+                            ? 'Complex · higher cost'
+                            : choice
+                              ? 'Balanced'
+                              : 'Research only'}
+                        </span>
+                      </div>
+                    )}
+                    {!review && (
+                      <div className="rs-tools">
+                        <select
+                          aria-label="Research sources"
+                          disabled={pending}
+                          value={current}
+                          onChange={(e) => changeScope(e.target.value as Scope)}
+                        >
+                          <option value="none">No cards</option>
+                          <option value="selection">Selected ({chosen.length})</option>
+                          <option value="page">This page ({board.cards.length})</option>
+                          <option value="project">Whole project</option>
+                        </select>
+                        {!base && (
+                          <button
+                            className="rs-memory"
+                            aria-pressed={memory}
+                            disabled={pending}
+                            title="Include recent questions and replies from this project"
+                            onClick={() => remember(!memory)}
+                          >
+                            <History size={14} />
+                            Memory {memory ? 'on' : 'off'}
+                          </button>
+                        )}
+                        {!base && !!turns.length && (
+                          <button
+                            title="Clear chat"
+                            aria-label="Clear chat"
+                            disabled={pending}
+                            onClick={() => confirmClear(!clearing)}
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        )}
+                      </div>
+                    )}
+                    {!review && (
+                      <div className="rv-tools">
+                        <button
+                          disabled={pending}
+                          aria-pressed={available && online}
+                          title={available ? 'Search public web sources' : 'Connect a research provider'}
+                          onClick={() => (available ? search(!online) : settings())}
+                        >
+                          <Globe size={14} />
+                          Web{available && online ? ' on' : ''}
+                        </button>
+                        <button
+                          disabled={pending}
+                          aria-pressed={visualsReady && (visualPanel || !!shots.length)}
+                          title={
+                            visualsReady
+                              ? 'Choose images, PDF pages and video frames'
+                              : 'Choose a visual model in Settings'
+                          }
+                          onClick={() => (visualsReady ? toggleVisuals(!visualPanel) : settings())}
+                        >
+                          <Images size={14} />
+                          Attach visuals{shots.length ? ' · ' + shots.length : ''}
+                        </button>
+                        {!base && (
+                          <button
+                            disabled={pending}
+                            aria-pressed={autoBoard}
+                            title="Plan research pages and review them before adding"
+                            onClick={() => {
+                              auto(!autoBoard)
+                              if (!autoBoard && available) search(true)
+                            }}
+                          >
+                            <PanelsTopLeft size={14} />
+                            Build board
+                          </button>
+                        )}
+                        {!base && (
+                          <button disabled={pending} onClick={() => browse(true)}>
+                            Find images
+                          </button>
+                        )}
+                      </div>
+                    )}
+                    {!base && !review && available && online && autoBoard && (
+                      <div className="rs-extra">
+                        <span>Extra search if missing</span>
+                        {formats.map((k) => (
+                          <button
+                            key={k}
+                            disabled={pending}
+                            aria-pressed={extra.includes(k)}
+                            onClick={() =>
+                              include(extra.includes(k) ? extra.filter((x) => x !== k) : [...extra, k])
+                            }
+                          >
+                            {k}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    {visualsReady && visualPanel && !review && !pending && (
+                      <VisualPicker cards={board.cards} chosen={chosen} items={shots} change={setShots} />
+                    )}
+                    {available && !visualsReady && (
+                      <div className="rs-status">Choose DeepSeek Flash in Settings to attach visuals.</div>
+                    )}
+                    {!available && ai && !review && (
+                      <div className="rs-status">
+                        Connect OpenAI, Claude or DeepSeek for web search and visuals.
+                      </div>
+                    )}
+                    {!base && !review && (
+                      <div className="rs-status">
+                        {transientStorage() || warning ? 'Session only' : 'Local chat'} ·{' '}
+                        {memory
+                          ? history.length === 2
+                            ? '1 prior exchange included'
+                            : history.length / 2 + ' prior exchanges included'
+                          : 'New messages only'}
+                      </div>
+                    )}
+                  </div>
                   {!base && (
-                    <button
-                      className="rs-memory"
-                      aria-pressed={memory}
-                      disabled={pending}
-                      title="Include recent questions and replies from this project"
-                      onClick={() => remember(!memory)}
-                    >
-                      <History size={14} />
-                      Memory {memory ? 'on' : 'off'}
-                    </button>
-                  )}
-                  {!base && !!turns.length && (
-                    <button
-                      title="Clear chat"
-                      aria-label="Clear chat"
-                      disabled={pending}
-                      onClick={() => confirmClear(!clearing)}
-                    >
-                      <Trash2 size={15} />
-                    </button>
-                  )}
-                </div>
-              )}
-              {!review && (
-                <div className="rv-tools">
-                  <button
-                    disabled={pending}
-                    aria-pressed={openAI && online}
-                    title={openAI ? 'Search public web sources' : 'Requires OpenAI'}
-                    onClick={() => (openAI ? search(!online) : settings())}
-                  >
-                    <Globe size={14} />
-                    Web{openAI && online ? ' on' : ''}
-                  </button>
-                  <button
-                    disabled={pending}
-                    aria-pressed={openAI && (visualPanel || !!shots.length)}
-                    title={openAI ? 'Choose images, PDF pages and video frames' : 'Requires OpenAI'}
-                    onClick={() => (openAI ? toggleVisuals(!visualPanel) : settings())}
-                  >
-                    <Images size={14} />
-                    Attach visuals{shots.length ? ' · ' + shots.length : ''}
-                  </button>
-                  {!base && (
-                    <button
-                      disabled={pending}
-                      aria-pressed={autoBoard}
-                      title="Plan research pages and review them before adding"
-                      onClick={() => {
-                        auto(!autoBoard)
-                        if (!autoBoard && openAI) search(true)
-                      }}
-                    >
-                      <PanelsTopLeft size={14} />
-                      Build board
-                    </button>
-                  )}
-                  {!base && (
-                    <button disabled={pending} onClick={() => browse(true)}>
-                      Find images
-                    </button>
+                    <div className="rs-drawer-body" id="rs-ideas" hidden={drawer !== 'ideas'}>
+                      <div className="rs-options">
+                        {available && (
+                          <button
+                            onClick={() => {
+                              if (!draft.trim())
+                                setDraft(
+                                  'Investigate [topic, place and date]. Compare primary evidence with independent reporting. Find a report, a photo and a YouTube clip. Explain why each matters and what remains unverified.',
+                                )
+                              changeScope('none')
+                              remember(false)
+                              setShots([])
+                              toggleVisuals(false)
+                              auto(true)
+                              search(true)
+                              setDrawer('')
+                              focus()
+                            }}
+                          >
+                            Research a topic
+                          </button>
+                        )}
+                        {starters.map(([name, value]) => (
+                          <button
+                            key={name}
+                            onClick={() => {
+                              setDraft(value)
+                              setDrawer('')
+                              focus()
+                            }}
+                          >
+                            {name}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                   )}
                 </div>
-              )}
-              {!base && !review && openAI && online && autoBoard && (
-                <div className="rs-extra">
-                  <span>Extra search if missing</span>
-                  {formats.map((k) => (
-                    <button
-                      key={k}
-                      disabled={pending}
-                      aria-pressed={extra.includes(k)}
-                      onClick={() =>
-                        include(extra.includes(k) ? extra.filter((x) => x !== k) : [...extra, k])
-                      }
-                    >
-                      {k}
-                    </button>
-                  ))}
-                </div>
-              )}
-              {openAI && visualPanel && !review && !pending && (
-                <VisualPicker cards={board.cards} chosen={chosen} items={shots} change={setShots} />
-              )}
-              {!openAI && ai && !review && (
-                <div className="rs-status">Connect OpenAI for web search and snapshots.</div>
               )}
               {clearing && (
                 <div className="rs-clear">
@@ -770,106 +877,109 @@ export function ResearchDock({
                     <div className="rs-question">{review.refining?.follow || review.input.prompt}</div>
                     {review.brief && (
                       <>
-                        <BriefFields
-                          value={review.brief}
-                          onChange={(brief) => preview({ ...review, brief })}
-                        />
-                        {review.research.web && (
-                          <div className="agentChoice">
+                        <details className="rs-brief-options">
+                          <summary>Brief and research options{review.agent ? ' · Agent on' : ''}</summary>
+                          <BriefFields
+                            value={review.brief}
+                            onChange={(brief) => preview({ ...review, brief })}
+                          />
+                          {review.research.web && (
+                            <div className="agentChoice">
+                              <label className="rsVerify">
+                                <input
+                                  aria-label="Research agent"
+                                  type="checkbox"
+                                  disabled={
+                                    !!(
+                                      (review.refining ? review.refining.cards : review.input.context) ||
+                                      review.input.history.length ||
+                                      review.research.visuals.length
+                                    )
+                                  }
+                                  checked={!!review.agent}
+                                  onChange={(e) =>
+                                    preview({
+                                      ...review,
+                                      agent: e.target.checked ? [...formats] : undefined,
+                                      verify: false,
+                                    })
+                                  }
+                                />
+                                <strong>Research agent</strong>
+                              </label>
+                              {(review.refining ? review.refining.cards : review.input.context) ||
+                              review.input.history.length ||
+                              review.research.visuals.length ? (
+                                <p>
+                                  Public briefs only. Go back, select No cards, clear any snapshots and turn
+                                  off memory.
+                                </p>
+                              ) : (
+                                <p>
+                                  Edit the story, check every scene and graphic in batches and recheck
+                                  corrections. Uses your public brief and public results. You’ll be asked
+                                  before any extra requests. This may take several minutes.
+                                </p>
+                              )}
+                              {review.agent && (
+                                <>
+                                  <div className="rs-extra">
+                                    <span>Find media</span>
+                                    {formats.map((k) => (
+                                      <button
+                                        key={k}
+                                        type="button"
+                                        aria-pressed={review.agent!.includes(k)}
+                                        onClick={() =>
+                                          preview({
+                                            ...review,
+                                            agent: review.agent!.includes(k)
+                                              ? review.agent!.filter((x) => x !== k)
+                                              : [...review.agent!, k],
+                                          })
+                                        }
+                                      >
+                                        {k}
+                                      </button>
+                                    ))}
+                                  </div>
+                                  <p>
+                                    One search per selected format with fewer than two sources. Check every
+                                    claim and media licence before use.
+                                  </p>
+                                </>
+                              )}
+                            </div>
+                          )}
+                          {review.research.web && !review.agent && (
                             <label className="rsVerify">
                               <input
-                                aria-label="Research agent"
                                 type="checkbox"
-                                disabled={
-                                  !!(
-                                    (review.refining ? review.refining.cards : review.input.context) ||
-                                    review.input.history.length ||
-                                    review.research.visuals.length
-                                  )
-                                }
-                                checked={!!review.agent}
-                                onChange={(e) =>
-                                  preview({
-                                    ...review,
-                                    agent: e.target.checked ? [...formats] : undefined,
-                                    verify: false,
-                                  })
-                                }
+                                checked={!!review.verify}
+                                onChange={(e) => preview({ ...review, verify: e.target.checked })}
                               />
-                              <strong>Research agent</strong>
+                              Check updates in a second web search
                             </label>
-                            {(review.refining ? review.refining.cards : review.input.context) ||
-                            review.input.history.length ||
-                            review.research.visuals.length ? (
-                              <p>
-                                Public briefs only. Go back, select No cards, clear any snapshots and
-                                turn off memory.
-                              </p>
-                            ) : (
-                              <p>
-                                Edit the story, check every scene and graphic in batches and recheck
-                                corrections. Uses your public brief and public results. You’ll be asked
-                                before any extra requests. This may take several minutes.
-                              </p>
-                            )}
-                            {review.agent && (
-                              <>
-                                <div className="rs-extra">
-                                  <span>Find media</span>
-                                  {formats.map((k) => (
-                                    <button
-                                      key={k}
-                                      type="button"
-                                      aria-pressed={review.agent!.includes(k)}
-                                      onClick={() =>
-                                        preview({
-                                          ...review,
-                                          agent: review.agent!.includes(k)
-                                            ? review.agent!.filter((x) => x !== k)
-                                            : [...review.agent!, k],
-                                        })
-                                      }
-                                    >
-                                      {k}
-                                    </button>
-                                  ))}
-                                </div>
-                                <p>
-                                  One search per selected format with fewer than two sources. Check every
-                                  claim and media licence before use.
-                                </p>
-                              </>
-                            )}
-                          </div>
-                        )}
-                        {review.research.web && !review.agent && (
-                          <label className="rsVerify">
-                            <input
-                              type="checkbox"
-                              checked={!!review.verify}
-                              onChange={(e) => preview({ ...review, verify: e.target.checked })}
-                            />
-                            Check updates in a second web search
-                          </label>
-                        )}
-                        {review.verify && (
-                          <p>
-                            {review.input.context ||
-                            review.input.history.length ||
-                            review.research.visuals.length
-                              ? 'Checks the brief alone. Private context and the draft stay out of the second search.'
-                              : 'Compares your brief and first draft with newer sources.'}{' '}
-                            Confirm any corrections against the linked evidence.
-                          </p>
-                        )}
+                          )}
+                          {review.verify && (
+                            <p>
+                              {review.input.context ||
+                              review.input.history.length ||
+                              review.research.visuals.length
+                                ? 'Checks the brief alone. Private context and the draft stay out of the second search.'
+                                : 'Compares your brief and first draft with newer sources.'}{' '}
+                              Confirm any corrections against the linked evidence.
+                            </p>
+                          )}
+                        </details>
                         <div className="requestCount">
                           Up to{' '}
                           {review.agent
                             ? initialBudget(review.agent.length)
                             : 1 + review.extra.length + Number(!!review.verify)}{' '}
                           paid{' '}
-                          {review.agent || review.extra.length || review.verify ? 'requests' : 'request'}{' '}
-                          · Preview before adding pages
+                          {review.agent || review.extra.length || review.verify ? 'requests' : 'request'} ·
+                          Preview before adding pages
                         </div>
                       </>
                     )}
@@ -883,13 +993,13 @@ export function ResearchDock({
                     )}
                     {review.research.web && (
                       <p>
-                        <b>Live web search.</b> OpenAI may send search queries based on this material to
-                        search providers. Additional charges may apply.
+                        <b>Live web search.</b> {title} may send queries based on your prompt and
+                        attachments to search providers. Additional charges may apply.
                       </p>
                     )}
                     {!review.agent && review.extra.length > 0 && (
                       <p>
-                        For each missing format ({review.extra.join(', ')}), a separate OpenAI web search
+                        For each missing format ({review.extra.join(', ')}), a separate {title} web search
                         uses your brief without additional card text, history or snapshots.
                       </p>
                     )}
@@ -932,76 +1042,31 @@ export function ResearchDock({
                       </details>
                     )}
                     <div className="rs-caption">
-                      Only send material you can share. Earlier replies may quote other pages. API usage
-                      may incur charges.
+                      Only send material you can share. Earlier replies may quote other pages. API usage may
+                      incur charges.
                     </div>
                   </div>
                 ) : originalTurn ? (
                   <ResearchCompare original={originalTurn} proposal={candidate} />
                 ) : (
                   <>
-                    {!pending && !base && (
-                      <div className="rs-try">
-                        <button
-                          onClick={async () => {
-                            wait(true)
-                            try {
-                              inspect(exampleResearch)
-                            } catch (e) {
-                              report((e as Error).message)
-                            } finally {
-                              wait(false)
-                            }
-                          }}
-                        >
-                          Try Bishan Park board ↗
-                        </button>
-                        <span>Curated example · No API key</span>
-                      </div>
-                    )}
-                    {!turns.length && !pending && (
+                    {!pending && !base && drawer === '' && !turns.length && (
                       <div className="rs-intro">
                         <strong>{loaded ? 'What are you researching?' : 'Opening conversation…'}</strong>
                         <div className="rs-caption">
-                          Ask about your cards or develop a story angle. You can review the text before
-                          sending.{' '}
-                          {openAI
-                            ? 'Choose Build board for an editable brief. Turn on Research agent in the review for a multi-step public search.'
-                            : 'Connect OpenAI for live web search and visual analysis.'}
-                        </div>
-                        <div className="rs-options">
-                          {openAI && (
-                            <button
-                              onClick={() => {
-                                if (!draft.trim())
-                                  setDraft(
-                                    'Investigate [topic, place and date]. Compare primary evidence with independent reporting. Find a report, a photo and a YouTube clip. Explain why each matters and what remains unverified.',
-                                  )
-                                changeScope('none')
-                                remember(false)
-                                setShots([])
-                                toggleVisuals(false)
-                                auto(true)
-                                search(true)
-                                focus()
-                              }}
-                            >
-                              Research a topic
-                            </button>
-                          )}
-                          {starters.map(([name, value]) => (
-                            <button
-                              key={name}
-                              onClick={() => {
-                                setDraft(value)
-                                focus()
-                              }}
-                            >
-                              {name}
-                            </button>
-                          ))}
+                          Choose Tools for web search, visuals or a new board.
                         </div>
                       </div>
+                    )}
+                    {!pending && !base && (drawer === 'ideas' || (!turns.length && !drawer)) && (
+                      <button className="rs-sample" onClick={sample}>
+                        <PanelsTopLeft size={17} />
+                        <span>
+                          <strong>Why is Singapore getting hacked?</strong>
+                          <small>Sample board · 7-minute explainer · No key needed</small>
+                        </span>
+                        <span aria-hidden="true">↗</span>
+                      </button>
                     )}
                     {turns.map((turn, i) => (
                       <article key={i} className="rs-turn">
@@ -1027,9 +1092,7 @@ export function ResearchDock({
                             <div>{Object.values(turn.brief).join(' · ')}</div>
                           </details>
                         )}
-                        {!!turn.issues?.length && (
-                          <div className="rs-caption">{turn.issues.join(' ')}</div>
-                        )}
+                        {!!turn.issues?.length && <div className="rs-caption">{turn.issues.join(' ')}</div>}
                         <div className="rs-answer">
                           <ResearchText value={turn.answer} links={turn.links} />
                         </div>
@@ -1105,9 +1168,7 @@ export function ResearchDock({
               {base && !review && (
                 <div className="rs-revise">
                   {pending ? (
-                    <span role="status">
-                      {preparing ? 'Preparing review…' : progress || 'Revising…'}
-                    </span>
+                    <span role="status">{preparing ? 'Preparing review…' : progress || 'Revising…'}</span>
                   ) : (
                     <>
                       <button onClick={() => target()}>
@@ -1134,18 +1195,8 @@ export function ResearchDock({
               )}
               {base && !review && (
                 <div className="rs-status">
-                  Selected result only · {current === 'none' ? 'No cards' : 'Plus chosen context'} ·
-                  Earlier chat excluded
-                </div>
-              )}
-              {!base && !review && (
-                <div className="rs-status">
-                  {transientStorage() || warning ? 'Session only' : 'Local chat'} ·{' '}
-                  {memory
-                    ? history.length === 2
-                      ? '1 prior exchange included'
-                      : history.length / 2 + ' prior exchanges included'
-                    : 'New messages only'}
+                  Selected result only · {current === 'none' ? 'No cards' : 'Plus chosen context'} · Earlier
+                  chat excluded
                 </div>
               )}
               {(warning || error) && (

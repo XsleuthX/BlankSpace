@@ -35,7 +35,7 @@ Only use this mode in a browser and a copy of BlankSpace you trust. Extensions o
 ## Try an editorial conversation
 
 1. Choose **+ → Newsroom demo** to open the fictional [field test](USABILITY.md). In **Field log**, highlight a relevant passage and choose **Create quote**. Select the quote, **Shop owner** and **The late rush** together.
-2. Open the assistant at the bottom and choose **Research → Selected**. Ask “What do these sources establish about late-night traffic? Separate observations from claims and cite each source.” Press Enter or choose **Review message**. Expand **Card text** and, when present, **Conversation history**. Choose **Back** to revise or **Send to** for the named provider.
+2. Open the assistant at the bottom and choose **Research → Tools → Selected**. Ask “What do these sources establish about late-night traffic? Separate observations from claims and cite each source.” Press Enter or choose **Review message**. Expand **Card text** and, when present, **Conversation history**. Choose **Back** to revise or **Send to** for the named provider.
 3. With **Memory** on, follow up with “Which question would you ask the shop owner next? Give me the question in Chinese and English.” Expand **Sources** to see which references the reply cites. Investigate any **Unmatched reference** and verify the reply against the original recordings and documents.
 4. Choose **Add note** to keep a reply as an editable card. **Use in workflow** brings the question and reply to the planner for review. With memory on, the editable draft also includes up to three preceding questions. Longer material is shortened to fit the 4,000-character prompt. Check the workflow prompt, current page and selected cards before requesting a plan. Run or approve the proposed steps separately.
 
@@ -52,7 +52,7 @@ The assistant initially uses **Selected** when cards are selected, otherwise **T
 
 ### Choose a research model
 
-Connect a personal OpenAI API key. The **Research model** menu applies to research and follow-ups, including any extra format searches you enable. The Settings option follows your configured model. Managed servers retain their own configuration. No key is copied into a page.
+Choose a provider and a model under **Workspace settings**. Switching models within a provider can reuse the connected key in memory. Enter a separate key when switching providers. With a personal OpenAI key, the **Research → Tools → Research model** menu applies to research and follow-ups, including any extra format searches you enable. The Settings option follows your configured model. Managed servers retain their own configuration. No key is copied into a page.
 
 Sol and Astra use medium reasoning effort and a 14,000-token output ceiling. Check [API pricing](https://openai.com/api/pricing/) before sending. An interrupted or unsuccessful request may incur charges. One model handles each reviewed request. The optional searches for missing formats use the same model. Model comparisons are limited to automated tests.
 
@@ -70,14 +70,14 @@ The initial budget is 11 requests plus one per selected format. Each batch of up
 
 ### Web search, visual evidence and new pages
 
-1. Choose OpenAI with a model that supports Responses, web search and image input. The ordinary chat connection test exercises a different endpoint. Claude and DeepSeek keep their text chat and workflow features.
+1. Open **Research → Tools**. OpenAI uses Responses. Claude and DeepSeek use their own Messages endpoints and hosted search tools. Select DeepSeek Flash for snapshots. V4 Pro supports text and search only. Custom models and access to search depend on your provider account. The chat test does not check tool permissions.
 2. Switch on **Web** to request a public search. Search queries may disclose information from the request to external search providers. Review the prompt, source scope and earlier conversation. Keep sensitive material out. Search and image inputs can incur additional charges.
 3. Use **Attach visuals → Add snapshot** to choose up to three images, PDF pages or video frames on this page. Select a page or a time in seconds. Use a local attachment if a remote link is absent from the list. The review shows the exact JPEG previews. These are separate from the card text selection. No whole recording, audio track or original PDF is uploaded by this feature.
 4. Choose **Build board** and ask “How have Singapore’s late-night transport options changed since 2020? Separate official timetables, operator claims and unanswered questions. Include dates and primary sources.” Edit the brief on the review screen, then confirm the research request. Inspect the proposed pages, citation links and notes with missing evidence. Choose **Add pages** to save or **Back** to keep only the reply in chat. **Preview board** on an existing result runs locally without an extra API call.
 
 The optional second search uses the brief and, if no card text, history or visuals went into the first request, the first draft. It asks for newer primary sources and counterevidence. The app preserves the draft and appends cited checks separately. This does not establish that the claims are true. Each missing format requested can also trigger one search with the brief alone. With all options enabled, allow up to five paid requests. Any private details typed in the question or brief are part of those searches.
 
-5. Review each link. **[S1]** refers to a card excerpt in that request, **[V1]** to a snapshot and **[W1]** to an annotated web source. A search needs a completed search call and usable URL annotations. Citations identify sources and do not guarantee that the source supports the claim. Cards and links are laid out locally. No external app jobs are started.
+5. Review each link. **[S1]** refers to a card excerpt in that request, **[V1]** to a snapshot and **[W1]** to an annotated web source. OpenAI requires a completed search and URL annotations. Claude and DeepSeek citations must match returned search results. DeepSeek can also cite a matching result with a Markdown link. Citations identify sources and do not guarantee that the source supports the claim. Cards and links are laid out locally. No external app jobs are started.
 
 The request sets `store: false` on the OpenAI Responses endpoint. Review your provider’s data policies before sending confidential work. BlankSpace retains source labels, response text and links in local conversation history. Snapshot bytes are excluded. Pages made from replies contain the saved research and source links and can be exported.
 
@@ -147,7 +147,7 @@ The service validates the allowed origin and bearer token on every hosted data r
 | GET `/api/status` | Lists available providers and models. Only direct loopback connections advertise `personal: true`. |
 | POST `/api/test` | Sends a synthetic planning sample and validates the response. |
 | POST `/api/chat` | Accepts `provider`, `prompt`, `history` and `context`. Returns `answer`. The personal connection test uses this route with no project context or prior messages when launched locally. |
-| POST `/api/research` | OpenAI only. Accepts the chat fields and a `research` object with `web`, `board` and `visuals`. Maximum 3 MiB per request. Returns `answer` and `links`. |
+| POST `/api/research` | OpenAI, Anthropic and DeepSeek. Accepts the chat fields and a `research` object with `web`, `board` and `visuals`. Maximum 3 MiB per request. Returns `answer` and `links`. |
 | POST `/api/plan` | Accepts a prompt and card text. Returns a validated workflow proposal. |
 
 Only the direct local launcher accepts an optional `personal` object containing `key` and `model` on POST requests. It requires a matching browser origin. Hosted mode rejects personal credentials. The app’s personal-key routes use fixed provider URLs and reject redirects.

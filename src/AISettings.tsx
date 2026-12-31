@@ -12,10 +12,31 @@ import {
   type Model,
   type Provider,
 } from './ai'
-import { defaults, type PersonalProvider } from './personal.mjs'
+import { defaults, supportsVisuals, type PersonalProvider } from './personal.mjs'
 import './ai-settings.css'
 
 const names = { openai: 'OpenAI (ChatGPT)', anthropic: 'Anthropic (Claude)', deepseek: 'DeepSeek' }
+const catalog: Record<PersonalProvider, Record<string, string>> = {
+  openai: {
+    'gpt-6.3-astra': 'GPT-6.3 Astra',
+    'gpt-6.2-sol': 'GPT-6.2 Sol',
+    'gpt-6.1-terra': 'GPT-6.1 Terra',
+    'gpt-6-luna': 'GPT-6 Luna',
+    'gpt-5.4-mini': 'GPT-5.4 mini',
+  },
+  anthropic: {
+    'claude-opus-5-6': 'Claude Opus 5.6',
+    'claude-sonnet-5-6': 'Claude Sonnet 5.6',
+    'claude-haiku-5-5': 'Claude Haiku 5.5',
+    'claude-fable-5-2': 'Claude Fable 5.2',
+    'claude-sonnet-4-6': 'Claude Sonnet 4.6',
+    'claude-opus-4-6': 'Claude Opus 4.6',
+  },
+  deepseek: {
+    'deepseek-flash': 'DeepSeek Flash',
+    'deepseek-v4-pro': 'DeepSeek V4 Pro',
+  },
+}
 type Mode = 'personal' | 'server'
 type Action = 'list' | 'test' | 'connect' | 'verify' | 'retest'
 
@@ -29,6 +50,7 @@ export function AISettings({ onChange }: { onChange: (label: string) => void }) 
   const initial = active?.personal ? (active.id as PersonalProvider) : 'openai'
   const [provider, setProvider] = useState<PersonalProvider>(initial)
   const [model, setModel] = useState(active?.personal ? active.model : defaults[initial])
+  const [custom, setCustom] = useState(!Object.hasOwn(catalog[initial], model))
   const [key, setKey] = useState('')
   const [url, setUrl] = useState(active?.base || '')
   const [token, setToken] = useState('')
@@ -40,7 +62,8 @@ export function AISettings({ onChange }: { onChange: (label: string) => void }) 
   const task = useRef<AbortController | null>(null)
   const choice = choices.find((p) => p.id === id)
   const reusing = active?.personal && !key && active.id === provider && active.model === model.trim()
-  const disabled = !!busy || !model.trim() || !key.trim()
+  const reusableKey = active?.personal && active.id === provider
+  const disabled = !!busy || !model.trim() || (!key.trim() && (!reusableKey || key.length > 0))
 
   function clear() {
     task.current?.abort()
@@ -96,7 +119,12 @@ export function AISettings({ onChange }: { onChange: (label: string) => void }) 
       const label =
         action === 'test' && choice
           ? await connectAI(server, choice, controller.signal)
-          : await connectPersonal({ id: provider, key, model }, action === 'verify', controller.signal)
+          : await connectPersonal(
+              { id: provider, key, model },
+              action === 'verify',
+              controller.signal,
+              !!reusableKey,
+            )
       if (controller.signal.aborted) return
       select(currentAI())
       onChange(label)
@@ -175,7 +203,10 @@ export function AISettings({ onChange }: { onChange: (label: string) => void }) 
                       const next = e.currentTarget.value as PersonalProvider
                       clear()
                       setProvider(next)
-                      setModel(active?.personal && active.id === next ? active.model : defaults[next])
+                      const nextModel =
+                        active?.personal && active.id === next ? active.model : defaults[next]
+                      setCustom(!Object.hasOwn(catalog[next], nextModel))
+                      setModel(nextModel)
                       setKey('')
                     }}
                   >
@@ -188,14 +219,36 @@ export function AISettings({ onChange }: { onChange: (label: string) => void }) 
                 </label>
                 <label>
                   Model
-                  <input
-                    type="text"
-                    value={model}
-                    spellCheck={false}
-                    autoCapitalize="off"
-                    autoComplete="off"
+                  <select
+                    aria-label="Model"
                     disabled={!!busy}
+                    value={custom ? 'custom' : model}
+                    onChange={(e) => {
+                      const value = e.currentTarget.value
+                      tell('')
+                      setCustom(value === 'custom')
+                      setModel(value === 'custom' ? '' : value)
+                    }}
+                  >
+                    {Object.entries(catalog[provider]).map(([id, label]) => (
+                      <option key={id} value={id}>
+                        {label}
+                      </option>
+                    ))}
+                    <option value="custom">Custom model ID…</option>
+                  </select>
+                </label>
+              </div>
+              {custom && (
+                <label>
+                  Custom model ID
+                  <input
+                    value={model}
+                    disabled={!!busy}
+                    autoComplete="off"
+                    autoCapitalize="off"
                     maxLength={160}
+                    spellCheck={false}
                     placeholder={defaults[provider]}
                     onChange={(e) => {
                       tell('')
@@ -203,6 +256,13 @@ export function AISettings({ onChange }: { onChange: (label: string) => void }) 
                     }}
                   />
                 </label>
+              )}
+              <div className="ai-capabilities" role="status">
+                {custom
+                  ? 'Search and visual support depend on the model.'
+                  : supportsVisuals(provider, model)
+                    ? 'Web search · Visuals · Board building'
+                    : 'Web search · Board building. Choose Flash to attach visuals.'}
               </div>
               <label>
                 API key
@@ -217,7 +277,7 @@ export function AISettings({ onChange }: { onChange: (label: string) => void }) 
                   data-lpignore="true"
                   maxLength={512}
                   placeholder={
-                    reusing
+                    reusableKey
                       ? 'Key in use · Enter a replacement'
                       : 'Enter your ' + providerNames[provider] + ' API key'
                   }
@@ -227,16 +287,20 @@ export function AISettings({ onChange }: { onChange: (label: string) => void }) 
                   }}
                 />
               </label>
-              <small>
-                The key stays in memory until disconnect or reload.{' '}
-                {local
-                  ? 'The launcher on this computer forwards requests to the selected provider.'
-                  : 'This tab sends requests directly to the provider. Browser extensions can read keys and some providers block browser requests. For better key protection, use the local launcher with a server key.'}
-              </small>
-              <small>
-                Connecting is free. Tests and prompts may incur API charges. The optional test sends a short
-                message with no project data.
-              </small>
+              <details className="ai-help">
+                <summary>Key privacy and API costs</summary>
+                <small>
+                  The key stays in memory until disconnect or reload.{' '}
+                  {local
+                    ? 'The launcher on this computer forwards requests to the selected provider.'
+                    : 'This tab sends requests directly to the provider. Browser extensions can read keys and some providers block browser requests. For better key protection, use the local launcher with a server key.'}
+                </small>
+                <small>
+                  Connecting is free. Tests and prompts may incur API charges. The optional test sends a
+                  short message with no project data.
+                </small>
+              </details>
+              <small>Keys stay in this tab. Tests and prompts may incur charges.</small>
               <div className="ai-commands">
                 {reusing ? (
                   <button className="control" disabled={!!busy} onClick={() => void check('retest')}>
@@ -248,7 +312,7 @@ export function AISettings({ onChange }: { onChange: (label: string) => void }) 
                       Test &amp; connect
                     </button>
                     <button className="primary" disabled={disabled} onClick={() => void check('connect')}>
-                      Connect
+                      {reusableKey && !key ? 'Use model' : 'Connect'}
                     </button>
                   </>
                 )}

@@ -244,7 +244,7 @@ export async function investigate(
       if (
         name === 'Gather evidence' ||
         !links.length ||
-        /connection changed|cancelled|Connect OpenAI|Remove the API key/i.test(msg)
+        /connection changed|cancelled|Connect a research provider|Connect OpenAI|Remove the API key/i.test(msg)
       )
         throw e
       halted ||= /quota|request limit|key and access|reconnect/i.test(msg)

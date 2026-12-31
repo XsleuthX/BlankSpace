@@ -135,6 +135,7 @@ import {
   analysisCards,
   applyAnalysis,
 } from './workflow'
+import singaporeStory from './singaporeStory.json'
 import { ResearchDock } from './ResearchDock'
 import { FlowPanel } from './Flow'
 import { Surface, type Camera, type Tool } from './Surface'
@@ -2078,6 +2079,11 @@ function App() {
           ) : null}
         </aside>
         <ResearchDock
+          sample={() => {
+            importStep.current = false
+            expand(false)
+            preview(structuredClone(singaporeStory), 'Singapore story')
+          }}
           attachPhotos={(q, links) => {
             if (bref.current.id !== board.id || live.current.activeProject !== project.id)
               throw Error('Reopen this page before adding images.')
@@ -2738,7 +2744,7 @@ function App() {
                     <ChevronRight />
                   </button>
                   <small>
-                    BlankSpace 3.6.0 · {status}. Download a project backup before changing browsers or
+                    BlankSpace 3.7.0 · {status}. Download a project backup before changing browsers or
                     clearing site data.
                   </small>
                 </>
