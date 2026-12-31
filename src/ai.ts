@@ -130,6 +130,7 @@ async function sendJSON(
   secret: string,
   ownKey: boolean,
   signal?: AbortSignal,
+  timeoutMs=97000,
 ) {
   const cancel = new AbortController()
   const stop = () => cancel.abort()
@@ -142,7 +143,7 @@ async function sendJSON(
       timedOut = true
       stop()
     },
-    payload ? 97000 : 12000,
+    payload ? timeoutMs : 12000,
   )
   let status = 0
   try {
@@ -445,4 +446,15 @@ export async function requestPlan(prompt: string, context: Card[], signal?: Abor
   )
     throw Error('The model returned an invalid plan or the connection changed. Try again.')
   return result
+}
+
+// Assembly uses a separate per-run model. The key never enters a board, window message or prompt.
+export async function storyResponse(payload:object,signal:AbortSignal){
+ const selected=active
+ if(!selected?.personal||selected.id!=='openai')throw Error('Connect your OpenAI API key to analyse interviews.')
+ const key=selected.key
+ if(JSON.stringify(payload).includes(JSON.stringify(key).slice(1,-1)))throw Error('Remove the API key from your material first.')
+ const data=await sendJSON(researchURL,{'Content-Type':'application/json',Authorization:'Bearer '+key},payload,'direct',key,true,signal,180000)
+ checkSelection(selected,signal)
+ return data
 }

@@ -1,10 +1,16 @@
-# BlankSpace 2.5 · Linked Transcriber quotes
+# BlankSpace 2.6 · Interview Story Assembly
 
 [Open BlankSpace on Render](https://blankspace-studio.onrender.com/)
 
 BlankSpace is a local-first research canvas for video teams. Arrange interviews, questions, sources and visual references on one board. Switch between Canvas, Mind map, Table, Mood board and Workflow to work with the same cards.
 
 **First visit?** Choose **+ → Newsroom demo** to open a separate board with all 17 card types. Try the [17-card field test](USABILITY.md) to follow a story from source material to an edit.
+
+## Assemble soundbites
+
+Keep a Transcriber project with timed interviews open in the same browser. Choose **Workflow → Create Story Assembly**, or prompt “Compare these interviews and select soundbites for a 90-second opening. Start with a personal account and end with a contrasting view.”
+
+Choose up to eight recordings from one track. Review the transcript selection, choose a model and confirm the paid request using your OpenAI API key. Check the dialogue and surrounding context. Reorder or remove clips, then review the original cues in Transcriber. **Approve & create in Story** appends linked Interview rows to that project in one undoable edit. [Limits, privacy and troubleshooting](TRANSCRIBER-BRIDGE.md).
 
 ## Connect an interview
 
@@ -160,7 +166,7 @@ Open the assistant at the bottom and choose **Research** for a conversation abou
 
 **Save a backup with Export → BlankSpace project.** This saves one project. Folder structure, the template library and conversation history are local. To transfer a template, make a project from it, export the project and save it as a template after import. IndexedDB is local to a browser profile and origin. Hosted, file and localhost copies have different storage. Switching devices, clearing site data or changing ports requires a backup to transfer work. Use one editing tab per board. Large media can exhaust browser storage or memory when exporting JSON. If a save warning appears, export before closing. Displaying remote images, playing linked recordings and opening external documents can contact their hosts.
 
-First Cut and Transcriber accept file exports. Transcriber also provides direct, read-only input. Back up your work and open the export as a new project in the receiving app. Automatic updates to source apps and remote job execution are outside this release.
+First Cut and Transcriber accept file exports. Transcriber also supports direct quote imports and approved Story Assembly drafts. Back up your work and open the export as a new project in the receiving app. Automatic updates to source apps and remote job execution are outside this release.
 
 ## Code layout
 

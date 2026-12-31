@@ -1,3 +1,5 @@
+import {StoryPanel} from './StoryPanel'
+import {storyIntent} from './assembly'
 import { BridgePanel, type Reader } from './BridgePanel'
 import { applySelection, requestFor } from './bridge'
 import { LivePanel, LiveButton } from './LivePanel'
@@ -180,6 +182,7 @@ const tabs = [
   ['flow', Workflow],
 ] as const
 type Modal =
+  | 'assembly'
   | 'reader'
   | 'import'
   | 'export'
@@ -225,6 +228,12 @@ function App() {
     history = useRef<Board[]>([]),
     future = useRef<Board[]>([]),
     coalesce = useRef({ time: 0, key: '' })
+  const [seedStory, setSeedStory]=useState('')
+  function startAssembly(value:string){
+    setSeedStory(value)
+    expand(false)
+    show('assembly')
+  }
   const [reader, setReader] = useState<Reader>()
   function connectReader(step = false, c?: Card, mode: 'jump' | 'refresh' = 'refresh') {
     try {
@@ -1414,6 +1423,7 @@ function App() {
       return
     }
     if (busy) return
+    if(storyIntent(value))return startAssembly(value)
     const sourceApp = inputKind(value)
     const deferred = !!(sourceApp && model)
     if (model && !confirmed && !deferred) {
@@ -1835,6 +1845,7 @@ function App() {
           </PDFJump.Provider>
         ) : view === 'flow' ? (
           <FlowPanel
+            assembly={()=>startAssembly(prompt)}
             board={board}
             choose={choose}
             update={(flow) => commit({ ...board, flow })}
@@ -1964,6 +1975,7 @@ function App() {
           ) : null}
         </aside>
         <ResearchDock
+          assembly={startAssembly}
           key={project.id}
           project={project}
           board={board}
@@ -2037,7 +2049,7 @@ function App() {
         <div
           className="shade"
           onMouseDown={(e) => {
-            if (e.target === e.currentTarget && !fileBusy) show(null)
+            if (e.target === e.currentTarget && !fileBusy && modal!=='assembly') show(null)
           }}
         >
           <section role="dialog" aria-modal="true" className={'dialog panel ' + modal}>
@@ -2048,6 +2060,7 @@ function App() {
                     pages: 'Pages',
                     newPage: 'New page',
                     appearance: 'Card style',
+                    assembly:'Story Assembly',
                     reader: 'Transcriber',
                     import: 'Import project',
                     export: 'Export',
@@ -2069,6 +2082,7 @@ function App() {
               </button>
             </div>
             <div className="dialogBody">
+              {modal==='assembly'&&<StoryPanel seed={seedStory} close={()=>show(null)} change={(label)=>{setAI(label);setModelEnabled(!!label)}}/>}
               {modal === 'reader' && reader && (
                 <BridgePanel
                   reader={reader}
@@ -2600,7 +2614,7 @@ function App() {
                     <ChevronRight />
                   </button>
                   <small>
-                    BlankSpace 2.5.0 · {status}. Download a project backup before changing browsers or
+                    BlankSpace 2.6.0 · {status}. Download a project backup before changing browsers or
                     clearing site data.
                   </small>
                 </>

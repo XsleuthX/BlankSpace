@@ -25,6 +25,7 @@ const examples = [
   '只看镜头，生成表格并导出 CSV',
 ]
 type Props = {
+  assembly:()=>void
   board: Board
   choose: (s: string) => void
   update: (f?: Flow) => void
@@ -34,7 +35,7 @@ type Props = {
   pick: () => void
   sel: string[]
 }
-export function FlowPanel({ board: b, update, run, result, choose, pick, connect, sel }: Props) {
+export function FlowPanel({ board: b, update, run, result, choose, pick, connect, assembly, sel }: Props) {
   const f = b.flow
   const [config, configure] = useState(false)
   useEffect(() => configure(false), [f?.prompt])
@@ -52,6 +53,7 @@ export function FlowPanel({ board: b, update, run, result, choose, pick, connect
             <FileInput />
             Connect Transcriber
           </button>
+          <button onClick={assembly}><Sparkles/>Create Story Assembly</button>
           {examples.map((s) => (
             <button key={s} onClick={() => choose(s)}>
               <GitBranch />
@@ -101,6 +103,7 @@ export function FlowPanel({ board: b, update, run, result, choose, pick, connect
             <h2>{plan.title}</h2>
           </div>
           <div className="inline">
+            <button className="control" onClick={assembly}><Sparkles/>Story Assembly</button>
             <button onClick={() => configure(!config)} className="control">
               <Settings2 /> {config ? 'Close' : 'Configure'}
             </button>

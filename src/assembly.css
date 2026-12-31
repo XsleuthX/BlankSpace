@@ -1,0 +1,144 @@
+.dialog.assembly {
+  width: min(730px, 100%);
+  max-height: 93dvh;
+}
+.assembly .dialogBody {
+  gap: 14px;
+  overflow-wrap: anywhere;
+}
+.assembly .dialogBody > label {
+  display: grid;
+  font-weight: 600;
+  gap: 7px;
+}
+.assembly .dialogBody textarea {
+  min-height: 86px;
+  resize: vertical;
+  font-weight: 450;
+}
+.assembly .dialogBody > p,
+.assembly article p,
+.cutSource p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.cutSteps,
+.cutSummary,
+.cutSource,
+.cutActions,
+.cutTools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: space-between;
+}
+.cutSteps {
+  gap: 3px;
+  background: var(--ground);
+  padding: 4px;
+  border-radius: 12px;
+}
+.cutSteps span {
+  flex: 1;
+  text-align: center;
+  padding: 8px 3px;
+  border-radius: 9px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.cutSteps [aria-current],
+.cutSummary {
+  color: var(--accent);
+  background: var(--tint);
+}
+.assembly .dialogBody > .cutList,
+.assembly .dialogBody > .cutReview {
+  overflow: auto;
+  overscroll-behavior: contain;
+  max-height: 44dvh;
+}
+.cutList details,
+.cutReview article,
+.cutSummary,
+.assembly .dialogBody > .cutSource {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 14px;
+  line-height: 1.45;
+}
+.cutReview article + article,
+.cutList details + details {
+  margin-top: 8px;
+}
+.cutTools {
+  gap: 4px;
+}
+.cutTools button {
+  width: 34px;
+  height: 34px;
+  background: var(--hover);
+  border-radius: 9px;
+}
+.cutTools svg {
+  width: 16px;
+}
+.cutReview small {
+  color: var(--accent);
+}
+.cutReview blockquote {
+  white-space: pre-wrap;
+  margin: 12px 0;
+  padding-left: 14px;
+  border-left: 3px solid var(--accent);
+  font-size: 16px;
+  line-height: 1.55;
+}
+.cutReview details {
+  margin-top: 9px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.assembly summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.assembly .cutError {
+  background: #fff0e6;
+  color: #813517;
+  border-radius: 10px;
+  padding: 12px;
+}
+.cutComplete {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  text-align: center;
+  padding: 22px;
+}
+.cutComplete svg {
+  color: #168875;
+  width: 40px;
+  height: 40px;
+}
+@media (max-width: 540px) {
+  .cutSteps span {
+    flex: 1 0 44%;
+    font-size: 12px;
+  }
+  .cutActions button {
+    flex: 1 0 100%;
+  }
+  .cutReview article {
+    padding: 11px;
+  }
+  .assembly .dialogBody {
+    padding: 13px;
+  }
+  .cutTools button {
+    height: 38px;
+    width: 38px;
+  }
+}

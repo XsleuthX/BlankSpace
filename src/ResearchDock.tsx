@@ -1,3 +1,4 @@
+import {storyIntent} from './assembly'
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import {
   ArrowUp,
@@ -34,6 +35,7 @@ import type { Project } from './workspace'
 
 type Mode = 'chat' | 'workflow'
 type Props = {
+  assembly:(s:string)=>void
   project: Project
   board: Board
   chosen: Card[]
@@ -67,6 +69,7 @@ const starters = [
   ],
 ]
 export function ResearchDock({
+  assembly,
   project,
   board,
   chosen,
@@ -185,6 +188,7 @@ export function ResearchDock({
     }
   }
   async function submit() {
+    if(!pending&&!review&&storyIntent(text))return assembly(text.trim())
     if (!chat) {
       plan()
       return
@@ -602,6 +606,7 @@ export function ResearchDock({
                       : 'Current page'}
                 </small>
               </div>
+              <button onClick={()=>assembly(text)}><GitBranch/>Create Story Assembly from interviews</button>
               {examples.slice(0, 3).map((s) => (
                 <button key={s} onClick={() => choose(s)}>
                   <GitBranch />
@@ -684,7 +689,7 @@ export function ResearchDock({
           ) : (
             <button
               type="submit"
-              title={chat ? (ai ? 'Review message' : 'Set up research chat') : 'Build workflow'}
+              title={storyIntent(text)?'Plan Story Assembly':chat ? (ai ? 'Review message' : 'Set up research chat') : 'Build workflow'}
               disabled={chat ? !loaded : busy}
               className="submit"
             >
