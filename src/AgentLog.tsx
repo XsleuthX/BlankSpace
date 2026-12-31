@@ -10,6 +10,20 @@ export function AgentLog({ report, links }: { report: AgentReport; links: WebLin
   return (
     <>
       <EditorialDesk edition={report.edition} findings={report.findings} links={links} />
+      {!!report.scriptChanges?.length && (
+        <details className="agentLog">
+          <summary>Review narration edits · {report.scriptChanges.length}</summary>
+          {report.scriptChanges.map((c) => (
+            <div key={c.clock}>
+              <b>
+                {c.clock} · {c.why}
+              </b>
+              <p>Before · {c.before}</p>
+              <p>Proposed · {c.after}</p>
+            </div>
+          ))}
+        </details>
+      )}
       <details className="agentLog">
         <summary>
           Research log · {report.requests} requests{failures.length ? ' · Review gaps' : ''}

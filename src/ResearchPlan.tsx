@@ -27,6 +27,16 @@ export function BriefFields({ value, onChange }: { value: Brief; onChange: (b: B
         />
       </label>
       <label>
+        Board layout
+        <select
+          value={value.layout || 'pages'}
+          onChange={(e) => onChange({ ...value, layout: e.target.value })}
+        >
+          <option value="pages">Story map and pages</option>
+          <option value="single">One-page canvas</option>
+        </select>
+      </label>
+      <label>
         Depth
         <select value={value.depth} onChange={(e) => onChange({ ...value, depth: e.target.value })}>
           <option>Quick</option>
@@ -55,6 +65,7 @@ export function BriefFields({ value, onChange }: { value: Brief; onChange: (b: B
 }
 export type BoardPlan = ReturnType<typeof researchPlan>
 type ReviewProps = {
+  layout?: (single: boolean) => void
   plan: BoardPlan
   cancel: () => void
   revision?: number
@@ -67,6 +78,7 @@ type ReviewProps = {
 }
 export function BoardReview({
   plan,
+  layout,
   cancel,
   approve,
   refine,
@@ -117,6 +129,27 @@ export function BoardReview({
             </small>
           </div>
         ) : null}
+        {layout && (
+          <label className="planWhich">
+            Canvas layout
+            <select
+              value={plan.single ? 'single' : 'pages'}
+              onChange={(e) => {
+                pick(0)
+                layout(e.target.value === 'single')
+              }}
+            >
+              <option value="single">One-page canvas</option>
+              <option value="pages">Story map and pages</option>
+            </select>
+          </label>
+        )}
+        {plan.single && (
+          <p>
+            One editable canvas. Use Topics to zoom to a scene. An untouched starter page will be used
+            when available.
+          </p>
+        )}
         <div className="planNumbers">
           {pages.length} {pages.length === 1 ? 'page' : 'pages'} · {total} cards
           {scenes ? ' · ' + scenes + ' timed scenes' : ''}

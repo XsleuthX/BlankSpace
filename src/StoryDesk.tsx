@@ -22,10 +22,14 @@ function pacing(c: Card) {
 function Clock({ c, lines }: { c: Card; lines: string[] }) {
   const p = pacing(c)
   if (!p) return null
-  const { over } = timing(lines.join(' '), p)
+  const { over, words } = timing(lines.join(' '), p)
   return (
     <p className="paceLine">
-      {p.voice}s narration · {p.pause}s pause{p.answer ? ' · ' + p.answer + 's interview' : ''}
+      {p.voice}s narration · {p.pause}s pause
+      {words > 0 &&
+        !/\p{Script=Han}/u.test(lines.join('')) &&
+        ' · ' + words + '/' + p.voice * 2 + ' words'}
+      {p.answer ? ' · ' + p.answer + 's interview' : ''}
       {p.demo ? ' · ' + p.demo + 's demo' : ''}
       {over > 0 && <b> · Trim ~{over}s</b>}
     </p>
@@ -118,12 +122,17 @@ export function StoryDesk({
     const result = await Promise.all(
       scenes.map(async (scene) => {
         const id = scene.meta?.destinationId
-        const board = typeof id === 'string' ? await read(id).catch(() => undefined) : undefined
+        const board = scene.meta?.inlineScene
+          ? { cards }
+          : typeof id === 'string'
+            ? await read(id).catch(() => undefined)
+            : undefined
         const lines = (board?.cards || [])
           .filter(
             (c) =>
               c.meta?.researchDraft &&
               c.meta?.researchChapter === scene.meta?.researchChapter &&
+              (!scene.meta?.inlineScene || c.groupId === scene.groupId) &&
               spoken.test(String(c.meta?.subheading)),
           )
           .map((c) => clean(c.body))

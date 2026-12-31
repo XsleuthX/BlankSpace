@@ -565,6 +565,7 @@ function App() {
       install(changes.library)
       if (
         incoming.id !== start.id ||
+        (a.type === 'researchPages' && a.useStarter) ||
         (a.type === 'batch' && a.op === 'clear' && a.ids.includes(start.id))
       ) {
         activate(incoming, next.view)
@@ -1866,6 +1867,12 @@ function App() {
         </nav>
         <OpenResearchPage.Provider
           value={(c) => {
+            if (c.meta?.inlineScene) {
+              const text = bref.current.cards.find(
+                (t) => t.meta?.inlineScript && t.groupId === c.groupId,
+              )
+              return focusCards(text ? [text.id] : c.groupId ? [c.groupId] : [c.id])
+            }
             const dest =
               project.pages.find((p) => p.id === c.meta?.destinationId) ||
               project.pages.find((p) => p.name === c.meta?.destination)
@@ -2089,6 +2096,7 @@ function App() {
             if (live.current.activeProject !== project.id || bref.current.id !== board.id)
               throw Error('The page changed. Reopen the saved reply.')
             await transact({ type: 'researchPages', boards, ...options })
+            if (options.useStarter) focusCards([])
             expand(false)
             toast(
               'Added ' +
@@ -2730,7 +2738,7 @@ function App() {
                     <ChevronRight />
                   </button>
                   <small>
-                    BlankSpace 3.5.0 · {status}. Download a project backup before changing browsers or
+                    BlankSpace 3.6.0 · {status}. Download a project backup before changing browsers or
                     clearing site data.
                   </small>
                 </>

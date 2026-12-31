@@ -1,3 +1,4 @@
+import { onePage } from './outline'
 import { investigate, initialBudget } from './researchAgent'
 import { AgentLog } from './AgentLog'
 import { researchPlan } from './researchBoard'
@@ -362,7 +363,10 @@ export function ResearchDock({
         preview({
           agent: continuing ? [...base!.agent!.targets] : undefined,
           brief: continuing
-            ? base!.brief || suggestBrief(base!.originalQuestion || base!.question)
+            ? {
+                ...(base!.brief || suggestBrief(base!.originalQuestion || base!.question)),
+                ...(onePage(question) ? { layout: 'single' } : {}),
+              }
             : !base && autoBoard
               ? suggestBrief(question)
               : undefined,
@@ -515,6 +519,7 @@ export function ResearchDock({
       >
         <BoardReview
           plan={proposal.plan}
+          layout={(single) => setProposal({ ...proposal, plan: researchPlan(proposal.turn, single) })}
           revision={proposal.turn.revision}
           canReplace={
             !!proposal.turn.parentResult &&
@@ -554,6 +559,7 @@ export function ResearchDock({
               await build(proposal.plan.pages, {
                 destination,
                 name,
+                useStarter: proposal.plan.single,
                 result: turn.resultId,
                 parent: turn.parentResult,
                 history,
@@ -888,7 +894,7 @@ export function ResearchDock({
                       </p>
                     )}
                     {review.research.board && (
-                      <p>Review the proposed pages after research. Your original page stays intact.</p>
+                      <p>Review the proposed layout before saving. Existing content stays intact.</p>
                     )}
                     {!!review.research.visuals.length && (
                       <div className="rv-preview">

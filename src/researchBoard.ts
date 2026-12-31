@@ -1,4 +1,5 @@
-import { coverage, resource, sourceCard } from './researchSources'
+import { onePage, outlineLabels, descriptiveTitle } from './outline'
+import { coverage, resource, sourceCard, recordKey } from './researchSources'
 import { card, fresh, uid, web, type Card } from './model'
 import type { Exchange } from './conversation'
 import type { WebLink } from './personal.mjs'
@@ -188,6 +189,16 @@ function study(turn: Exchange) {
     short(plain(title) || turn.originalQuestion || turn.question || 'Research', 72)
   const chapters = rows.filter((r, i) => !i || rows[i - 1].chapter !== r.chapter)
   const timed = chapters.filter((r) => r.time)
+  const outline = outlineLabels(turn.originalQuestion || turn.question)
+  timed.forEach((scene, i) => {
+    const label = descriptiveTitle(
+      scene.title,
+      scene.body,
+      turn.agent?.frames?.[scene.chapter]?.caption,
+      outline.length === timed.length ? outline[i] : undefined,
+    )
+    for (const row of rows) if (row.chapter === scene.chapter) row.title = label
+  })
   const issues = [...(turn.issues || [])]
   if (timed.some((r, i) => r.end! <= r.start! || (i && timed[i - 1].end !== r.start)))
     issues.push('Check gaps, overlaps or invalid scene durations.')
@@ -319,7 +330,7 @@ function detail(turn: Exchange, d: Study, part: Piece[], name: string, offset: n
       const item = label[1] === 'W' ? resourceFor(turn, label) : undefined
       const local = native(turn, label)
       if (!item && !local) continue
-      const key = item?.key || label
+      const key = item?.video ? 'yt:' + item.video : item?.key || label
       let c = used.get(key)
       if (!c) {
         if (item) {
@@ -506,7 +517,19 @@ function overview(
               review: seq === 0 ? annotate(turn.agent?.review || '', turn.links) : undefined,
             }
           : {}),
-        ...(cue ? { pictureCue: short(plain(cue.body.replace(/^TIMING\s*\|\s*pause=\d+\s*\|\s*guest=\d+\s*\|\s*demo=\d+\s*$/gim,'')), 66) } : {}),
+        ...(cue
+          ? {
+              pictureCue: short(
+                plain(
+                  cue.body.replace(
+                    /^TIMING\s*\|\s*pause=\d+\s*\|\s*guest=\d+\s*\|\s*demo=\d+\s*$/gim,
+                    '',
+                  ),
+                ),
+                66,
+              ),
+            }
+          : {}),
         sequence: seq + 1,
         total: d.timed.length || d.chapters.length,
         clock: r.time || '',
@@ -521,11 +544,179 @@ function overview(
   }
   return b
 }
-export function researchPlan(turn: Exchange) {
+// All timed scenes, sources and production notes remain ordinary editable nodes.
+// Use the same scene metadata and checks as the paginated reader.
+function oneSheet(turn: Exchange, d: Study) {
+  const rows = d.timed.length ? d.timed : d.chapters
+  if (!rows.length) return detail(turn, d, d.pieces, d.name, 0, true)
+  const b = overview(turn, d, rows, [], 0)
+  b.title = short(d.name, 68)
+  const panels = b.cards.filter((c) => c.meta?.researchScene)
+  const groups = b.cards.filter((c) => c.kind === 'group')
+  b.edges = []
+  const root = detail(turn, d, [], d.name, 0, true).cards.find((c) => c.meta?.researchRoot)!
+  const cols = Math.min(rows.length, rows.length === 4 ? 2 : 3)
+  const W = 832,
+    H = 984,
+    dx = 884,
+    dy = 1040,
+    span = (cols - 1) * dx + W
+  const placed = new Set<string>()
+  const links = turn.links || []
+  const idKey = (l: WebLink) => (resource(l)?.format === 'YouTube' ? recordKey(l) : resource(l)?.key)
+  function add(g: Card, c: Card, x: number, y: number, w: number, h: number, parent: Card = g) {
+    Object.assign(c, { x: g.x + x, y: g.y + y, w, h, parentId: parent.id, groupId: g.id })
+    if (!b.cards.includes(c)) b.cards.push(c)
+  }
+  function note(title: string, body: string, meta: Record<string, unknown> = {}) {
+    return card({ title, body: annotate(body, links), meta: { researchDraft: true, ...meta } })
+  }
+  const labels = outlineLabels(turn.originalQuestion || turn.question)
+  for (const [i, r] of rows.entries()) {
+    const g = groups[i],
+      scene = panels[i],
+      line = Math.floor(i / cols)
+    const x = (line % 2 ? cols - 1 - (i % cols) : i % cols) * dx
+    const parts = d.rows.filter((p) => p.chapter === r.chapter)
+    const voice = parts.filter((p) => /presenter|narration|voice.?over|主持|旁白|口播/i.test(p.sub))
+    const pictures = parts.filter((p) => /picture|visual|画面|镜头/i.test(p.sub))
+    const evidence = parts.filter((p) => !voice.includes(p) && !pictures.includes(p))
+    const full = (list: Chapter[]) => list.map((p) => p.body).join('\n\n')
+    const refs = refIds(full([...pictures, ...parts]) + String(scene.meta?.frameSources || ''))
+    const available = refs
+      .map((k) => ({ k, l: links[Number(k.slice(2, -1)) - 1] }))
+      .filter(({ k, l }) => k[1] === 'W' && l && resource(l) && !placed.has(idKey(l)!))
+    const asset =
+      available.find(({ l }) => ['Image', 'YouTube'].includes(resource(l)!.format)) ||
+      available.find(({ l }) => resource(l)!.format === 'PDF') ||
+      available[0]
+    const heading = descriptiveTitle(
+      r.title,
+      full(voice) || full(parts),
+      turn.agent?.frames?.[r.chapter]?.caption,
+      labels.length === rows.length ? labels[i] : undefined,
+    )
+    scene.title = heading
+    scene.meta = { ...scene.meta, inlineScene: true, destination: undefined, destinationId: undefined }
+    g.title = serial(i + 1) + '   /   ' + heading
+    Object.assign(g, { x, y: line * dy, w: W, h: H })
+    if (i) {
+      const prev = groups[i - 1]
+      if (i % cols && line % 2) {
+        link(b, prev, g, true)
+        b.edges.at(-1)!.route = { start: 'left', end: 'right' }
+      } else link(b, prev, g, !!(i % cols))
+    }
+    add(g, scene, 20, 54, 386, 608)
+    const meta = { researchChapter: r.chapter, clock: r.time || '', section: heading }
+    const narration = note(
+      voice.length ? 'Presenter' : 'Notes',
+      full(voice.length ? voice : evidence) || full(parts),
+      { ...meta, subheading: voice.length ? 'Presenter' : 'Notes', inlineScript: true },
+    )
+    add(g, narration, 426, 54, 386, 608, scene)
+    link(b, scene, narration, true)
+    const picture = full(pictures)
+      .replace(/^TIMING\s*\|.*$/gim, '')
+      .replace(/^(?:CUE|PROP|ASK)\s*\|\s*/gim, '')
+      .trim()
+    const proof = voice.length ? full(evidence) : ''
+    const extra = note(
+      'Evidence & direction',
+      [proof, picture].filter(Boolean).join('\n\n') || 'Check references before recording.',
+      { ...meta, subheading: 'Evidence & picture' },
+    )
+    add(g, extra, asset ? 426 : 20, 682, asset ? 386 : 792, 282, narration)
+    link(b, narration, extra)
+    if (asset) {
+      const c = sourceCard(asset.l, asset.k, turn.date)
+      c.meta = { ...c.meta, researchChapter: r.chapter }
+      placed.add(idKey(asset.l)!)
+      add(g, c, 20, 682, 386, 282, scene)
+      link(b, scene, c)
+    }
+  }
+  const tail = d.timed.length ? d.rows.filter((p) => !p.time) : []
+  const desk = frame('Production desk', 4, rows.length + 1)
+  Object.assign(desk, { x: 0, y: Math.ceil(rows.length / cols) * dy, w: span, h: 385 })
+  b.cards.push(desk)
+  const notes = tail.filter(
+    (p) => !/(?:preliminary checks|查证与更新|^documents|^photographs|^video references)/i.test(p.title),
+  )
+  const others = tail.filter((p) => !notes.includes(p))
+  const format = (ps: Chapter[]) =>
+    ps.map((p) => '**' + (p.sub || p.title) + '**\n' + p.body).join('\n\n')
+  const docs = [
+    root,
+    ...(notes.length ? [note('Production notes', format(notes))] : []),
+    ...(others.length ? [note('Source notes', format(others))] : []),
+  ]
+  if (cols === 1 && docs.length > 1) desk.h = 68 + docs.length * 326
+  const w = cols === 1 ? span - 40 : Math.floor((span - 20) / docs.length) - 20
+  docs.forEach((c, i) =>
+    add(desk, c, 20 + (cols > 1 ? i * (w + 20) : 0), 54 + (cols === 1 ? 326 * i : 0), w, 309),
+  )
+  const pool: Card[] = []
+  for (const k of refIds(
+    d.rows.map((p) => p.body).join('\n') + ' ' + panels.map((c) => c.meta?.frameSources).join(' '),
+  )) {
+    if (k[1] !== 'W') {
+      const s = native(turn, k)
+      if (s)
+        pool.push(
+          card({
+            kind: 'reference',
+            title: k + ' · ' + turn.page,
+            body: s.slice(k.length).trim(),
+            h: 180,
+          }),
+        )
+      continue
+    }
+    const l = links[Number(k.slice(2, -1)) - 1]
+    const key = l && idKey(l)
+    if (!key || placed.has(key)) continue
+    placed.add(key)
+    pool.push(sourceCard(l, k, turn.date))
+  }
+  if (pool.length) {
+    const rack = frame('Sources   /   ' + pool.length + ' additional references', 5, rows.length + 2)
+    Object.assign(rack, { x: 0, y: desk.y + desk.h + 48, w: span })
+    b.cards.push(rack)
+    pool.sort((a, b) => b.h - a.h)
+    let y = 55
+    for (let i = 0; i < pool.length; i += 2 * cols) {
+      const row = pool.slice(i, i + 2 * cols),
+        h = Math.max(...row.map((x) => x.h))
+      row.forEach((c, j) =>
+        add(
+          rack,
+          c,
+          20 + j * Math.floor((span - 20) / (cols * 2)),
+          y,
+          Math.floor((span - 20) / (cols * 2)) - 20,
+          h,
+        ),
+      )
+      y += h + 18
+    }
+    rack.h = y
+    link(b, desk, rack)
+  }
+  return b
+}
+
+export function researchPlan(
+  turn: Exchange,
+  single = turn.brief?.layout
+    ? turn.brief.layout === 'single'
+    : onePage(turn.question + ' ' + (turn.originalQuestion || '')),
+) {
   const d = study(turn),
     pages: ReturnType<typeof fresh>[] = []
   const long = d.pieces.length > 6 || d.timed.length > 1 || d.links.length > 7
-  if (!long) pages.push(detail(turn, d, d.pieces, d.name, 0, true))
+  if (single) pages.push(oneSheet(turn, d))
+  else if (!long) pages.push(detail(turn, d, d.pieces, d.name, 0, true))
   else {
     const batches: Piece[][] = []
     for (const chapter of d.chapters) {
@@ -538,7 +729,7 @@ export function researchPlan(turn: Exchange) {
       ) {
         last.push(...parts)
       } else {
-        if (chapter.time && turn.agent) batches.push(parts)
+        if (turn.agent && (chapter.time || (d.timed.length && parts.length <= 18))) batches.push(parts)
         else for (let i = 0; i < parts.length; i += 6) batches.push(parts.slice(i, i + 6))
       }
     }
@@ -566,6 +757,7 @@ export function researchPlan(turn: Exchange) {
     pages.unshift(...maps)
   }
   return {
+    single,
     pages,
     agent: turn.agent,
     allLinks: turn.links || [],

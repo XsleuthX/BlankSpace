@@ -1,3 +1,4 @@
+import { onePage } from './outline'
 import type { ResearchInput } from './personal.mjs'
 export function suggestBrief(question: string) {
   const zh = /[\u4e00-\u9fff]/.test(question)
@@ -6,6 +7,7 @@ export function suggestBrief(question: string) {
     /(?:\d+(?:\.\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|[一二三四五六七八九十]+)[ -]?(?:minutes?|mins?|seconds?|secs?|分钟|秒)/i,
   )?.[0]
   return {
+    layout: onePage(question) ? 'single' : 'pages',
     purpose: film
       ? [time, zh ? '视频解说' : 'video explainer'].filter(Boolean).join(' ')
       : zh

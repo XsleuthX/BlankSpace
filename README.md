@@ -1,10 +1,19 @@
-# BlankSpace 3.5.0 · Research and visual production
+# BlankSpace 3.6.0 · Research and visual production
 
 [Open BlankSpace on Render](https://blankspace-studio.onrender.com/)
 
 BlankSpace is a local-first research canvas for video teams. Arrange interviews, questions, sources and visual references on one board. Switch between Canvas, Mind map, Table, Mood board and Workflow to work with the same cards.
 
 **First visit?** Choose **+ → Newsroom demo** to open a separate board with all 20 card types. Try the [17-card field test](USABILITY.md) to follow a story from source material to an edit.
+
+## What's new in 3.6
+
+1. **One-page canvas.** Ask for one page or choose the layout in the production brief. Change layouts in preview without another request. Each scene groups its visual, editable presenter copy, evidence and direction. Use Topics to zoom, or Focus script to read the presenter text. Story Desk reads the same cards. An empty, untouched starter page can hold the result.
+2. **One recording script.** The video agent follows an outline in order. It checks matching timecodes and citations before promoting alternate desk takes into the script. Review proposed edits before saving. Rejected or unresolved changes need editorial review.
+3. **Recording time.** A single bundled shortening pass can use one of the approved requests for overlong scenes. It reserves pauses, expert answers and demonstrations before allocating voice time. Story Desk estimates timing again from the edited words. Rehearse before recording.
+4. **Evidence and visual review.** Equivalent URL encodings share a record while distinct PDF pages remain individually reviewable. Bounded production questions can be checked locally. Scene titles, visual cues and a shared reference area make the running order easier to follow.
+
+For public web research choose Build board, Web, No cards and Memory off, then select Research agent during review. Review the estimated request limit and source rights before production. Model output can vary and still needs human verification.
 
 ## What's new in 3.5
 

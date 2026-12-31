@@ -48,6 +48,7 @@ export type WorkspaceAction =
   | {
       type: 'researchPages'
       boards: Board[]
+      useStarter?: boolean
       destination?: 'new' | 'append' | 'replace'
       name?: string
       result?: string
@@ -303,8 +304,29 @@ export async function plan(
     const p = currentProject(l)
     if (!a.boards.length) throw Error('No research pages to add.')
     const run = uid()
+    // The empty starter is the only page we may reuse. Preserve its identity for the view.
+    const first = p.pages[0]
+    const starter =
+      a.useStarter &&
+      a.destination !== 'new' &&
+      a.destination !== 'replace' &&
+      a.boards.length === 1 &&
+      p.pages.length === 1 &&
+      !first.run &&
+      first.view === 'canvas' &&
+      first.name === 'Page 1' &&
+      !p.trash?.length
+        ? await readPage(first.id)
+        : undefined
+    const reuse = starter && !starter.cards.length && !starter.edges.length && !starter.flow
     const pages = a.boards.map((b) => ({ ...makePage(b, 'canvas'), run, result: a.result }))
-    if (a.destination === 'new') {
+    if (reuse) {
+      const next = pages[0]
+      const write = result.writes.find((b) => b.id === next.id)!
+      next.id = first.id
+      write.id = first.id
+      p.pages = pages
+    } else if (a.destination === 'new') {
       const series = p.series && l.folders.some((f) => f.id === p.series) ? p.series : uid()
       if (series !== p.series) l.folders.push({ id: series, name: p.name, folderId: p.folderId })
       p.series = series

@@ -1,13 +1,24 @@
 import { Storyboard, StoryDesk } from './StoryDesk'
 import { createContext, useContext, useState } from 'react'
-import { ArrowUpRight, BookOpen, Camera, Expand, FileText, Globe2, Play, SearchCheck } from 'lucide-react'
+import {
+  ArrowUpRight,
+  BookOpen,
+  Camera,
+  Expand,
+  FileText,
+  Globe2,
+  Play,
+  SearchCheck,
+} from 'lucide-react'
 import { type Card, web } from './model'
 import { resource, youtubeStart, type Format } from './researchSources'
 import './research-cards.css'
 
 export function ResearchRoot({ c }: { c: Card }) {
   const counts = c.meta?.summary as Record<Format, number>
-  const warnings = Array.isArray(c.meta?.issues) ? c.meta.issues.filter((x) => typeof x === 'string') : []
+  const warnings = Array.isArray(c.meta?.issues)
+    ? c.meta.issues.filter((x) => typeof x === 'string')
+    : []
   return (
     <div className="evidenceBrief">
       <b>
@@ -52,7 +63,13 @@ export function ResearchCard({
   const image = c.kind === 'image'
   const thumbnail = image ? url : item?.preview
   const src = image ? origin || url : url
-  const label = image ? 'Image' : id ? 'YouTube' : item?.format === 'Document' ? 'Document' : 'Web source'
+  const label = image
+    ? 'Image'
+    : id
+      ? 'YouTube'
+      : item?.format === 'Document'
+        ? 'Document'
+        : 'Web source'
   const Icon = image ? Camera : id ? Play : item?.format === 'Document' ? FileText : Globe2
   const credit = typeof c.meta?.credit === 'string' ? c.meta.credit : ''
   const licence = typeof c.meta?.licence === 'string' ? c.meta.licence : ''
@@ -237,7 +254,7 @@ export function ResearchScene({ c }: { c: Card }) {
       )}
       <button onPointerDown={(e) => e.stopPropagation()} onClick={() => go(c)}>
         <BookOpen size={16} />
-        Open notes <ArrowUpRight size={15} />
+        {c.meta?.inlineScene ? 'Focus script' : 'Open notes'} <ArrowUpRight size={15} />
       </button>
     </div>
   )

@@ -24,6 +24,10 @@ export function resource(link: WebLink): Resource | undefined {
   const canonical = new URL(url)
   for (const key of [...canonical.searchParams.keys()])
     if (/^(?:utm_.*|fbclid|trk|gclid|mc_eid|mc_cid)$/i.test(key)) canonical.searchParams.delete(key)
+  canonical.pathname = canonical.pathname.replace(/%[0-9a-f]{2}/gi, (code) => {
+    const char = String.fromCharCode(parseInt(code.slice(1), 16))
+    return /[a-z0-9_.~()-]/i.test(char) ? char : code.toUpperCase()
+  })
   const key = canonical.href.replace(/\/$/, '')
   const value: Resource = { url, key, format: 'Web' }
   let path = u.pathname
