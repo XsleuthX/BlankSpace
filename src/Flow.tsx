@@ -30,10 +30,11 @@ type Props = {
   update: (f?: Flow) => void
   run: () => void
   result: () => void
+  connect: (step?: boolean) => void
   pick: () => void
   sel: string[]
 }
-export function FlowPanel({ board: b, update, run, result, choose, pick, sel }: Props) {
+export function FlowPanel({ board: b, update, run, result, choose, pick, connect, sel }: Props) {
   const f = b.flow
   const [config, configure] = useState(false)
   useEffect(() => configure(false), [f?.prompt])
@@ -44,9 +45,13 @@ export function FlowPanel({ board: b, update, run, result, choose, pick, sel }: 
           <Workflow size={35} />
           <h2>Build a workflow</h2>
           <p>
-            Describe a sequence in the prompt bar or start with an example. Review the steps before anything
-            runs.
+            Describe a sequence in the prompt bar or start with an example. Review the steps before
+            anything runs.
           </p>
+          <button onClick={() => connect()}>
+            <FileInput />
+            Connect Transcriber
+          </button>
           {examples.map((s) => (
             <button key={s} onClick={() => choose(s)}>
               <GitBranch />
@@ -65,7 +70,11 @@ export function FlowPanel({ board: b, update, run, result, choose, pick, sel }: 
     input: [
       FileInput,
       f.input ? 'Import ' + outputName[f.input] : 'Read ' + (f.inputIds.length ? 'selection' : 'board'),
-      f.input ? 'Choose a project JSON file' : scope(b, f).length + ' cards',
+      f.input === 'transcriber'
+        ? 'Connect or use JSON'
+        : f.input
+          ? 'Choose a project JSON file'
+          : scope(b, f).length + ' cards',
     ],
     analyze: [Sparkles, 'AI plan', 'Check imported text'],
     filter: [ListFilter, 'Filter cards', plan.filters.join(', ')],
@@ -100,7 +109,9 @@ export function FlowPanel({ board: b, update, run, result, choose, pick, sel }: 
               onClick={() => {
                 if (
                   !index ||
-                  confirm('Restart from the first step? Previously created cards will stay on your board.')
+                  confirm(
+                    'Restart from the first step? Previously created cards will stay on your board.',
+                  )
                 )
                   reset(f)
               }}
@@ -140,13 +151,16 @@ export function FlowPanel({ board: b, update, run, result, choose, pick, sel }: 
                   {(sel.length > 0 || f.inputIds.length > 0) && (
                     <option value="selected">Selected cards</option>
                   )}
-                  <option value="transcriber">Transcriber JSON</option>
+                  <option value="transcriber">Transcriber · live or JSON</option>
                   <option value="firstcut">First Cut JSON</option>
                 </select>
               </label>
               <label>
                 Result
-                <select value={plan.view} onChange={(e) => edit({ view: e.target.value as Plan['view'] })}>
+                <select
+                  value={plan.view}
+                  onChange={(e) => edit({ view: e.target.value as Plan['view'] })}
+                >
                   {(['canvas', 'table', 'mood', 'map'] as const).map((k) => (
                     <option key={k} value={k}>
                       {viewName[k]}
@@ -159,7 +173,9 @@ export function FlowPanel({ board: b, update, run, result, choose, pick, sel }: 
               <input
                 type="checkbox"
                 checked={!!f.analyze}
-                onChange={(e) => reset({ ...f, analyze: e.target.checked, plan: { ...plan, notes: [] } })}
+                onChange={(e) =>
+                  reset({ ...f, analyze: e.target.checked, plan: { ...plan, notes: [] } })
+                }
               />
               Ask the configured AI after reading cards
             </label>
@@ -193,7 +209,10 @@ export function FlowPanel({ board: b, update, run, result, choose, pick, sel }: 
           {keys.map((k, i) => {
             const [Icon, title, desc] = names[k]
             return (
-              <div className={'step ' + (i === index ? 'current' : i < index ? 'passed' : '')} key={k + i}>
+              <div
+                className={'step ' + (i === index ? 'current' : i < index ? 'passed' : '')}
+                key={k + i}
+              >
                 <span className="port" />
                 <div>
                   <Icon size={19} />
@@ -228,7 +247,9 @@ export function FlowPanel({ board: b, update, run, result, choose, pick, sel }: 
               {done
                 ? 'Review the result, or configure a new run.'
                 : current === 'input' && f.input
-                  ? 'The project will be added to this board. Your original file stays unchanged.'
+                  ? f.input === 'transcriber'
+                    ? 'Select timecoded quotes from an open project or choose a JSON file.'
+                    : 'The project will be added to this board. Your original file stays unchanged.'
                   : current === 'analyze'
                     ? 'Check the included cards. AI can propose notes, a layout and downloads. You will review the text before sending it.'
                     : current === 'review'
@@ -249,8 +270,17 @@ export function FlowPanel({ board: b, update, run, result, choose, pick, sel }: 
                 View result
               </button>
             )}
+            {current === 'input' && f.input === 'transcriber' && (
+              <button className="primary" onClick={() => connect(true)}>
+                <FileInput />
+                Connect Transcriber
+              </button>
+            )}
             {!done && (
-              <button className="primary" onClick={f.input && current === 'input' ? pick : run}>
+              <button
+                className={current === 'input' && f.input === 'transcriber' ? 'control' : 'primary'}
+                onClick={f.input && current === 'input' ? pick : run}
+              >
                 {current === 'review' ? <FileCheck2 /> : <Play />}
                 {current === 'analyze'
                   ? 'Review AI input'

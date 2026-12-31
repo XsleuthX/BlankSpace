@@ -1,4 +1,4 @@
-# BlankSpace 2.4 · Live collaboration pilot
+# BlankSpace 2.5 · Linked Transcriber quotes
 
 [Open BlankSpace on Render](https://blankspace-studio.onrender.com/)
 
@@ -6,9 +6,13 @@ BlankSpace is a local-first research canvas for video teams. Arrange interviews,
 
 **First visit?** Choose **+ → Newsroom demo** to open a separate board with all 17 card types. Try the [17-card field test](USABILITY.md) to follow a story from source material to an edit.
 
+## Connect an interview
+
+Open your project in [Transcriber](https://transcriberv2.onrender.com/) in the same browser profile. In BlankSpace choose **Import → Connect Transcriber**. Pick a recording, select cues and review the changes. You can also start from **Workflow**. Open the inspector on a linked quote to jump back to the cue or refresh the linked quotes on this page.
+
 ## Edit a page together
 
-On Render, choose **Share → Start live session** and send a trusted teammate the editor link. Host changes save locally. Guests can export a copy. The free service keeps rooms in memory. Leave the host tab open and end the session when finished. Uploaded files stay on their original device. See [session limits, access and privacy](LIVE.md) and the [proposed Transcriber bridge](TRANSCRIBER-BRIDGE.md).
+On Render, choose **Share → Start live session** and send a trusted teammate the editor link. Host changes save locally. Guests can export a copy. The free service keeps rooms in memory. Leave the host tab open and end the session when finished. Uploaded files stay on their original device. See [session limits, access and privacy](LIVE.md) and the [Transcriber connection](TRANSCRIBER-BRIDGE.md).
 
 ## Try the new controls
 
@@ -124,7 +128,7 @@ Open **+ → Timeline demo** to create a separate board. Drag the **Interview** 
 4. Choose **Back to workflow → Approve → Review export**. Reorder or exclude shots, then choose **Download JSON**. Save your current First Cut project before loading the new file. First Cut gets an idle storyboard draft. Image generation stays off.
 5. Try the First Cut demo in **Mood board**. Choose **All** to include both scenes and all four shots, including any missing visuals. Open **Mind map** to see the scene branches. Use **Export → Transcriber** to create a new Story draft.
 
-You can also start with a file input using “Import Transcriber, show only quotes in a table, export to First Cut”. Pick a JSON file when the first step requests it. During an import step the imported cards are added to the open board. To avoid mixing projects, begin with a blank page. Step changes can be undone within this session.
+You can also start with a file input using “Import Transcriber, show only quotes in a table, export to First Cut”. At the input step choose **Connect Transcriber** or select a JSON file. During an import step the imported cards are added to the open board. To avoid mixing projects, begin with a blank page. Step changes can be undone within this session.
 
 ## Ask the AI assistant
 
@@ -156,7 +160,7 @@ Open the assistant at the bottom and choose **Research** for a conversation abou
 
 **Save a backup with Export → BlankSpace project.** This saves one project. Folder structure, the template library and conversation history are local. To transfer a template, make a project from it, export the project and save it as a template after import. IndexedDB is local to a browser profile and origin. Hosted, file and localhost copies have different storage. Switching devices, clearing site data or changing ports requires a backup to transfer work. Use one editing tab per board. Large media can exhaust browser storage or memory when exporting JSON. If a save warning appears, export before closing. Displaying remote images, playing linked recordings and opening external documents can contact their hosts.
 
-First Cut and Transcriber exchange project files with BlankSpace. Back up your work and open the export as a new project in the receiving app. Automatic updates to source apps and remote job execution are outside this release.
+First Cut and Transcriber accept file exports. Transcriber also provides direct, read-only input. Back up your work and open the export as a new project in the receiving app. Automatic updates to source apps and remote job execution are outside this release.
 
 ## Code layout
 

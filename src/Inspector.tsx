@@ -1,3 +1,4 @@
+import { linked } from './bridge'
 import { OptionsTarget } from './OtherOptions'
 import { useState, useEffect } from 'react'
 import { linkFields, isMedia, borrowedMedia } from './capture'
@@ -84,7 +85,10 @@ function Assets({
   const options = canReuse
     ? b.cards.filter(
         (n) =>
-          n.id !== c.id && ['video', 'audio'].includes(n.kind) && n.mediaType && (n.assetId || web(n.url)),
+          n.id !== c.id &&
+          ['video', 'audio'].includes(n.kind) &&
+          n.mediaType &&
+          (n.assetId || web(n.url)),
       )
     : []
   return (
@@ -134,7 +138,9 @@ function Assets({
             }}
           >
             <option value="">
-              {options.some((n) => n.id === c.meta?.sourceId) ? 'Detach recording' : 'Choose a recording…'}
+              {options.some((n) => n.id === c.meta?.sourceId)
+                ? 'Detach recording'
+                : 'Choose a recording…'}
             </option>
             {options.map((n) => (
               <option value={n.id} key={n.id}>
@@ -246,7 +252,9 @@ export function Inspector({
           </button>
         )}
         {isFrame(c) && c.locked && (
-          <small>This frame and all nested cards are locked in place. Unlock the frame to move them.</small>
+          <small>
+            This frame and all nested cards are locked in place. Unlock the frame to move them.
+          </small>
         )}
         {c.mediaType && (
           <button className="mediaBar" onClick={open}>
@@ -264,6 +272,17 @@ export function Inspector({
           <p className="time">
             {String(meta.assetName || 'Source')} · {time(c)}
           </p>
+        )}
+        {linked(c) && (
+          <div className="readerButtons">
+            <button className="control" onClick={() => action('Open in Transcriber', c.id)}>
+              <ExternalLink size={15} />
+              Open in Transcriber
+            </button>
+            <button className="control" onClick={() => action('Refresh quotes', c.id)}>
+              Refresh linked quotes
+            </button>
+          </div>
         )}
         <fieldset disabled={c.locked}>
           {primaryURL && <Address c={c} change={change} />}
@@ -294,6 +313,17 @@ export function Inspector({
         <details className="cardOptions" key={c.kind}>
           <summary>Other Options</summary>
           <div>
+            {linked(c) && (
+              <div className="readerButtons">
+                <button className="control" onClick={() => action('Open in Transcriber', c.id)}>
+                  <ExternalLink size={15} />
+                  Open in Transcriber
+                </button>
+                <button className="control" onClick={() => action('Refresh quotes', c.id)}>
+                  Refresh linked quotes
+                </button>
+              </div>
+            )}
             <fieldset disabled={c.locked}>
               <div className="nf-fields" ref={mount} />
               {['source', 'reference'].includes(c.kind) && <ReadSource c={c} change={change} />}

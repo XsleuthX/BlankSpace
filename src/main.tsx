@@ -1,3 +1,5 @@
+import { BridgePanel, type Reader } from './BridgePanel'
+import { applySelection, requestFor } from './bridge'
 import { LivePanel, LiveButton } from './LivePanel'
 import { Room, invite, type RoomInfo } from './room'
 import { researchBoard } from './researchBoard'
@@ -178,6 +180,7 @@ const tabs = [
   ['flow', Workflow],
 ] as const
 type Modal =
+  | 'reader'
   | 'import'
   | 'export'
   | 'boards'
@@ -222,6 +225,15 @@ function App() {
     history = useRef<Board[]>([]),
     future = useRef<Board[]>([]),
     coalesce = useRef({ time: 0, key: '' })
+  const [reader, setReader] = useState<Reader>()
+  function connectReader(step = false, c?: Card, mode: 'jump' | 'refresh' = 'refresh') {
+    try {
+      setReader({ step, page: board.id, request: c ? requestFor(board, c, mode) : { mode: 'read' } })
+      show('reader')
+    } catch (e) {
+      fail(e)
+    }
+  }
   const [guest] = useState(() => !!invite(location.hash))
   const [sharing, setSharing] = useState(guest)
   const [session, showSession] = useState<RoomInfo>()
@@ -508,7 +520,8 @@ function App() {
     live.current = lib
     setLibrary(lib)
   }
-  const reading = (id: string) => (id === bref.current.id ? Promise.resolve(bref.current) : readBoard(id))
+  const reading = (id: string) =>
+    id === bref.current.id ? Promise.resolve(bref.current) : readBoard(id)
   async function transact(a: WorkspaceAction, settings?: Package['pages']) {
     if (room.current) throw Error('Leave the live session before changing projects or pages.')
     if (mutating.current) throw Error('Wait for the previous change to finish.')
@@ -770,9 +783,16 @@ function App() {
                 ? { w: 710, h: 330 }
                 : isMedia(kind)
                   ? sizeFor(kind)
-                  : ['quote', 'clip', 'story', 'question', 'claim', 'reference', 'shot', 'source'].includes(
-                        kind,
-                      )
+                  : [
+                        'quote',
+                        'clip',
+                        'story',
+                        'question',
+                        'claim',
+                        'reference',
+                        'shot',
+                        'source',
+                      ].includes(kind)
                     ? { w: 300, h: 218 }
                     : {}),
       ...props,
@@ -817,7 +837,14 @@ function App() {
     switchView(inCollection && !isFrame(n) ? view : view === 'map' && !isFrame(n) ? 'map' : 'canvas')
     select([n.id])
     if (!quick) edit(n.id)
-    if (view === 'map' || repositioned || parent || !activeView || kind === 'timeline' || kind === 'group')
+    if (
+      view === 'map' ||
+      repositioned ||
+      parent ||
+      !activeView ||
+      kind === 'timeline' ||
+      kind === 'group'
+    )
       focusCards(parent ? [parent, n.id] : [n.id])
   }
   function remove(ids = picked) {
@@ -847,7 +874,9 @@ function App() {
       ),
       edges: board.edges.concat(part.edges),
     })
-    select((view === 'canvas' ? storyboardView(part.cards, part.edges).cards : part.cards).map((c) => c.id))
+    select(
+      (view === 'canvas' ? storyboardView(part.cards, part.edges).cards : part.cards).map((c) => c.id),
+    )
     edit('')
     setFocus(null)
   }
@@ -1011,6 +1040,11 @@ function App() {
     })
   }
   function action(k: string, id: string) {
+    if (k === 'Refresh quotes' || k === 'Open in Transcriber') {
+      const c = index.get(id)
+      if (c) connectReader(false, c, k === 'Refresh quotes' ? 'refresh' : 'jump')
+      return
+    }
     if (k === 'Style') {
       select([id])
       goModal('appearance')
@@ -1242,7 +1276,8 @@ function App() {
         if (!current || current.locked || current.kind !== target?.kind)
           throw Error('The original card changed. Please choose it again.')
         const fields = attachedFields(current, items[0])
-        if (current.kind === 'shot') fields.meta = { ...fields.meta, duration: current.meta?.duration || 5 }
+        if (current.kind === 'shot')
+          fields.meta = { ...fields.meta, duration: current.meta?.duration || 5 }
         change(targetId, fields)
       } else {
         if (position) for (const item of items) item.groupId = dropTarget(b.cards, item, new Set())
@@ -1516,12 +1551,14 @@ function App() {
         e.preventDefault()
         lightbox(
           playlist[
-            (playlist.indexOf(media) + (e.key === 'ArrowLeft' ? -1 : 1) + playlist.length) % playlist.length
+            (playlist.indexOf(media) + (e.key === 'ArrowLeft' ? -1 : 1) + playlist.length) %
+              playlist.length
           ],
         )
         return
       }
-      if (modal || e.isComposing || /INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement).tagName)) return
+      if (modal || e.isComposing || /INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement).tagName))
+        return
       const mod = e.ctrlKey || e.metaKey,
         k = e.key.toLowerCase()
       if (mod && k === 'g') {
@@ -1803,6 +1840,7 @@ function App() {
             update={(flow) => commit({ ...board, flow })}
             run={run}
             result={() => switchView(board.flow!.plan.view, board.flow!.ids)}
+            connect={connectReader}
             pick={() => picker('step')}
             sel={picked}
           />
@@ -2010,6 +2048,7 @@ function App() {
                     pages: 'Pages',
                     newPage: 'New page',
                     appearance: 'Card style',
+                    reader: 'Transcriber',
                     import: 'Import project',
                     export: 'Export',
                     settings: 'Workspace settings',
@@ -2030,8 +2069,55 @@ function App() {
               </button>
             </div>
             <div className="dialogBody">
+              {modal === 'reader' && reader && (
+                <BridgePanel
+                  reader={reader}
+                  board={board}
+                  shared={!!room.current}
+                  close={() => show(null)}
+                  apply={(s, ids, timeline) => {
+                    try {
+                      if (reader.page !== board.id || bref.current !== board)
+                        throw Error('Page changed. Check the selection again.')
+                      if (room.current && room.current.info.state !== 'Live')
+                        throw Error('Reconnect to the live page first.')
+                      const r = applySelection(board, s, reader.request, ids, timeline)
+                      if (reader.step) {
+                        if (board.flow?.input !== 'transcriber' || board.flow.step !== 0)
+                          throw Error('Reopen the workflow and check its input.')
+                        commit(advance(r.next, r.quotes))
+                        clearUI()
+                        switchView('flow')
+                      } else {
+                        if (r.updated || r.extra.length) commit(r.next)
+                        clearUI()
+                        if (reader.request.mode === 'read') {
+                          switchView('canvas')
+                          const target = [...new Set([...r.quotes, ...r.extra].map((c) => c.id))]
+                          focusCards(target)
+                          select(target)
+                        }
+                      }
+                      toast(
+                        r.added +
+                          ' added · ' +
+                          r.updated +
+                          ' refreshed · ' +
+                          (r.quotes.length - r.added - r.updated) +
+                          ' linked',
+                      )
+                    } catch (e) {
+                      fail(e)
+                    }
+                  }}
+                />
+              )}
               {modal === 'appearance' && (
-                <Appearance cards={chosen} close={() => show(null)} apply={(changes) => patch(changes)} />
+                <Appearance
+                  cards={chosen}
+                  close={() => show(null)}
+                  apply={(changes) => patch(changes)}
+                />
               )}
               {(modal === 'pages' || modal === 'newPage') && (
                 <Pages
@@ -2049,8 +2135,8 @@ function App() {
               {modal === 'clear' && (
                 <>
                   <p>
-                    Remove every card, connection and workflow from “{board.title}”? You can undo this while
-                    the page stays open.
+                    Remove every card, connection and workflow from “{board.title}”? You can undo this
+                    while the page stays open.
                   </p>
                   <div className="end">
                     <button onClick={() => show(null)}>Cancel</button>
@@ -2076,7 +2162,8 @@ function App() {
                   <button className="option" onClick={() => switchBoard(newsroom())}>
                     <LayoutGrid />
                     <span>
-                      Newsroom demo<small>Explore all 17 card types, play a video and check a claim</small>
+                      Newsroom demo
+                      <small>Explore all 17 card types, play a video and check a claim</small>
                     </span>
                     <Plus />
                   </button>
@@ -2090,7 +2177,8 @@ function App() {
                   <button className="option" onClick={() => switchBoard(timelineDemo())}>
                     <Layers />
                     <span>
-                      Night shift<small>Explore a media timeline with linked notes and grouped shots</small>
+                      Night shift
+                      <small>Explore a media timeline with linked notes and grouped shots</small>
                     </span>
                     <Plus />
                   </button>
@@ -2141,6 +2229,9 @@ function App() {
               )}
               {modal === 'import' && !parsed && !bundle && (
                 <>
+                  <button className="primary" onClick={() => connectReader()}>
+                    Connect Transcriber
+                  </button>
                   <button className="dropzone" onClick={() => picker('json')}>
                     <FileUp size={32} />
                     <b>Choose a project JSON file</b>
@@ -2255,8 +2346,8 @@ function App() {
                     <span>
                       BlankSpace project
                       <small>
-                        All {project.pages.length} {project.pages.length === 1 ? 'page' : 'pages'}, layouts,
-                        workflows and local media
+                        All {project.pages.length} {project.pages.length === 1 ? 'page' : 'pages'},
+                        layouts, workflows and local media
                       </small>
                     </span>
                     <Download />
@@ -2264,7 +2355,8 @@ function App() {
                   <button className="option" disabled={fileBusy} onClick={() => finishExport('project')}>
                     <FileJson />
                     <span>
-                      Current page only<small>BlankSpace V2 file with cards, connections and media</small>
+                      Current page only
+                      <small>BlankSpace V2 file with cards, connections and media</small>
                     </span>
                     <Download />
                   </button>
@@ -2345,8 +2437,8 @@ function App() {
                     ))}
                     {handoffCards.length > 300 && (
                       <p>
-                        Preview shows 300 cards. All {handoffCards.length} are included. Use the Table view
-                        to narrow the selection.
+                        Preview shows 300 cards. All {handoffCards.length} are included. Use the Table
+                        view to narrow the selection.
                       </p>
                     )}
                   </div>
@@ -2508,7 +2600,7 @@ function App() {
                     <ChevronRight />
                   </button>
                   <small>
-                    BlankSpace 2.4.0 · {status}. Download a project backup before changing browsers or
+                    BlankSpace 2.5.0 · {status}. Download a project backup before changing browsers or
                     clearing site data.
                   </small>
                 </>
@@ -2516,9 +2608,9 @@ function App() {
               {(modal === 'confirmAI' || modal === 'analyze') && (
                 <>
                   <p>
-                    The selected model will receive your prompt and the IDs, types, text, translations and
-                    editorial fields of {context.length} included cards. Long fields will be truncated.
-                    Media files and unselected cards stay here.
+                    The selected model will receive your prompt and the IDs, types, text, translations
+                    and editorial fields of {context.length} included cards. Long fields will be
+                    truncated. Media files and unselected cards stay here.
                   </p>
                   <details>
                     <summary>Review prompt and text</summary>
@@ -2532,12 +2624,13 @@ function App() {
                   </details>
                   {context.length > 100 && (
                     <p>
-                      Use a narrower filter or select up to 100 cards in Table and start a workflow on the
-                      selection.
+                      Use a narrower filter or select up to 100 cards in Table and start a workflow on
+                      the selection.
                     </p>
                   )}
                   <p>
-                    Only send material approved for this provider. Check factual claims before using them.
+                    Only send material approved for this provider. Check factual claims before using
+                    them.
                   </p>
                   <div className="end">
                     <button onClick={() => show(null)}>Cancel</button>

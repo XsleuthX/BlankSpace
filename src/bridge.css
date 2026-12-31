@@ -1,0 +1,66 @@
+.readerRows {
+  display: grid;
+  gap: 8px;
+  max-height: 42dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.readerRows label,
+.readerCheck,
+.readerActions,
+.readerButtons {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.readerRows label {
+  border-radius: 12px;
+  padding: 13px;
+  border: 1px solid var(--line);
+  align-items: flex-start;
+  flex-wrap: nowrap;
+  line-height: 1.5;
+  cursor: pointer;
+  font-size: 13px;
+}
+.readerRows label:has(:checked) {
+  border-color: var(--accent);
+  background: var(--tint);
+}
+.readerRows span span,
+.readerRows small {
+  display: block;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.readerRows small {
+  color: var(--muted);
+  margin: 6px 0;
+}
+.readerRows b,
+.readerHead b {
+  color: var(--accent);
+}
+.readerRows input,
+.readerCheck input {
+  width: 17px;
+  height: 17px;
+  flex: none;
+  accent-color: var(--accent);
+}
+.readerActions {
+  justify-content: flex-end;
+}
+.readerButtons .control {
+  font-size: 12px;
+}
+.readerHead {
+  overflow-wrap: anywhere;
+}
+.dialog.reader .dialogBody {
+  gap: 12px;
+}
+.dialog.reader p {
+  margin: 0;
+}

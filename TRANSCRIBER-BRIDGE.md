@@ -1,29 +1,30 @@
-# Proposed direct connection to Transcriber
+# Connect Transcriber to BlankSpace 2.5
 
-This is a design for a future connector. The live page relay does not execute Transcriber commands.
+## Read an interview
 
-## First use case
+1. Open the [Transcriber project](https://transcriberv2.onrender.com/) or your existing shared project link. Save any work before reloading a tab left open from an earlier release. Keep it open and let shared edits finish syncing.
+2. In another tab of the **same browser profile**, open [BlankSpace](https://blankspace-studio.onrender.com/). Select **Import → Connect Transcriber**. Allow the selection window. Sign in on Transcriber if prompted.
+3. Pick a project, recording and subtitle track. The picker lists open tabs only. Search by speaker or phrase, mark up to 100 cues and send the selection. Use **Refresh list** if you opened the project after the picker.
+4. Review the text, times and proposed changes in BlankSpace. Uncheck unwanted lines. Optionally create a timeline. Apply the selection to the current page. Adding to a live page makes these copies available to its editors.
+5. Double-click a quote and select **Open in Transcriber**. Confirm the recording to navigate to that cue. Some browsers keep the source tab in the background. Switch to that tab if needed. Playback still requires accessible media.
+6. For corrections, commit the edit in Transcriber first. Use **Refresh linked quotes** on a quote in BlankSpace. Confirm the source and review the changes. Up to 100 distinct linked cues from this page and track are included per request, prioritising the selected quote. Use a quote outside the first batch to refresh a later cue.
 
-A producer opens Workflow and selects **Connect Transcriber**. A Transcriber window opens on its own origin. After sign-in, the producer chooses a shared project and a subset of clips or a transcript track. The consent screen lists the excerpt count, data being shared and receiving BlankSpace origin. Returning to the graph, the producer runs **Read excerpts → Select quotes → Build timeline → Draft Scene**. Each quote retains the source project, asset, cue IDs, language, source revision, speaker and in/out times. **Open source** seeks to the original clip in Transcriber.
+## Use it in a workflow
 
-Start with an in-browser bridge. Both windows must stay open for the first version. BlankSpace opens a dedicated connection page from a user click. Verify the exact origin, window identity and single-use random request state in both directions, transfer a MessageChannel and close it on disconnect or navigation. Authenticate and access data only inside Transcriber. No workspace passwords, invitation fragments, API keys, cookies, raw media or arbitrary provider endpoints cross that channel. Restrict messages to a versioned, validated action list. A shared BlankSpace page carries only the resulting cards. It never grants another editor the connection.
+On **Workflow**, choose the example **Import Transcriber, show only quotes in a table, export to First Cut**. Press **Build workflow** and use **Connect Transcriber** at the input step. Choose excerpts and approve them with **Use … in workflow**. The next steps operate on those quotes, even if the page already holds other material. Review the input before sending anything to a configured AI provider. First Cut export and Transcriber story write-back still use files. The standalone Connect button on an empty Workflow screen opens a direct import.
 
-## Why this fits the current code
+## Refresh rules and limits
 
-The Transcriber server checks the request origin and can require a workspace session. A project read also checks the project invitation and role. Project responses have a revision. The transcription subroute manages an editor lease with acquire, renew and release actions. The separate provider route takes audio data. A lease alone cannot start a job. The browser already knows which assets it can open. Keeping these duties inside Transcriber allows local media and cloud references to use the existing processing path.
+- The source is identified by project, recording, track and cue ID. Repeating an import reuses matching quotes. A changed source offers a preview. Edited quote text, timecodes or speaker, duplicated cards, locks and older shared revisions block replacement. Titles, translations, notes, wires and layout stay in place. The original cue is stored in card metadata for comparison.
+- Missing lines stay on the board. Replacing a transcript can change or reuse cue IDs. Verify the wording and timecode before accepting a change. A removed asset or inaccessible source requires reopening or relinking it. A local project's identity belongs to its browser copy. Reimporting a backup can create a new identity.
+- The optional timeline follows a recording's timecodes. When refreshing, unchanged event details and times on a generated timeline follow their source. User edits to these fields are retained. A new timeline is created each time the option is requested.
+- Each transfer covers one track. The picker skips invalid, empty or ambiguous cues. The limit is 8,000 characters per line and 100,000 per transfer. For entire projects, clips or story rows, use the existing JSON importer.
+- Only approved excerpts, timing, speaker, project and recording names, track, revision and source IDs cross to BlankSpace. The connection grants no project access to other BlankSpace editors. Revocation stops future reads. It cannot remove copies already transferred. Avoid sensitive excerpts on link-shared pages.
+- The connector performs on-demand reads and navigation. It does not start provider jobs, automatically watch projects, send media, or write changes to Transcriber. Close the selection window to cancel.
 
-## Execution contract
+## Implementation and testing
 
-| Proposed action | Owner | Result |
-| --- | --- | --- |
-| Read selected excerpts | Transcriber | A minimal document projection suitable for BlankSpace's existing importTranscriber adapter |
-| Refresh changed excerpts | Both | Match stable project, asset, track and cue IDs. Flag edited or removed source lines for review. Preserve layout and editorial notes. |
-| Transcribe a range | Transcriber | Check edit permission, display provider and range for explicit approval, acquire lease, run current pipeline, save, release lease and return the new revision. |
-| Create a story draft | Transcriber | Preview proposed story rows and source revision. Require editor approval. Save as a separate draft and return a link. |
+The picker runs on Transcriber's origin. Its editor tabs answer discovery, preview and navigation through a same-origin BroadcastChannel. Transcriber checks workspace access and shared invitations before a read and again at send time. The picker rechecks the selection for edits and uses a MessageChannel with an exact opener, origin, protocol and single-use nonce. The original login and invitation remain inside Transcriber. The live-room relay has no access to the connection.
 
-Each request includes a version, request ID and expected source revision. Report queued, running, needs approval, completed, cancelled or failed. Reject unknown actions. Deduplicate paid actions by request ID and persist receipts in Transcriber before offering unattended retries. On an uncertain result, look up the receipt before charging again. On stale source data, show a diff. Never overwrite transcript edits with a stale snapshot.
-
-## Rollout
-
-First ship the read-only connection, refresh and source jump. Test expired invitations, wrong origins, switched accounts, revoke, deleted cues and duplicate clicks. Add approved transcription and draft creation only after those checks. For execution when both tabs are closed, move the job to an authenticated worker with durable storage and scoped grants. Local files still need an online device or a separately approved upload.
+Run npm test and npm run build:pages. For local integration QA, serve docs on http://127.0.0.1:3410 and run the built Transcriber server on http://127.0.0.1:3411 with matching APP_ORIGIN. Use the default fictional interview and a test shared project. Check duplicate imports, source correction, access revocation during preview, workflow scope, and undo. Other deployments need a reviewed pair of allowed origins in both apps.
 

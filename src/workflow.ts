@@ -149,7 +149,7 @@ export function advance(b: Board, source?: Card[]): Board {
   if (step === 'input') {
     const chosen = source || scope(b, f)
     ids = chosen.map((c) => c.id)
-    message = ids.length + ' cards loaded'
+    message = ids.length + (ids.length === 1 ? ' card loaded' : ' cards loaded')
     if (!ids.length && !pl.notes.length) throw Error('Import a project or add cards first.')
   } else if (step === 'filter') {
     ids = cards.filter((c) => included.has(c.id) && pl.filters.includes(c.kind)).map((c) => c.id)
