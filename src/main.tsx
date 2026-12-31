@@ -1,3 +1,5 @@
+import {addPhotos} from './photoResearch'
+import {ResearchJump} from './ResearchCards'
 import {StoryPanel} from './StoryPanel'
 import {storyIntent} from './assembly'
 import { BridgePanel, type Reader } from './BridgePanel'
@@ -1795,6 +1797,7 @@ function App() {
             </button>
           ))}
         </nav>
+        {view==='canvas'&&<ResearchJump cards={stageCards.cards} go={focusCards}/>}
         {activeView ? (
           <PDFJump.Provider value={pdfRequest}>
             <Surface
@@ -1975,6 +1978,12 @@ function App() {
           ) : null}
         </aside>
         <ResearchDock
+          attachPhotos={(q,links)=>{
+            if(bref.current.id!==board.id||live.current.activeProject!==project.id)throw Error('Reopen this page before adding images.')
+            const result=addPhotos(bref.current,q,links,chosen[0]?.id)
+            commit(result.board)
+            expand(false);switchView('canvas');focusCards([result.id])
+          }}
           assembly={startAssembly}
           key={project.id}
           project={project}
@@ -1984,6 +1993,7 @@ function App() {
             if (live.current.activeProject !== project.id || bref.current.id !== board.id)
               throw Error('The page changed. Use Build board on the saved reply.')
             const seed = researchBoard(turn)
+            expand(false)
             await transact({ type: 'newPage', name: seed.title, view: 'canvas', seed })
             toast(
               'Created a research page with ' +
@@ -2614,7 +2624,7 @@ function App() {
                     <ChevronRight />
                   </button>
                   <small>
-                    BlankSpace 2.7.0 · {status}. Download a project backup before changing browsers or
+                    BlankSpace 2.8.0 · {status}. Download a project backup before changing browsers or
                     clearing site data.
                   </small>
                 </>

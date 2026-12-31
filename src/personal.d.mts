@@ -18,7 +18,14 @@ export function readAnswer(id: string, data: unknown): string
 export function planRequest(config: Personal, input: { prompt: string; context: Reviewed[] }): Wire
 
 export function instructions(allowDraft: boolean): string
-export type WebLink = { url: string; title: string }
+export type WebLink = {
+  url: string
+  title: string
+  preview?: string
+  credit?: string
+  licence?: string
+  licenceURL?: string
+}
 export type Research = { web: boolean; board: boolean; visuals: { label: string; data: string }[] }
 export type ResearchInput = ChatInput & { research: Research }
 export type ResearchAnswer = { answer: string; links: WebLink[] }

@@ -1,10 +1,22 @@
-# BlankSpace 2.7 · Story and research revisions
+# BlankSpace 2.8 · Research boards
 
 [Open BlankSpace on Render](https://blankspace-studio.onrender.com/)
 
 BlankSpace is a local-first research canvas for video teams. Arrange interviews, questions, sources and visual references on one board. Switch between Canvas, Mind map, Table, Mood board and Workflow to work with the same cards.
 
 **First visit?** Choose **+ → Newsroom demo** to open a separate board with all 17 card types. Try the [17-card field test](USABILITY.md) to follow a story from source material to an edit.
+
+## Research a topic
+
+Open **Research → Try Bishan Park board** to explore a curated example on a new page without making a paid request. Use **Topics** to focus on a group, finding or source. The brief summarises what came in with the original result. Move or collapse a group by its header.
+
+1. Connect OpenAI in Settings. In a new chat, **Research a topic** starts with no cards, memory or attached images. In any conversation, **Build board** enables **Web** with OpenAI. Check the card scope, memory and snapshots before sending.
+2. Give the place, question, time period and kinds of evidence you need. For example, “How does Bishan–Ang Mo Kio Park handle stormwater? Compare PUB’s design claims with independent measurements. Find a report, a photo and historical footage. List the questions we still need to ask.”
+3. Optionally select **PDF**, **Image** or **YouTube**. Each missing format allows one extra OpenAI request using only the brief and search instructions, up to four requests total. Web tools and model usage can incur charges. Check the review screen. Cancel stops further searches. Earlier requests may still be billed.
+4. Follow each finding’s wire to its cited source. Repeated links share a card. Only provider citations create web source cards. A file extension or citation alone cannot establish relevance, accuracy, availability or permission. Mark a source **Useful**, **Off topic** or **Disputed** as you check it. For PDF review status, edit the card.
+5. **Find images** searches Openverse by public keywords without a model key. Choose up to eight photographs to attach in a group on the current page. Select a card first to link the group to it. Review original files, credits and licence conditions before use.
+
+Media stays linked. Some thumbnail requests go to Wikimedia, Openverse and YouTube when the page is viewed. Click to load a remote PDF or YouTube player. If the host restricts previews, use the original link. Review the video itself before quoting it. The app does not automatically watch videos, download a document collection or check reuse rights.
 
 ## Refine a saved Story
 
@@ -38,7 +50,7 @@ On Render, choose **Share → Start live session** and send a trusted teammate t
 - **Move a selection.** Shift-click the cards or Shift-drag a box, then drag any selected card by its title. Locked members stay put. Right-click a card, a selection or an empty spot for actions that apply there. Right-click an empty spot in Mind map to reset manual placement.
 - **Edit in place.** Open a card and start with the fields at the top. Expand **Other Options** for specialist fields. On a video, drag the thin track to seek. Click the chevron by the speaker to open the vertical volume slider. Some devices require their hardware volume controls.
 - **Plan a Scene.** Add a Scene and choose **Add shot**. Click the frame to attach media and the caption to edit the shot. Drag the numbered grip or use the arrows to reorder. The header totals the durations. Choose **Other Options → Scene** on a shot to move it. Existing shots with a Scene parent appear inside it on Canvas. Standalone shots remain accessible. Table, asset views and First Cut export retain individual shot records.
-- **Build a research board.** In Research, choose OpenAI and enable **Web** for current sources. **Visuals** adds up to three chosen snapshots. Select **Build board** and review the request before sending. The resulting new page connects your question to draft findings and cited sources. Start with a public topic and check the originals before publishing.
+- **Build a research board.** In Research, choose OpenAI and enable **Web** for current sources. **Attach visuals** adds up to three chosen snapshots. Select **Build board** and review the request before sending. The resulting new page connects your question to draft findings and cited sources. Start with a public topic and check the originals before publishing.
 
 ## Open BlankSpace
 

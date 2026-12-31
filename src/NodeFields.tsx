@@ -676,6 +676,7 @@ export function NodeFields(props: Props) {
             {body(
               c.meta?.palette ? 'Palette colours' : c.kind === 'reference' ? 'Reference notes' : 'Excerpt',
             )}
+            {c.kind==='pdf' && !!c.meta?.researchSource && select('Source review','verification',['Unchecked','Reviewing','Useful','Disputed','Off topic'],'Unchecked')}
             {!!c.meta?.palette && <Palette {...props} />}
             <Other>
               {input('Author or creator', 'creator')}

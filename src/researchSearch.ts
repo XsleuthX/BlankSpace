@@ -1,0 +1,133 @@
+import { requestResearch } from './ai'
+import { resource, coverage } from './researchSources'
+import type { ResearchAnswer, ResearchInput } from './personal.mjs'
+export const formats = ['PDF', 'Image', 'YouTube'] as const
+export type Target = (typeof formats)[number]
+const goals = {
+  PDF: 'Search filetype:pdf for directly relevant original reports, studies or technical papers. Cite the direct publisher PDF, not a portal or search page. Identify the issuer, date and relevant page if available.',
+  Image:
+    'Search site:commons.wikimedia.org/wiki/File: for directly relevant photographic evidence. Cite the actual Commons File: page for a JPG or PNG, not a gallery, map category or article. Identify the creator if available. Do not claim rights clearance.',
+  YouTube:
+    'Search site:youtube.com/watch for relevant individual videos from credible sources. Cite the direct watch page, not a playlist, search or channel. Identify the uploader and publication date when known. Never imply you watched the video.',
+}
+export async function gather(
+  input: ResearchInput,
+  targets: Target[],
+  signal: AbortSignal,
+  progress: (s: string) => void,
+  ask = requestResearch,
+) {
+  signal.throwIfAborted()
+  progress('Researching the brief…')
+  const extra =
+    input.research.web && input.research.board ? formats.filter((k) => targets.includes(k)) : []
+  const goal = extra.length
+    ? '\nSeek direct citations for these formats when relevant: ' + extra.join(', ') + '.'
+    : ''
+  const first = await ask(
+    goal && input.prompt.length + goal.length <= 4000
+      ? { ...input, prompt: input.prompt + goal }
+      : input,
+    signal,
+  )
+  signal.throwIfAborted()
+  const links = [...first.links],
+    issues: string[] = []
+  let answer = first.answer
+  const wanted = new Set(extra)
+  const cited = links.filter((_, i) => answer.includes('[W' + (i + 1) + ']'))
+  if (input.research.web && input.research.board)
+    for (const format of formats) {
+      if (!wanted.has(format) || coverage(cited)[format]) continue
+      if (links.length >= 64 || answer.length >= 23800) {
+        issues.push('Source limit reached.')
+        break
+      }
+      progress('Looking for ' + format + ' sources…')
+      const direction =
+        goals[format] +
+        ' Use the same subject, dates and geography as the user brief below. Return up to two relevant items, one per line, with an inline web citation and a short explanation of its relevance for each. Write in the language of the brief. Skip uncertain matches. Do not output raw links.\n'
+      try {
+        // No private board text, chat history or snapshots go into a follow-up search.
+        if (direction.length + input.prompt.length > 4000) {
+          issues.push('Shorten the brief for extra searches.')
+          break
+        }
+        const res = await ask(
+          {
+            prompt: direction + input.prompt,
+            context: '',
+            history: [],
+            research: { web: true, board: false, visuals: [] },
+          },
+          signal,
+        )
+        signal.throwIfAborted()
+        const seen = new Set(cited.map((l) => resource(l)?.key))
+        const items: string[] = []
+        for (const [i, link] of res.links.entries()) {
+          if (links.length >= 64 || items.length === 2) break
+          const hit = resource(link)
+          if (
+            !hit ||
+            hit.format !== format ||
+            seen.has(hit.key) ||
+            !res.answer.includes('[W' + (i + 1) + ']')
+          )
+            continue
+          const title =
+            link.title
+              .replace(/[\r\n[\]]/g, ' ')
+              .trim()
+              .slice(0, 170) || new URL(link.url).hostname
+          const line = res.answer.split('\n').find((s) => s.includes('[W' + (i + 1) + ']'))
+          const detail = line
+            ?.replace(/!?\[([^\]]*)\]\(https?:\/\/[^)]*\)/gi, '$1')
+            .replace(/https?:\/\/\S+|\[[WVS]\d+\]/gi, '')
+            .replace(/^\s*(?:[-*#]+|\d+[.)])\s*/, '')
+            .trim()
+          const note =
+            '- ' +
+            (detail && detail.length <= 350 && !/\[W/.test(detail) ? detail : title) +
+            ' [W' +
+            (links.length + 1) +
+            ']'
+          if (answer.length + items.join('\n').length + note.length > 23800) break
+          items.push(note)
+          links.push(link)
+          cited.push(link)
+          seen.add(hit.key)
+        }
+        if (items.length) {
+          const zh = /[\u4e00-\u9fff]/.test(input.prompt)
+          answer +=
+            '\n\n## ' +
+            (zh
+              ? { PDF: '报告线索', Image: '图片线索', YouTube: 'YouTube 视频线索' }[format]
+              : {
+                  PDF: 'Reports to check',
+                  Image: 'Photo references',
+                  YouTube: 'YouTube footage to review',
+                }[format]) +
+            '\n' +
+            items.join('\n')
+        } else issues.push('No matching ' + format + ' citation.')
+      } catch (e) {
+        signal.throwIfAborted()
+        const msg = e instanceof Error ? e.message : ''
+        if (/connection changed|cancelled|Connect OpenAI|Remove the API key/i.test(msg)) throw e
+        issues.push(format + ' search incomplete.')
+        if (/request limit|key and access|quota/i.test(msg)) {
+          issues.push('Check API access or quota.')
+          break
+        }
+      }
+    }
+  return { answer, links, issues }
+}
+export function summary(result: Pick<ResearchAnswer, 'links'>) {
+  return Object.entries(coverage(result.links))
+    .filter(([, n]) => n)
+    .map(([kind, n]) => n + ' ' + kind)
+    .join(' · ')
+}

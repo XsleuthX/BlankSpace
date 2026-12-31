@@ -332,13 +332,14 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
       inspector = !small && ids?.length ? el.parentElement?.querySelector('.inspector') : null,
       w = el.clientWidth - (inspector ? inspector.clientWidth + 17 : 0),
       h = el.clientHeight
+    const research = !p.map && all.cards.some(c=>c.meta?.researchTopic)
     const side = small ? 32 : inspector ? 120 : 204,
-      top = p.map ? (small ? 172 : 141) : small ? 113 : 99,
+      top = p.map ? (small ? 172 : 141) : small ? (research ? 152 : 113) : 99,
       bottom = small ? 155 : 119
     let z = list.length
-      ? clip(Math.min((w - side) / a.w, (h - top - bottom) / a.h), small ? 0.27 : 0.11, 1.14)
+      ? clip(Math.min((w - side) / a.w, (h - top - bottom) / a.h), research ? 0.045 : small ? 0.27 : 0.11, 1.14)
       : 1
-    if (!ids?.length && z < (small ? 0.35 : 0.33) && a.h > 2400) {
+    if (!research && !ids?.length && z < (small ? 0.35 : 0.33) && a.h > 2400) {
       z = small ? 0.72 : 0.84
       camera.current = { x: small ? 25 : 115, y: top - a.y * z, z }
     } else

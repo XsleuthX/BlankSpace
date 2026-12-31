@@ -31,8 +31,10 @@ export function wirePath(a: Card, b: Card, e: Edge, map: boolean, r = map ? e.ma
       len = Math.max(35, Math.min(500, Math.abs(d.x ? t.x - s.x : t.y - s.y) / 2))
     return { x: p.x + d.x * len, y: p.y + d.y * len }
   }
-  const p = (!map && e.c1) || ctrl(start, s),
-    q = (!map && e.c2) || ctrl(end, t)
+  // A wire entering the contents of a research frame starts on its inside edge.
+  const inward = !map && a.meta?.researchTopic && b.groupId === a.id && start === end
+  const p = (!map && e.c1) || (inward ? s : ctrl(start, s)),
+    q = (!map && e.c2) || (inward ? t : ctrl(end, t))
   const bend = r?.bend ?? { x: 0, y: 0 }
   const cp = (p: Point) => ({ x: p.x + (bend.x * 4) / 3, y: p.y + (bend.y * 4) / 3 })
   const u = cp(p),

@@ -1,3 +1,4 @@
+import {ResearchRoot,ResearchCard} from "./ResearchCards"
 import { Volume } from './Volume'
 import { PdfReader, type PdfQuote } from './PdfReader'
 import { usePlayback, pdfSource, pdfFile } from './media'
@@ -177,6 +178,9 @@ export const Face = memo(function Face({
   const Icon = icons[c.kind] || NotebookPen,
     visual = c.mediaType === 'image' && (c.url || c.assetId),
     cover = !!c.meta?.cover && !map
+  if(!map&&c.meta?.researchRoot&&c.kind==='note') return <ResearchRoot c={c}/>
+  if(!map&&c.meta?.researchSource&&!c.assetId&&web(c.url)&&(c.kind==='source'||c.kind==='image'||(c.kind==='video'&&!c.mediaType)))
+    return <ResearchCard c={c} key={c.url} open={open} change={change}/>
   if (isAxis(c) && !map) {
     const m = c.meta as any,
       vert = m.direction === 'v'
