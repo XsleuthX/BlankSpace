@@ -1,5 +1,8 @@
-import { scout, suggestMedia, publicTerms } from './mediaScout'
-import { prepareComposition, wantsCanvas } from './composition'
+import { type Job, designBoard } from './designer'
+import { DesignControls, PublicJobs } from './DesignControls'
+import { defaultDesign, type Direction } from './design'
+import { suggestMedia, publicTerms } from './mediaScout'
+
 import { onePage } from './outline'
 import { investigate, initialBudget } from './researchAgent'
 import { AgentLog } from './AgentLog'
@@ -81,6 +84,7 @@ type Props = {
   saveNote: (title: string, body: string) => void
 }
 type Preview = {
+  design: Direction
   targets: Target[]
   keywords: string
   repair: boolean
@@ -150,6 +154,7 @@ export function ResearchDock({
   const [draft, setDraft] = useState(''),
     [scope, changeScope] = useState<Scope>(),
     [memory, remember] = useState(true)
+  const [publicJobs,setJobs]=useState<{jobs:Job[];finish:(j:Job[])=>void}>()
   const [review, preview] = useState<Preview>(),
     [clearing, confirmClear] = useState(false)
   const [error, report] = useState(''),
@@ -406,6 +411,8 @@ export function ResearchDock({
         )
         preview({
           ...suggestMedia(base?.originalQuestion || base?.question || question),
+          design: defaultDesign(),
+          targets: [...new Set<Target>([...extra,...suggestMedia(base?.originalQuestion||base?.question||question).targets,...(/film|visual|mood|fashion|photo|旅行|影片|电影|图片/i.test(question)?['Image' as const]:[])])],
           repair: true,
           agent: continuing ? [...base!.agent!.targets] : undefined,
           brief: continuing
@@ -416,7 +423,7 @@ export function ResearchDock({
             : !base && autoBoard
               ? {
                   ...suggestBrief(question),
-                  ...(available && wantsCanvas(question) ? { layout: 'interactive' } : {}),
+                  ...(available ? { layout: 'interactive', purpose: 'Follow my brief', assets: 'Choose useful evidence and visual references for this assignment' } : {}),
                 }
               : available && base?.composition
                 ? { ...(base.brief || suggestBrief(base.question)), layout: 'interactive' }
@@ -439,6 +446,8 @@ export function ResearchDock({
         })
         return
       }
+      const started=performance.now()
+      let userWait=0
       const outgoing = briefPrompt(
         review.agent && review.refining ? review.refining.follow : review.input.prompt,
         review.brief,
@@ -496,33 +505,26 @@ export function ResearchDock({
         try {
           if (currentAI()?.model !== connectionBefore?.model || currentAI()?.id !== connectionBefore?.id)
             throw Error('The AI connection changed. Try again.')
-          const [layout, resources] = await Promise.allSettled([
-            prepareComposition(
-              turn,
-              (input) => requestChat(input, action.signal, override || undefined),
-              review.repair,
-              action.signal,
-              status,
-            ),
-            scout(turn, review.keywords, searches, ask, action.signal),
-          ])
-          action.signal.throwIfAborted()
-          if (layout.status === 'rejected') throw layout.reason
-          if (
-            resources.status === 'rejected' &&
-            /connection changed|cancelled|Remove the API key/i.test(String(resources.reason))
-          )
-            throw resources.reason
-          const candidate = layout.value,
-            media =
-              resources.status === 'fulfilled'
-                ? resources.value
-                : { assets: [], issues: ['Media search incomplete. Review files manually.'] }
-          return {
-            ...candidate,
-            assets: media.assets,
-            issues: [...(candidate.issues || []), ...media.issues],
-          }
+          const designed = await designBoard(turn, {
+            design:review.design, previous:review.refining?.base.composition,
+            targets:searches, keywords:review.keywords,repair:review.repair,
+            approve: jobs=>new Promise<Job[]>((resolve,reject)=>{
+              const stop=()=>{setJobs(undefined);reject(new Error('Request cancelled'))}
+              if(action.signal.aborted)return stop()
+              action.signal.addEventListener('abort',stop,{once:true})
+              const waiting=performance.now()
+              setJobs({jobs,finish:approved=>{
+                userWait+=performance.now()-waiting
+                action.signal.removeEventListener('abort',stop)
+                setJobs(undefined)
+                resolve(approved)
+              }})
+            })
+          },(input,signal)=>{
+            if(currentAI()?.model!==connectionBefore?.model||currentAI()?.id!==connectionBefore?.id)throw Error('The AI connection changed. Try again.')
+            return ask(input,signal)
+          },action.signal,status)
+          return {...designed, designMs:performance.now()-started-userWait}
         } catch (e) {
           action.signal.throwIfAborted()
           if (e instanceof Error && /connection changed|cancelled|Remove the API key/i.test(e.message))
@@ -622,6 +624,7 @@ export function ResearchDock({
     }
   }
 
+  if(publicJobs)return <PublicJobs {...publicJobs}/>
   if (proposal && expanded && chat && proposal.pageId === board.id) {
     return (
       <section
@@ -970,7 +973,7 @@ export function ResearchDock({
                         </div>
                         {searches.length > 0 && (
                           <div className="rs-caption">
-                            Public search · {review.keywords} · {searches.join(' / ')} · Edit below
+                            Scout after approval · {review.keywords} · {searches.join(' / ')} · Edit below
                           </div>
                         )}
                       </>
@@ -1076,15 +1079,15 @@ export function ResearchDock({
                         </details>
                         {interactive && (
                           <div className="rs-scout">
-                            <strong>Interactive canvas</strong>
-                            <p>One text request arranges the research into editable cards.</p>
+                            <strong>Canvas designer</strong>
+                            <DesignControls d={review.design} vision={visualsReady} set={design=>preview({...review,design,repair:design.mode!=='Quick'})}/>
                             <label>
                               <input
                                 type="checkbox"
                                 checked={review.repair}
-                                onChange={(e) => preview({ ...review, repair: e.target.checked })}
+                                onChange={(e) => preview({ ...review, repair: e.target.checked, design:{...review.design,visual:e.target.checked && review.design.visual} })}
                               />{' '}
-                              Allow one correction if planning checks fail
+                              {review.design.mode==='Director'?'Allow one design review or structural repair':'Allow one correction if planning checks fail'}
                             </label>
                             {review.research.web && (
                               <>
@@ -1110,7 +1113,7 @@ export function ResearchDock({
                                 {!!review.targets.length && (
                                   <>
                                     <label>
-                                      Public media keywords
+                                      Public media topic
                                       <input
                                         type="text"
                                         maxLength={100}
@@ -1121,7 +1124,7 @@ export function ResearchDock({
                                     </label>
                                     <p>
                                       {scouting
-                                        ? 'Only these keywords go to media searches. Photos use Wikimedia and Openverse. Missing video and PDF leads can each use one provider search. Public previews may load from YouTube and Wikimedia. Check rights.'
+                                        ? 'You can edit or skip the proposed searches for each card before they run. Up to five image searches plus one video and one PDF search. Previews can contact third-party hosts.'
                                         : 'Media search off. Use 2–100 public characters without URLs, email or long numbers.'}
                                     </p>
                                   </>

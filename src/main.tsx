@@ -7,6 +7,7 @@ import { applySelection, requestFor } from './bridge'
 import { LivePanel, LiveButton } from './LivePanel'
 import { Room, invite, type RoomInfo } from './room'
 import { storyboardView, moveShot, newShot, withShots } from './storyboard'
+import {saveDesign} from './design'
 import type { MenuState } from './QuickMenu'
 import type { Route } from './wires'
 import type { ViewEdge } from './mapView'
@@ -937,6 +938,7 @@ function App() {
         return undo(true)
       case 'New page':
         return goModal('newPage')
+      case 'Save design reference': return saveDesign(board)
       case 'Manage pages':
         return goModal('pages')
       case 'Clear page':
@@ -2744,7 +2746,7 @@ function App() {
                     <ChevronRight />
                   </button>
                   <small>
-                    BlankSpace 3.9.0 · {status}. Download a project backup before changing browsers or
+                    BlankSpace 4.0.0 · {status}. Download a project backup before changing browsers or
                     clearing site data.
                   </small>
                 </>

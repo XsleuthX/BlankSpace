@@ -4,6 +4,7 @@ import type { ChatInput } from './personal.mjs'
 export type Exchange = {
   assets?: import('./mediaScout').MediaLead[]
   composition?:string
+  designMs?:number
   resultId?:string; parentResult?:string;
   agent?: import("./researchAgent").AgentReport
   brief?: import('./researchBrief').Brief

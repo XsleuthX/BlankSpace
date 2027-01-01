@@ -1000,3 +1000,10 @@
 .rs-scout input[type="checkbox"] { width: 15px; height: 15px; accent-color: #7357d9; }
 .rs-scout input[type="text"] { width: 100%; font-size: 14px; }
 .rs-review .rs-scout p, .planBody .planAssets p { margin: 0; font-size: 12px; line-height: 1.5; }
+.designer {display:grid;gap:10px;min-width:0;margin:7px 0}
+.designer details {border-top:1px solid var(--line);padding:8px 0}
+.designer summary{cursor:pointer;font-weight:600;font-size:13px}
+.designer select,.designer input[type="text"]{width:100%;min-width:0;padding:8px 10px;color:inherit;background:var(--panel,#fff);border:1px solid var(--line);border-radius:8px}
+.designer label{font-size:13px;display:block;margin-block:6px}
+.designer .rs-extra button {font-size:13px}
+.designer .rs-extra button[aria-pressed=true]{background:#6749de;color:white}

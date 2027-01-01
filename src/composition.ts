@@ -1,3 +1,4 @@
+import { compile, isBlueprint } from './blueprint'
 import { card, fresh, uid, kinds, type Card, type Kind } from './model'
 import type { Exchange } from './conversation'
 import { canvasPrefix, type ChatInput } from './personal.mjs'
@@ -68,6 +69,7 @@ export function readComposition(raw: string): Json {
 
 export function composeBoard(turn: Exchange) {
   const p = readComposition(turn.composition || '')
+  if(isBlueprint(p)) return compile(turn,p)
   const issues: string[] = []
   const fallbackTitle = text(turn.question, 74)
   const b = fresh(

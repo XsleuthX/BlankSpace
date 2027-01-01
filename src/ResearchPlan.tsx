@@ -85,6 +85,7 @@ type ReviewProps = {
   pending: boolean
   error: string
 }
+import {DesignPreview} from './DesignControls'
 export function BoardReview({
   plan,
   layout,
@@ -161,6 +162,7 @@ export function BoardReview({
             available.
           </p>
         )}
+        {plan.composed && board?.cards.some(c=>c.meta?.boardLayout) && <DesignPreview board={board} model={plan.designModel} ms={plan.designMs} flags={issues.length}/>}
         <div className="planNumbers">
           {pages.length} {pages.length === 1 ? 'page' : 'pages'} · {total} cards
           {scenes ? ' · ' + scenes + ' timed scenes' : ''}

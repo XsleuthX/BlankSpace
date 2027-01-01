@@ -4,6 +4,7 @@ import { goals, formats, type Target } from './researchSearch'
 import type { WebLink, ResearchAnswer, ResearchInput } from './personal.mjs'
 import type { Exchange } from './conversation'
 export type MediaLead = WebLink & {
+  node?: string
   state: 'Photo loaded' | 'Thumbnail loaded' | 'PDF link' | 'PDF header checked'
 }
 export const publicTerms = (s: string) =>

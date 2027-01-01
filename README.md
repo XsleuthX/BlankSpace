@@ -1,10 +1,27 @@
-# BlankSpace 3.9.0 · Research and visual production
+# BlankSpace 4.0.0 · Research and visual production
 
 [Open BlankSpace on Render](https://blankspace-studio.onrender.com/)
 
 BlankSpace is a local-first research canvas for video teams. Arrange interviews, questions, sources and visual references on one board. Switch between Canvas, Mind map, Table, Mood board and Workflow to work with the same cards.
 
 **First visit?** Choose **+ → Newsroom demo** to open a separate board with all 20 card types. Try the [17-card field test](USABILITY.md) to follow a story from source material to an edit.
+
+## What's new in 4.0
+
+Choose **Research → Tools → Build board**. Describe the outcome in plain language. Review the context, provider and maximum request count before submitting. You can still select the earlier one-page or multi-page research formats in the brief drawer.
+
+- **Quick** aims for a small set of editable cards. **Creative** chooses a concept, layout, native card types and connections. **Director** adds a review of the draft geometry and content. Optional visual review sends the connected model a schematic with titles and text. It does not upload the actual workspace or render remote photos.
+- Use **Creative direction** to choose an editorial style or describe your own. Right-click blank canvas space or use the preview to save a local design reference. Only structural information, relative sizes, colour values and the connection pattern are supplied to the model.
+- BlankSpace builds native cards and connectors from validated instructions. The five layout choices support ordered sequences, compact grids, columns, galleries and collision-checked grid positions. A story can use any number of acts within the section limit. Shot cards stay inside scenes.
+- Media searches are per card. Review and edit public terms or skip retrieval entirely. Empty media cards remain editable cues. A result is a remote lead. A loaded thumbnail does not establish video playback, publication rights or subject identity.
+- Check the draft before saving. Budget and timing checks only cover recognised forms and supplied data. Event hours are checked when opening and closing values are provided. A valid citation marker alone cannot establish truth, consent or access.
+- **Compare runs** in the preview can keep numeric metrics and the model label locally for up to twelve runs. Use the same assignment, scope, web settings and design mode. Timing excludes the pause to approve public media terms. No other model runs automatically.
+
+### Release checks
+
+Run `npm ci --include=dev`, `npm test`, `npm run build:pages` and `npm run build`. The design suite includes generated fixtures for itinerary, investigation, campaign, comparison and history assignments across provider adapters. These tests exercise software behaviour. They do not measure live editorial quality or spend API credits.
+
+
 
 ## What's new in 3.9
 

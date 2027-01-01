@@ -768,6 +768,7 @@ export function researchPlan(
     allLinks: turn.links || [],
     composed: !!composed,
     hasComposition: !!turn.composition,
+    designMs: turn.designMs, designModel: turn.model,
     issues: composed ? [...new Set([...d.issues, ...composed.issues])] : d.issues,
     chapters: d.chapters,
     scenes: composed?.scenes ?? d.timed.length,
