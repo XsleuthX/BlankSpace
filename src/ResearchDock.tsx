@@ -509,6 +509,7 @@ export function ResearchDock({
               }
       if (action.signal.aborted) return
       const { answer, links, issues } = result
+      const checks='checks' in result?result.checks as Exchange['checks']:undefined
       async function arrange(turn: Exchange): Promise<Exchange> {
         if (!interactive || !review?.brief) return turn
         status(searches.length ? 'Arranging cards and checking media…' : 'Arranging editable cards…')
@@ -581,7 +582,7 @@ export function ResearchDock({
                 cards,
                 research.visuals.map((v, i) => '[V' + (i + 1) + '] ' + v.label),
               )
-        const arranged = await arrange({ ...proposed, issues, brief: review.brief || proposed.brief })
+        const arranged = await arrange({ ...proposed, checks, issues, brief: review.brief || proposed.brief })
         action.signal.throwIfAborted()
         propose([...proposals.slice(-4), arranged])
         setDraft('')
@@ -592,6 +593,7 @@ export function ResearchDock({
       const next = appendExchange(
         turns,
         await arrange({
+          checks,
           resultId: uid(),
           question: review.input.prompt,
           brief: review.brief,
@@ -1068,14 +1070,14 @@ export function ResearchDock({
                               )}
                             </div>
                           )}
-                          {review.research.web && !review.agent && (
+                          {review.research.web && !review.agent && !(interactive && review.design.mode==='Director' && review.research.board) && (
                             <label className="rsVerify">
                               <input
                                 type="checkbox"
                                 checked={!!review.verify}
                                 onChange={(e) => preview({ ...review, verify: e.target.checked })}
                               />
-                              Check updates in a second web search
+                              Check key facts with primary sources
                             </label>
                           )}
                           {review.verify && (
@@ -1092,7 +1094,9 @@ export function ResearchDock({
                         {interactive && (
                           <div className="rs-scout">
                             <strong>Canvas designer</strong>
-                            <DesignControls d={review.design} vision={visualsReady} set={design=>preview({...review,design,repair:design.mode!=='Quick'})}/>
+                            <DesignControls d={review.design} vision={visualsReady} set={design=>preview({...review,design,verify:design.mode!==review.design.mode && !review.agent && review.research.web && review.research.board ? design.mode==='Director' : review.verify,repair:design.mode!=='Quick'})}/>
+                            {review.research.web && review.research.board && !review.agent && review.design.mode==='Director' &&
+                             <label><input type="checkbox" checked={!!review.verify} onChange={e=>preview({...review,verify:e.target.checked})}/> Check primary sources before design · up to 1 extra request</label>}
                             <label>
                               <input
                                 type="checkbox"

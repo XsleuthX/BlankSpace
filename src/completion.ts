@@ -37,7 +37,7 @@ export function repairRows(board: Board, selected: Card[]) {
         format,
         label,
         query,
-        page: page ? { ...source(page), url: publisherPage(source(page).url) } : undefined,
+        page: format==='Image'&&page ? { ...source(page), url: publisherPage(source(page).url) } : undefined,
         alternate: format === 'Image' ? shortQueries(query) : [],
       })
     }

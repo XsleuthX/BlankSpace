@@ -5,6 +5,7 @@ export type Exchange = {
   assets?: import('./mediaScout').MediaLead[]
   composition?:string
   designMs?:number
+  checks?:import('./evidence').Finding[]
   resultId?:string; parentResult?:string;
   agent?: import("./researchAgent").AgentReport
   brief?: import('./researchBrief').Brief

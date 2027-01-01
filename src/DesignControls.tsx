@@ -133,6 +133,17 @@ export function SearchDetails({
   row: { format: string; alternate?: string[]; page?: { url: string }; inspect?: boolean }
   change: (patch: Partial<Job>) => void
 }) {
+  if (row.format === 'PDF' && row.page)
+    return (
+      <label>
+        <input
+          type="checkbox"
+          checked={!!row.inspect}
+          onChange={(e) => change({ inspect: e.target.checked })}
+        />{' '}
+        Check PDF header at {row.page.url} · direct public request
+      </label>
+    )
   if (row.format !== 'Image') return null
   return (
     <>
@@ -183,8 +194,8 @@ export function PublicJobs({ jobs, finish }: { jobs: Job[]; finish: (jobs: Job[]
         <div className="planBody">
           <p>
             These phrases came from the draft. Remove private details before searching. Clear any line to skip
-            it. Images use Wikimedia and Openverse with up to two fallback phrases. Video and PDF searches may
-            use your provider. Publisher checks are optional.
+            it. Images use Wikimedia Commons, Wikipedia and Openverse with up to two fallback phrases. Video
+            and PDF searches may use your provider. Publisher checks are optional.
           </p>
           <div className="rs-scout designer">
             {rows.map((r, i) => (
@@ -206,6 +217,21 @@ export function PublicJobs({ jobs, finish }: { jobs: Job[]; finish: (jobs: Job[]
                   />
                   {r.query && !publicTerms(r.query) && <small>Skipped · use a short public topic.</small>}
                 </label>
+                {r.format === 'Image' &&
+                  /dawn|morning|sunrise|night|sunset|dusk|evening|sáng|bình minh|早晨|đêm|夜/i.test(
+                    r.query,
+                  ) && (
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={!!r.contextual}
+                        onChange={(e) =>
+                          update(rows.map((v) => (v === r ? { ...r, contextual: e.target.checked } : v)))
+                        }
+                      />
+                      Allow a separate reference if the time of day is unknown
+                    </label>
+                  )}
                 <SearchDetails
                   row={r}
                   change={(patch) => update(rows.map((v) => (v === r ? { ...r, ...patch } : v)))}

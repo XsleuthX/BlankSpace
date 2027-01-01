@@ -85,7 +85,7 @@ type ReviewProps = {
   pending: boolean
   error: string
 }
-import {DesignPreview} from './DesignControls'
+import { DesignPreview } from './DesignControls'
 export function BoardReview({
   plan,
   layout,
@@ -101,7 +101,10 @@ export function BoardReview({
   const [dest, to] = useState<'new' | 'append' | 'replace'>(revision && revision > 1 ? 'new' : 'append')
   const [name, setName] = useState(defaultName)
   const [selected, pick] = useState(0)
-  const { pages, scenes, links, issues } = plan
+  const { pages, scenes, links, issues, blockers } = plan
+  const [ack, setAck] = useState('')
+  const gate = JSON.stringify([blockers, plan.pages[0]?.id, dest])
+  const incomplete = blockers.length > 0
   const board = pages[selected]
   const total = pages.reduce((n, b) => n + b.cards.length, 0)
   return (
@@ -114,6 +117,47 @@ export function BoardReview({
         </button>
       </header>
       <div className="planBody">
+        {incomplete && (
+          <div className="qualityGate" role="alert">
+            <strong>Draft needs review · {blockers.length}</strong>
+            <p>Refine the result or keep an incomplete working copy.</p>
+            {blockers.slice(0, 3).map((x) => (
+              <p key={x}>{x}</p>
+            ))}
+            {blockers.length > 3 && (
+              <details>
+                <summary>All remaining checks</summary>
+                {blockers.slice(3).map((x) => (
+                  <p key={x}>{x}</p>
+                ))}
+              </details>
+            )}
+            <label>
+              <input
+                type="checkbox"
+                checked={ack === gate}
+                onChange={(e) => setAck(e.target.checked ? gate : '')}
+              />{' '}
+              I’ll resolve these issues in the draft
+            </label>
+          </div>
+        )}
+        {!!plan.checks?.length && (
+          <details className="planAssets">
+            <summary>Primary source review · {plan.checks.length}</summary>
+            <p>Model assessment. Check the publisher and dates before use.</p>
+            {plan.checks.map((c, i) => (
+              <div key={i}>
+                <b>{c.status}</b> · {c.text}
+                {c.links.map((l, j) => (
+                  <a key={j} rel="noreferrer" target="_blank" href={web(l.url)}>
+                    {l.title} ↗
+                  </a>
+                ))}
+              </div>
+            ))}
+          </details>
+        )}
         {revision && revision > 1 ? (
           <div className="creativeFields">
             <label>
@@ -162,7 +206,9 @@ export function BoardReview({
             available.
           </p>
         )}
-        {plan.composed && board?.cards.some(c=>c.meta?.boardLayout) && <DesignPreview board={board} model={plan.designModel} ms={plan.designMs} flags={issues.length}/>}
+        {plan.composed && board?.cards.some((c) => c.meta?.boardLayout) && (
+          <DesignPreview board={board} model={plan.designModel} ms={plan.designMs} flags={issues.length} />
+        )}
         <div className="planNumbers">
           {pages.length} {pages.length === 1 ? 'page' : 'pages'} · {total} cards
           {scenes ? ' · ' + scenes + ' timed scenes' : ''}
@@ -178,8 +224,8 @@ export function BoardReview({
                 </p>
               ))}
             <p>
-              {board.cards.filter((c) => c.meta?.plannedAsset).length} empty production cues · Check
-              playback, PDF access and rights before use.
+              {board.cards.filter((c) => c.meta?.plannedAsset).length} empty production cues · Check playback,
+              PDF access and rights before use.
             </p>
           </div>
         )}
@@ -213,11 +259,13 @@ export function BoardReview({
           ))}
         </div>
         {plan.agent && <AgentLog report={plan.agent} links={plan.allLinks} />}
-        {issues.map((issue, i) => (
-          <p className="planIssue" key={i}>
-            {issue}
-          </p>
-        ))}
+        {issues
+          .filter((issue) => !blockers.includes(issue))
+          .map((issue, i) => (
+            <p className="planIssue" key={i}>
+              {issue}
+            </p>
+          ))}
         <details>
           <summary>
             <FileSearch size={15} /> Evidence review · {links.length} citations
@@ -292,7 +340,7 @@ export function BoardReview({
           </button>
         )}
         <button
-          disabled={pending || (dest === 'new' && !name.trim())}
+          disabled={pending || (incomplete && ack !== gate) || (dest === 'new' && !name.trim())}
           className="primary"
           onClick={() => approve(dest, name)}
         >
@@ -302,7 +350,9 @@ export function BoardReview({
             : dest === 'replace'
               ? 'Back up & replace'
               : pages.length === 1
-                ? 'Add page'
+                ? incomplete
+                  ? 'Add draft'
+                  : 'Add page'
                 : 'Add ' + pages.length + ' pages'}
         </button>
       </footer>

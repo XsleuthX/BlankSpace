@@ -1,3 +1,4 @@
+import { findings, type Finding } from './evidence'
 import { checkUpdates } from './researchBrief'
 import { requestResearch } from './ai'
 import { resource, coverage } from './researchSources'
@@ -34,6 +35,7 @@ export async function gather(
     ? '\nSeek direct citations for these formats when relevant: ' + extra.join(', ') + '.'
     : ''
   const issues: string[] = []
+  let checks: Finding[] | undefined
   let first: ResearchAnswer
   try {
     first = await ask(
@@ -124,6 +126,7 @@ export async function gather(
         '\n' +
         checked
       if (citedCheck && pending.length <= 64 && answer.length + section.length <= 23800) {
+        checks = findings(checked, pending)
         answer += section
         links.splice(0, links.length, ...pending)
         cited.push(...pending.filter((_, i) => checked.includes('[W' + (i + 1) + ']')))
@@ -224,7 +227,7 @@ export async function gather(
         }
       }
     }
-  return { answer, links, issues }
+  return { answer, links, issues, ...(checks ? { checks } : {}) }
 }
 export function summary(result: Pick<ResearchAnswer, 'links'>) {
   return Object.entries(coverage(result.links))

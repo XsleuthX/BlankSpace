@@ -1,3 +1,4 @@
+import { citationIndex } from './citations'
 import { type Board, type Card, type Kind, kinds } from './model'
 import { hex, colors } from './creative'
 import { wirePath, type Side } from './wires'
@@ -165,9 +166,40 @@ function pack(a: Card[], layout: Layout, gap: number, outer = false, ratio = 2.1
 }
 export function arrange(b: Board, layout: Layout) {
   const groups = b.cards.filter((c) => c.kind === 'group')
+  const { hidden } = citationIndex(b.cards, b.edges)
+  const main = b.edges.filter((e) => !hidden.has(e.id))
   for (const g of groups) {
     const a = b.cards.filter((c) => c.groupId === g.id && !c.parentId)
-    pack(a, choice(g.meta?.sectionLayout), 26)
+    // Keep the story in reading order, with each narration next to its scene.
+    const paired = a
+      .filter((c) => c.kind === 'scene')
+      .flatMap((c) => {
+        const text = a.find(
+          (v) => v.meta?.researchDraft && v.meta.researchChapter === c.meta?.researchChapter,
+        )
+        return text ? [c, text] : []
+      })
+    const ordered =
+      paired.length >= 4 &&
+      new Set(paired).size === paired.length &&
+      !['free', 'stack'].includes(String(g.meta?.sectionLayout))
+    const section = choice(g.meta?.sectionLayout)
+    if (ordered) {
+      // Pair lanes align by scene even when neighbouring scripts have different lengths.
+      const rest = a.filter((c) => !paired.includes(c))
+      const split = Math.max(...paired.filter((_, i) => i % 2 === 0).map((c) => c.w)) + 26
+      let y = 0
+      for (let i = 0; i < paired.length; i += 2) {
+        const scene = paired[i],
+          script = paired[i + 1]
+        scene.x = 0
+        script.x = split
+        scene.y = script.y = y
+        y += Math.max(scene.h, script.h) + 26
+      }
+      pack(rest, 'grid', 26)
+      for (const c of rest) c.y += y
+    } else pack(a, section, 26)
     g.w = Math.max(320, right(a) + 56)
     g.h = bottom(a) + 104
   }
@@ -194,22 +226,36 @@ export function arrange(b: Board, layout: Layout) {
       pack(candidate, layout, 44, true, ratio)
       const w = right(groups),
         h = bottom(groups)
-      let distance = 0
-      for (const e of b.edges) {
+      const lines: Segment[] = []
+      let distance = 0,
+        intersections = 0
+      for (const e of main) {
         const a = positions.get(e.from),
           z = positions.get(e.to)
         const g = positions.get(a?.groupId || ''),
           k = positions.get(z?.groupId || '')
-        if (a && z && g && k && g !== k)
+        if (a && z && g && k && g !== k) {
+          if (main.length <= 72) {
+            const path: Segment = [
+              g.x + a.x + a.w / 2,
+              g.y + a.y + a.h / 2,
+              k.x + z.x + z.w / 2,
+              k.y + z.y + z.h / 2,
+            ]
+            for (const other of lines) if (crosses(path, other)) intersections++
+            lines.push(path)
+          }
           distance += Math.hypot(
             g.x + a.x + a.w / 2 - k.x - z.x - z.w / 2,
             g.y + a.y + a.h / 2 - k.y - z.y - z.h / 2,
           )
+        }
       }
       const score =
         Math.max(w / 1.65, h) +
         Math.sqrt(w * h) * 0.34 +
-        (distance / Math.max(6, b.edges.length)) * 2.1 +
+        (distance / Math.max(6, main.length)) * 1.35 +
+        intersections * 110 +
         (candidate === groups ? 0 : 32)
       if (score < best) {
         best = score
@@ -228,7 +274,7 @@ export function arrange(b: Board, layout: Layout) {
     c.x = p.x + 16 + ((Number(c.meta?.shotIndex) - 1) % 2) * 212
     c.y = p.y + 88
   }
-  route(b)
+  route({ ...b, edges: main })
 }
 type Segment = [number, number, number, number]
 function crosses([x, y, u, v]: Segment, [a, b, c, d]: Segment) {
@@ -262,6 +308,7 @@ export function route(b: Board) {
     const a = visible.find((c) => c.id === e.from),
       d = visible.find((c) => c.id === e.to)
     if (!a || !d) continue
+    e.route = undefined
     const obstacles = visible.filter((c) => c !== a && c !== d)
     const direct = wirePath(a, d, e, false)
     const horizontal = Math.abs(direct.ex - direct.sx) > Math.abs(direct.ey - direct.sy)
@@ -273,7 +320,7 @@ export function route(b: Board) {
     const ex: Side = sx === 'right' ? 'left' : 'right',
       ey: Side = sy === 'top' ? 'bottom' : 'top'
     const ends: [Side?, Side?][] = [[], [axis[0], axis[0]], [axis[1], axis[1]]]
-    if (b.edges.length < 90) ends.push([sx, ey], [sy, ex], [sx, ex], [sy, ey])
+    if (b.edges.length <= 120) ends.push([sx, ey], [sy, ex], [sx, ex], [sy, ey])
     for (const [side, end] of ends) {
       for (const n of !side ? [0] : side === end ? [30, 90, 180, 350, 600] : [0, 80, -80, 200, -200]) {
         const bend = horizontal ? { x: 0, y: side === 'top' ? -n : n } : { x: side === 'left' ? -n : n, y: 0 }
@@ -301,7 +348,7 @@ export function route(b: Board) {
           if (i % 3 === 0) {
             const prev = segments.at(-1)
             const seg: Segment = [prev?.[2] ?? path.sx, prev?.[3] ?? path.sy, x, y]
-            if (b.edges.length < 90) for (const line of prior) if (crosses(seg, line)) crossings++
+            for (const line of prior) if (crosses(seg, line) && ++crossings >= 8) break
             segments.push(seg)
           }
           px = x
@@ -318,7 +365,7 @@ export function route(b: Board) {
           )
             hits++
         }
-        const score = hits * 520 + Math.abs(n) + length * 0.18 + crossings * 380 + outside * 2
+        const score = hits * 310 + Math.abs(n) * 1.2 + length * 0.26 + crossings * 620 + outside * 3
         if (score < best) {
           best = score
           chosen = segments

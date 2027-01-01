@@ -1,3 +1,6 @@
+import { evidenceContext } from './evidence'
+import { paceDraft } from './nodeCompiler'
+import { citationIndex } from './citations'
 import { type Exchange } from './conversation'
 import { type ResearchInput, type ResearchAnswer } from './personal.mjs'
 import { type Board } from './model'
@@ -15,6 +18,7 @@ const contract = [
   'Decide what the audience should understand, do or feel. Find an original organizing idea grounded in the findings. Choose only useful tools from catalogue. Avoid checklist filler. Interpret reference style structurally. Compose a legible reading path and clear focal point. Different briefs need different layouts. Use one page. Use compact supporting groups around the main idea. Avoid unrelated facts.',
   'Schema {"title":"...","design":{"concept":"one sentence","layout":"grid","palette":["#246380"]},"sections":[{"id":"g1","title":"...","layout":"stack"}],"nodes":[{"id":"n1","type":"note","section":"g1","title":"...","body":"...","size":"hero","refs":["W1"]}],"connections":[{"from":"n1","to":"n2","relationship":"supports"}]}. Use unique simple ASCII IDs. No nesting except shots and events. Every node needs id, section and type. Sections create groups. Only connect existing node IDs where meaningful. Layout for board and each section independently: flow (ordered rows), grid (compact), stack (column), gallery (varied images), free (x,y grid integers 0..3 on children). Size normal, small or hero. Use contrast and restrained colours. Relevant fields from catalogue belong directly on node.',
   'Put sources in refs as W1 etc only from supplied evidence. These create linked source cards automatically, no need to duplicate. Label estimates and proposals. Keep consent and interviews unconfirmed. Claims need refs. Resolve contradictions; mark uncertainty explicitly. Use original publishers. No fabricated media. For image/video/pdf include distinct specific public query (max 85 chars), body with framing or purpose, connect to relevant subject. Use publicTopic as a starting point. Only searchFormats are enabled for retrieval. For films propose visual references for the key scenes, with target scene id and shot number (1-based). Use query for a short public subject, shortQuery for 2-4 English keywords, localQuery for local-language equivalent, frame wide or portrait. Include W refs for the actual pages containing maps or photos. Avoid unrelated files. If hours are in evidence, give opens and closes HH:MM in events for verification.',
+  'Use a distinct visual idea for this request, not a default film, trip or proposal. Only add scenes for a moving-image brief. Use events, rows and shots as structured fields. Cite only directly relevant sources. Respect evidenceChecks over earlier findings. Turn unresolved facts into questions, never use them as narrative payoffs. Prefer a concrete alternative if a key fact is uncertain.',
   'For films, each scene creates a storyboard with shots (array of strings), body generates a linked narration card automatically. Put scenes in narrative order. Honour duration in total seconds, allow 2 spoken words/sec. Earn a payoff through a concrete discovery. For schedules use one timeline per day, link relevant events to all corresponding scenes by target or targets array. Include checks for partial days. Verify hours, meals, walking buffers, rain alternatives. Sum budgets exactly including reserve or unallocated. Separate filming times from edit times. No harmful operational detail.',
 ].join('\n')
 export function designInput(t: Exchange, d: Direction, previous?: string): ResearchInput {
@@ -27,8 +31,11 @@ export function designInput(t: Exchange, d: Direction, previous?: string): Resea
     reference: d.reference,
     catalogue,
     findings: t.answer,
+    evidenceChecks: evidenceContext(t),
     evidence: (t.links || []).flatMap((l, i) =>
-      t.answer.includes('[W' + (i + 1) + ']') ? ['W' + (i + 1) + ' ' + l.title.slice(0, 104)] : [],
+      URL.canParse(l.url) && t.answer.includes('[W' + (i + 1) + ']')
+        ? ['W' + (i + 1) + ' ' + new URL(l.url).hostname + ' ' + l.title.slice(0, 104)]
+        : [],
     ),
     previous: previous && previous.length < 17000 ? previous : undefined,
   }
@@ -71,7 +78,9 @@ export function paint(canvas: HTMLCanvasElement, b: Board) {
     ctx.font = 'bold 27px system-ui'
     ctx.fillText(g.title, g.x + 24, g.y + 47, g.w - 50)
   }
+  const { hidden } = citationIndex(b.cards, b.edges)
   for (const e of b.edges) {
+    if (hidden.has(e.id)) continue
     const a = b.cards.find((c) => c.id === e.from),
       z = b.cards.find((c) => c.id === e.to)
     if (!a || !z) continue
@@ -137,7 +146,11 @@ export async function designBoard(
     signal.throwIfAborted()
     const p = readComposition(answer)
     if (!isBlueprint(p)) throw Error('Incomplete design')
-    return { p, plan: compile(t, p) }
+    const timing = paceDraft(
+      p,
+      t.originalQuestion && !/minute|second|秒|分钟/i.test(t.question) ? t.originalQuestion : t.question,
+    )
+    return { p, plan: compile(t, p), timing }
   }
   progress('Choosing a visual concept and building editable cards…')
   let draft: Awaited<ReturnType<typeof generate>>,
@@ -218,9 +231,7 @@ export async function designBoard(
           board.cards.reduce((sum, c) => sum + list(c.meta?.events).length, 0) &&
         next.defects.every((x) => defects.includes(x)) &&
         (next.defects.length < defects.length ||
-          (director &&
-            score(next.board) <= score(board) * 1.05 &&
-            next.board.edges.length >= board.edges.length))
+          (director && score(next.board) <= score(board) * 1.05 && next.defects.length === 0))
       if (ok) draft = revision
       notes.push(
         (visuals.length ? 'Visual layout review' : 'Geometry and content review') +
@@ -232,6 +243,7 @@ export async function designBoard(
       notes.push('Review unavailable. Preserved the original blueprint.')
     }
   }
+  if (draft.timing) notes.push(draft.timing)
   let turn: Exchange = { ...t, composition: JSON.stringify(draft.p), issues: notes }
   const jobs = mediaJobs(draft.p, o.targets, o.keywords, turn)
   if (jobs.length) {
@@ -241,7 +253,15 @@ export async function designBoard(
     if (approved.length) {
       progress('Finding distinct media for individual cards…')
       turn = await fillMedia(turn, approved, ask, signal)
-      if (turn.assets?.length) turn.composition = JSON.stringify(wireMedia(draft.p, approved, turn.assets))
+      if (turn.assets?.length) {
+        const expanded = JSON.stringify(wireMedia(draft.p, approved, turn.assets))
+        if (expanded.length <= 24000) turn.composition = expanded
+        else
+          turn.issues = [
+            ...(turn.issues || []),
+            'Supplementary media exceeded the board limit. Kept original design.',
+          ]
+      }
     }
   }
   return turn

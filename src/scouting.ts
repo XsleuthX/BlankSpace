@@ -1,6 +1,13 @@
 import { clean, list, obj } from './design'
 import { publicTerms, scout, related, type MediaLead } from './mediaScout'
-import { fromPublisher, rank, shortQueries, publisherPage } from './visualResearch'
+import {
+  publisherPDF,
+  fromPublisher,
+  rank,
+  shortQueries,
+  publisherPage,
+  referenceOnly,
+} from './visualResearch'
 import { recordKey, resource } from './researchSources'
 import type { Target } from './researchSearch'
 import type { Exchange } from './conversation'
@@ -16,12 +23,13 @@ export type Job = {
   anchor?: string
   shot?: number
   extra?: boolean
+  contextual?: boolean
 }
 export const safeJob = (j: Job) => ({
   ...j,
   query: j.query.trim(),
   alternate: j.format === 'Image' ? (j.alternate || []).filter(publicTerms).slice(0, 2) : [],
-  inspect: !!j.inspect && !!j.page && j.format === 'Image',
+  inspect: !!j.inspect && !!j.page && ['Image', 'PDF'].includes(j.format),
 })
 export function mediaJobs(p: Record<string, unknown>, targets: Target[], keywords: string, t?: Exchange) {
   if (!publicTerms(keywords)) return []
@@ -67,6 +75,32 @@ export function mediaJobs(p: Record<string, unknown>, targets: Target[], keyword
     })
     limits[format]--
   }
+  // Optional searches must be visible in the public review before any network call.
+  // Use scene titles only as suggestions. No scene text is sent as hidden context.
+  const scenes = nodes.filter((n) => n.type === 'scene')
+  if (targets.includes('Image') && scenes.length > 1) {
+    for (const scene of scenes) {
+      if (!limits.Image || nodes.length + jobs.filter((j) => j.extra).length >= 72) break
+      const anchor = clean(scene.id, 48)
+      if (!anchor || jobs.some((j) => j.format === 'Image' && j.anchor === anchor)) continue
+      const subject = clean(scene.title, 56).replace(/^scene\s*\d+\W*/i, '')
+      const query = (keywords + ' ' + subject).trim()
+      if (!publicTerms(subject) || !publicTerms(query) || jobs.some((j) => j.query === query)) continue
+      let id = 'still_' + jobs.length
+      while (nodes.some((n) => n.id === id)) id += '_'
+      jobs.push({
+        id,
+        anchor,
+        format: 'Image',
+        query,
+        alternate: [keywords],
+        frame: 'wide',
+        shot: 1,
+        extra: true,
+      })
+      limits.Image--
+    }
+  }
   // Offer an opted-in format even if the designer omitted the corresponding node.
   // Only materialise supplementary cards after a real match.
   for (const format of targets) {
@@ -76,7 +110,13 @@ export function mediaJobs(p: Record<string, unknown>, targets: Target[], keyword
         list(n.refs).some((x) => {
           const id = Number(String(x).match(/^\[?W(\d+)\]?$/)?.[1])
           const l = links[id - 1]
-          return !!l && t?.answer.includes('[W' + id + ']') && resource(l)?.format === format
+          return (
+            !!l &&
+            t?.answer.includes('[W' + id + ']') &&
+            resource(l)?.format === format &&
+            related(keywords, l.title) &&
+            format === 'Image'
+          )
         }),
       )
     )
@@ -96,6 +136,16 @@ export function mediaJobs(p: Record<string, unknown>, targets: Target[], keyword
       frame: 'wide',
       alternate: format === 'Image' ? shortQueries(keywords) : [],
     })
+  }
+  for (const j of jobs.filter((j) => j.format === 'PDF')) {
+    const file = links.find(
+      (l, i) =>
+        t?.answer.includes('[W' + (i + 1) + ']') &&
+        resource(l)?.format === 'PDF' &&
+        publisherPage(l.url) &&
+        related(j.query, l.title),
+    )
+    if (file) j.page = { ...file, url: publisherPage(file.url) }
   }
   return jobs
 }
@@ -174,7 +224,9 @@ export async function fillMedia(
       const terms = [j.query, ...j.alternate]
       const [published, first] = await Promise.all([
         j.inspect && j.page
-          ? attempt('page:' + j.page.url + ':' + j.query, () => fromPublisher(j.page!, terms, signal))
+          ? attempt('page:' + j.page.url + ':' + j.query, () =>
+              j.format === 'PDF' ? publisherPDF(j.page!, signal) : fromPublisher(j.page!, terms, signal),
+            )
           : [],
         search(j, j.query),
       ])
@@ -187,7 +239,12 @@ export async function fillMedia(
           if (candidates.some((x) => !used.has(recordKey(x)) && score(x) >= 0)) break
         }
       }
-      return candidates.filter((x) => score(x) >= 0).sort((a, b) => score(b) - score(a))
+      const matches = candidates.filter((x) => score(x) >= 0).sort((a, b) => score(b) - score(a))
+      if (j.contextual && j.format === 'Image')
+        matches.push(
+          ...candidates.filter((x) => referenceOnly(x, j.query)).map((x) => ({ ...x, contextual: true })),
+        )
+      return matches
     },
     signal,
   )
@@ -203,6 +260,7 @@ export async function fillMedia(
       issues.push('No distinct match · ' + j.query)
       continue
     }
+    if (l.contextual) issues.push('Related photo only · Check time of day for ' + j.query)
     used.add(recordKey(l))
     assets.push({ ...l, node: j.id })
   }
@@ -223,6 +281,8 @@ export function wireMedia(p: Record<string, unknown>, jobs: Job[], assets: Media
         section: a.section,
         title: hit.title,
         query: j.query,
+        target: j.anchor,
+        shot: j.shot,
       })
     if (
       nodes.some((n) => n.id === j.id) &&

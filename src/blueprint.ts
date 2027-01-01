@@ -1,3 +1,5 @@
+import { riskyLine } from './evidence'
+import { normalizeNodes, runtime } from './nodeCompiler'
 import { card, fresh, uid, kinds, type Kind, type Card } from './model'
 import { type Exchange } from './conversation'
 import { sourceCard, resource, recordKey } from './researchSources'
@@ -22,10 +24,10 @@ export function compile(turn: Exchange, p: Record<string, unknown>) {
   const groups = new Map<string, Card>(),
     ids = new Map<string, Card>(),
     sources = new Map<string, Card>()
-  const assignment = turn.originalQuestion || turn.question
-  const nodeSpecs = list(p.nodes).map(obj)
-  if (nodeSpecs.length > 72 || list(p.sections).length > 16 || list(p.connections).length > 120)
+  const assignment = [turn.question, turn.originalQuestion].filter(Boolean).join(' ')
+  if (list(p.nodes).length > 72 || list(p.sections).length > 16 || list(p.connections).length > 120)
     throw Error('Blueprint too large')
+  const nodeSpecs = normalizeNodes(list(p.nodes), assignment, flag, (s) => issues.push(s))
   for (const [i, s] of list(p.sections).map(obj).entries()) {
     const key = cleanId(s.id)
     if (!key || groups.has(key)) throw Error('Section IDs must be unique')
@@ -121,7 +123,15 @@ export function compile(turn: Exchange, p: Record<string, unknown>) {
       return
     }
     const key = recordKey(l)
-    if (sources.has(key)) return sources.get(key)!
+    if (sources.has(key)) {
+      const prior = sources.get(key)!
+      if (!prior.meta?.reference) {
+        const ref = '[W' + label.replace(/\D/g, '') + ']'
+        prior.meta = { ...prior.meta, reference: ref }
+        prior.title = ref + ' ' + prior.title
+      }
+      return prior
+    }
     const c = add(g, sourceCard(l, '[W' + label.replace(/\D/g, '') + ']', turn.date), spec)
     sources.set(key, c)
     return c
@@ -160,6 +170,10 @@ export function compile(turn: Exchange, p: Record<string, unknown>) {
       )
       if (hit && !sources.has(recordKey(hit))) {
         c = sourceCard(hit, '', turn.date)
+        if (hit.contextual) {
+          c.title = 'Reference only · ' + c.title
+          c.meta = { ...c.meta, contextual: true }
+        }
         c.meta = { ...c.meta, assetState: hit.state, brief: body, designTitle: title }
         seenAssets.add(recordKey(hit))
         sources.set(recordKey(hit), c)
@@ -203,6 +217,10 @@ export function compile(turn: Exchange, p: Record<string, unknown>) {
       !/^(?:propos|estimate|plan|if |draft|assume|scout)/i.test(title + ' ' + body)
     )
       flag(title + ' · Check factual note against a source')
+    if (['scene', 'story', 'claim', 'quote'].includes(kind) && riskyLine(title + ' ' + body, turn)) {
+      m.claimStatus = 'Unverified'
+      flag(title + ' · Review disputed or uncertain evidence before using this line')
+    }
     if (kind === 'quote') {
       c.speaker = 'Proposed line · verify'
       if (!refs.length) m.draft = true
@@ -227,12 +245,8 @@ export function compile(turn: Exchange, p: Record<string, unknown>) {
         .map(([k, v]) => [clean(k, 85).replace(/^[=+@-]/, "'" + String(k)[0]), String(v)])
       if (!rows.length || rows.length !== list(n.rows).length) flag(title + ' · Check numeric data rows')
       c.body = toCSV([[clean(n.label, 50) || 'Item', clean(n.unit, 35) || 'Value'], ...rows])
-      const cap = assignment.match(/\b(VND|SGD|USD|EUR|MYR|JPY)\s*([\d,]+(?:\.\d+)?)/i)
-      if (
-        cap &&
-        (/budget|spend|cost|预算|預算/i.test(title) ||
-          nodeSpecs.filter((s) => s.type === 'data').length === 1)
-      ) {
+      const cap = assignment.match(/\b(VND|SGD|USD|EUR|MYR|JPY|GBP|AUD|CAD|CNY|INR)\s*([\d,]+(?:\.\d+)?)/i)
+      if (cap && n.budget) {
         const sum = rows.reduce((s, r) => s + Number(r[1]), 0)
         if (Math.abs(sum - Number(cap[2].replaceAll(',', ''))) > 0.01)
           flag(title + ' · ' + sum + ' allocated against ' + cap[0])
@@ -279,6 +293,7 @@ export function compile(turn: Exchange, p: Record<string, unknown>) {
       m.timelineMode = mode
       m.spacing = 'free'
       m.events = events.map((e, i) => {
+        if (!clean(e.title)) flag(title + ' · Untitled event')
         let when = clean(e.when, 22)
         if (/^\d{1,2}:\d\d$/.test(when)) when += ':00'
         const t = position(when, mode)
@@ -356,6 +371,7 @@ export function compile(turn: Exchange, p: Record<string, unknown>) {
         researchChapter: scenes,
         clock: time(c.start) + '–' + time(elapsed),
       })
+      if (sec < shots.length) flag(title + ' · Shots need at least one second each')
       if (!shots.length) flag(title + ' · Add shot directions')
       shots.forEach((s, i) =>
         b.cards.push(
@@ -416,7 +432,7 @@ export function compile(turn: Exchange, p: Record<string, unknown>) {
     wire(ids.get(cleanId(e.from)), ids.get(cleanId(e.to)), clean(e.relationship, 44))
   for (const n of nodeSpecs.filter((n) => n.type === 'image')) {
     const image = ids.get(cleanId(n.id))
-    if (!image?.url || image.meta?.assetState !== 'Photo loaded') continue
+    if (!image?.url || image.meta?.contextual || image.meta?.assetState !== 'Photo loaded') continue
     for (const edge of b.edges) {
       if (edge.from !== image.id && edge.to !== image.id) continue
       const scene = b.cards.find(
@@ -436,13 +452,9 @@ export function compile(turn: Exchange, p: Record<string, unknown>) {
   }
   b.cards = b.cards.filter((c) => c.kind !== 'group' || b.cards.some((a) => a.groupId === c.id))
   if (!ids.size || b.cards.length > 320) throw Error('Invalid board size')
-  const duration = assignment.match(/(\d+)[ -]?(seconds?|minutes?|mins?|secs?|分钟|秒)/i)
-  if (
-    duration &&
-    (scenes || /film|video|纪录片|视频/i.test(assignment)) &&
-    elapsed !== Number(duration[1]) * (/^(m|分钟)/i.test(duration[2]) ? 60 : 1)
-  )
-    flag('Runtime ' + elapsed + 's differs from ' + duration[0])
+  const duration = runtime(turn.question) || runtime(turn.originalQuestion || '')
+  if (duration && (scenes || /film|video|纪录片|视频/i.test(assignment)) && elapsed !== duration.seconds)
+    flag('Runtime ' + elapsed + 's differs from ' + duration.text)
   if (
     /\bbudget\b|including reserve/i.test(assignment) &&
     /\b(VND|SGD|USD|EUR|MYR|JPY)\b/i.test(assignment) &&
@@ -461,6 +473,30 @@ export function compile(turn: Exchange, p: Record<string, unknown>) {
   const empty = b.cards.filter((c) => c.meta?.plannedAsset).length
   if (empty) issues.push(empty + ' media cues still need files. Verify rights and playback.')
   if (!sources.size) issues.push('No publisher links on this board. Treat as a proposal.')
+  // A dense source list must not determine the dimensions of the opening scene.
+  const evidence = [...sources.values()].filter((c) => c.kind === 'source' && !c.meta?.designId)
+  if (evidence.length >= 6 && b.cards.length < 320 && layout !== 'free') {
+    const shelf = card({
+      kind: 'group',
+      title: /[一-鿿]/.test(assignment) ? '参考来源' : 'Sources',
+      color: inks[0],
+      meta: {
+        frame: true,
+        researchTopic: true,
+        accent: inks[0],
+        sectionLayout: 'gallery',
+        boardLayout: layout,
+        sourceShelf: true,
+      },
+    })
+    b.cards.push(shelf)
+    for (const c of evidence) {
+      c.groupId = shelf.id
+      c.w = 276
+      c.h = 155
+    }
+    b.cards = b.cards.filter((c) => c.kind !== 'group' || b.cards.some((a) => a.groupId === c.id))
+  }
   arrange(b, layout)
   return { board: b, issues: [...defects, ...issues], defects: [...defects], scenes }
 }

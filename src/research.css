@@ -1021,3 +1021,6 @@
 .sb-frame .frameLink {padding:5px;color:var(--accent)}
 .completion .rs-scout b {font-weight:600}
 .completion .rs-scout input[type="checkbox"] {margin:0 5px 0 0}
+.qualityGate{border:1px solid #c8893259;background:#d6972012;border-radius:12px;padding:12px;overflow-wrap:anywhere;font-size:13px}
+.qualityGate>label{display:flex;align-items:center;gap:8px;font-weight:600;cursor:pointer}
+.qualityGate input{accent-color:#7052df;flex:none;width:17px;height:17px}

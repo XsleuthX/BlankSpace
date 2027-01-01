@@ -146,6 +146,9 @@ export function rank(l: MediaLead, q: string, terms: string[], frame = '') {
   const match = terms.some((s) => related(s, l.title))
   if (!match && l.state === 'Photo loaded') return -1
   let score = match ? 10 : 0
+  if (l.state === 'PDF header checked') score += 8
+  if (l.state === 'Thumbnail loaded') score += 2
+  if (URL.canParse(l.url) && /\.(?:gov|edu)(?:\.|$)|\.govt\./i.test(new URL(l.url).hostname)) score += 2
   if (related(q, l.title)) score += 3
   if (l.width && l.height) {
     const ratio = l.width / l.height
@@ -158,4 +161,58 @@ export function rank(l: MediaLead, q: string, terms: string[], frame = '') {
   if (l.licence && !/check|permission|unknown/i.test(l.licence)) score += 2
   if (l.publisher) score++
   return score
+}
+
+// We may offer a location reference when the shot's time of day is unknown.
+// Never substitute the opposite time, a generic map or a different subject.
+export function referenceOnly(l: MediaLead, q: string) {
+  if (
+    l.state !== 'Photo loaded' ||
+    dawn.test(l.title) ||
+    dark.test(l.title) ||
+    (!dawn.test(q) && !dark.test(q))
+  )
+    return false
+  const subject = q
+    .replace(dawn, ' ')
+    .replace(dark, ' ')
+    .replace(
+      /\b(?:wide|portrait|view|from|the|at|of|in|sky|shot|light|photograph|reflection|and|photo)\b/gi,
+      ' ',
+    )
+    .trim()
+  return subject.length >= 4 && rank(l, subject, [subject]) >= 0
+}
+
+// A successful range check is weaker than loading or reading the PDF.
+// Restricted to the exact publisher link approved in the public search review.
+export async function publisherPDF(page: WebLink, signal: AbortSignal): Promise<MediaLead[]> {
+  const url = publisherPage(page.url)
+  if (!url || resource(page)?.format !== 'PDF') return []
+  const response = await fetch(url, {
+    signal: AbortSignal.any([signal, AbortSignal.timeout(5500)]),
+    headers: { Range: 'bytes=0-511' },
+    credentials: 'omit',
+    referrerPolicy: 'no-referrer',
+    redirect: 'error',
+  })
+  const reader = response.body?.getReader()
+  if (!reader) return []
+  try {
+    if (!response.ok || !/^application\/pdf\b/i.test(response.headers.get('content-type') || '')) return []
+    const header = new Uint8Array(512)
+    let used = 0
+    while (used < header.length) {
+      const { value, done } = await reader.read()
+      if (done) break
+      const bytes = value.subarray(0, header.length - used)
+      header.set(bytes, used)
+      used += bytes.length
+      if (new TextDecoder().decode(header.subarray(0, used)).includes('%PDF-'))
+        return [{ ...page, state: 'PDF header checked' }]
+    }
+    return []
+  } finally {
+    await reader.cancel()
+  }
 }

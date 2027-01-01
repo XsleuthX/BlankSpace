@@ -1,10 +1,25 @@
-# BlankSpace 4.1.0 · Research and visual production
+# BlankSpace 4.2.0 · Research and visual production
 
 [Open BlankSpace on Render](https://blankspace-studio.onrender.com/)
 
 BlankSpace is a local-first research canvas for video teams. Arrange interviews, questions, sources and visual references on one board. Switch between Canvas, Mind map, Table, Mood board and Workflow to work with the same cards.
 
 **First visit?** Choose **+ → Newsroom demo** to open a separate board with all 20 card types. Try the [17-card field test](USABILITY.md) to follow a story from source material to an edit.
+
+## V4.2 · Research quality and canvas design
+
+Choose **Research → Tools → Build board → Director**. Give the model the outcome you want, the audience and any real constraints. Leave creative direction on Automatic to let the model choose the structure. Each provider still needs its own key. The review screen shows the maximum number of requests.
+
+- **Citations.** A numbered link badge opens the source list for that card. Select a card to see its evidence wires or turn on **Show source wires** for the entire page. The display filter preserves links for editing, collaboration and export.
+- **Editable tools.** New designs recognise timed rows, labelled amounts, CSV, inline chart tables and shot lists. Budget subtotals and totals are excluded from allocations. Proposed scene timings within 20% of the target can be adjusted proportionally and flagged for review. These conversions apply to new drafts. Importing an old project preserves the original.
+- **Evidence.** Selecting Director for a new web board enables a separate primary-source check. You can turn it off before sending. It uses up to one extra provider request for up to three key facts. When history, card text or attachments are included, the second search uses the brief alone. Inspect the source links yourself before relying on any assessment. A model can miss or misread a source.
+- **Media.** Review the proposed public terms per scene. Searches can use Commons, Openverse and Wikipedia to find attributable Commons thumbnails. You can opt in to a related reference when the lighting is unknown. These are labelled and excluded from shot frames. A publisher check is optional and requests the displayed page or PDF from your browser. PDF headers confirm file format only. YouTube thumbnails do not prove playback. Browser restrictions or a lack of suitable matches can leave gaps.
+- **Composition.** Large sets of cited web pages move to a dedicated Sources section. Layout prioritises the reading sequence, paired scenes and scripts, and reducing visible wire crossings. Use **Complete this board** to preview a reflow on an eligible existing design.
+- **Review.** The final preview separates unresolved issues from ordinary notes. Refine the brief or acknowledge the problems before adding an incomplete draft. Local checks cannot guarantee factual accuracy, permissions, arbitrary date and number formats or source availability.
+
+### Testing
+
+Run `npm test`, `npm run build` and `npm run build:pages`. The V4.2 fixtures include financial and non-financial tables, multi-day schedules, source filtering, multilingual creative briefs, charts, conflicting evidence, media probes and round trips. Simulated provider responses test the application, independent of live model quality.
 
 ## V4.1 · Complete this board
 

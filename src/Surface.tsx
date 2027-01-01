@@ -1,3 +1,5 @@
+import { citationIndex } from './citations'
+import './citation.css'
 import { Pointers, type Presence } from './LivePanel'
 import { Storyboard } from './Storyboard'
 import { wirePath, sides, port, shifted, type Side, type Route } from './wires'
@@ -57,8 +59,8 @@ import {
 } from './resize'
 import { TimelineFace } from './Timeline.tsx'
 import { GroupHeader } from './GroupFields'
-import {CreativeFace} from './Creative'
-import {linked as creativeLinks} from './creative'
+import { CreativeFace } from './Creative'
+import { linked as creativeLinks } from './creative'
 import { Face, LockBadge } from './Cards'
 export type Tool = 'select' | 'pan' | 'link'
 export interface Camera {
@@ -242,8 +244,7 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
     if (finish) clearInk()
   }
   function context(e: React.MouseEvent, c?: Card) {
-    if ((e.target as HTMLElement).closest('input,textarea,select,a,[contenteditable=true],.bs-quick'))
-      return
+    if ((e.target as HTMLElement).closest('input,textarea,select,a,[contenteditable=true],.bs-quick')) return
     e.preventDefault()
     e.stopPropagation()
     if (gesture.current || drag.current) return
@@ -262,6 +263,10 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
     () => (p.map ? (p.mapLayout ?? sizedTree(p.cards, p.edges)) : canvasLayout(p.cards, p.edges)),
     [p.cards, p.edges, p.map, p.mapLayout],
   )
+  const citations = useMemo(() => citationIndex(all.cards, all.edges), [all])
+  const [showCitations, setShowCitations] = useState(false)
+  const [reading, read] = useState('')
+  const readingList = citations.refs.get(reading)
   const allCards = p.allCards ?? p.cards
   const raw = useMemo(() => new Map(p.cards.map((c) => [c.id, c])), [p.cards])
   const base = useMemo(() => new Map(all.cards.map((c) => [c.id, c])), [all.cards])
@@ -334,12 +339,16 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
       inspector = !small && ids?.length ? el.parentElement?.querySelector('.inspector') : null,
       w = el.clientWidth - (inspector ? inspector.clientWidth + 17 : 0),
       h = el.clientHeight
-    const research = !p.map && all.cards.some(c=>c.meta?.researchTopic)
+    const research = !p.map && all.cards.some((c) => c.meta?.researchTopic)
     const side = small ? 32 : inspector ? 120 : 204,
       top = p.map ? (small ? 172 : 141) : small ? (research ? 152 : 113) : 99,
       bottom = small ? 155 : 119
     let z = list.length
-      ? clip(Math.min((w - side) / a.w, (h - top - bottom) / a.h), research ? 0.045 : small ? 0.27 : 0.11, 1.14)
+      ? clip(
+          Math.min((w - side) / a.w, (h - top - bottom) / a.h),
+          research ? 0.045 : small ? 0.27 : 0.11,
+          1.14,
+        )
       : 1
     if (!research && !ids?.length && z < (small ? 0.35 : 0.33) && a.h > 2400) {
       z = small ? 0.72 : 0.84
@@ -396,7 +405,7 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
     const el = host.current!
     const wheel = (e: WheelEvent) => {
       const note = e.target instanceof Element && e.target.closest('.researchFinding .mdNote')
-      if (note && note.scrollHeight>note.clientHeight && !e.ctrlKey) return
+      if (note && note.scrollHeight > note.clientHeight && !e.ctrlKey) return
       if (interactive(e.target) && !(e.target as Element).closest('.grip')) return
       e.preventDefault()
       if (drag.current || gesture.current) return
@@ -447,7 +456,7 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
   }, [])
   const start = (ev: React.PointerEvent, c?: Card, resize = false) => {
     const note = ev.target instanceof Element && ev.target.closest('.researchFinding .mdNote')
-    if (ev.pointerType==='touch' && note && note.scrollHeight>note.clientHeight) return
+    if (ev.pointerType === 'touch' && note && note.scrollHeight > note.clientHeight) return
     if (gesture.current || ev.button > 1 || (!resize && interactive(ev.target))) return
     if (resize && (ev.button !== 0 || !c || !canResize(c, p.map, p.locks))) return
     setEntry(undefined)
@@ -673,6 +682,9 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
       ? dropTarget(all.cards, target, currentDrag.ids, p.locks)
       : ''
   const selectedCard = p.selected.length === 1 ? lookup(p.selected[0]) : undefined
+  useEffect(() => {
+    if (reading && !p.selected.includes(reading)) read('')
+  }, [p.selected, reading])
   const lockOwner = selectedCard && p.locks.get(selectedCard.id)
   // Undo or a board refresh can reinstate a lock during a gesture. Discard
   // any now-stale preview before the next paint or keyboard commit.
@@ -719,6 +731,13 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
         <div ref={world} className="world">
           <svg width="1" height="1" className="wires">
             {all.edges.map((e) => {
+              if (
+                !showCitations &&
+                citations.hidden.has(e.id) &&
+                !selected.has(e.from) &&
+                !selected.has(e.to)
+              )
+                return null
               const a = lookup(e.from),
                 b = lookup(e.to)
               if (!a || !b) return null
@@ -811,8 +830,9 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
                     <GroupHeader c={c} count={all.children.get(c.id)?.length || 0} action={p.action} />
                   ) : c.kind === 'timeline' && !p.map && !axis ? (
                     <TimelineFace c={c} change={(v) => p.change(c.id, v)} edit={() => p.edit(c.id)} />
+                  ) : !p.map && ['palette', 'data', 'chart'].includes(c.kind) ? (
+                    <CreativeFace c={c} inputs={creativeLinks(c, { cards: allCards, edges: p.edges })} />
                   ) : (
-                    !p.map&&['palette','data','chart'].includes(c.kind)?<CreativeFace c={c} inputs={creativeLinks(c,{cards:allCards,edges:p.edges})}/>:
                     <Face
                       c={c}
                       quote={p.quote}
@@ -901,6 +921,30 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
                     </span>
                   </button>
                 )}
+                {citations.refs.has(c.id) && (
+                  <button
+                    type="button"
+                    className="citationCount"
+                    style={{
+                      transform: 'scale(' + Math.min(2.2, Math.max(1, 75 / zoom)) + ')',
+                      transformOrigin: 'right center',
+                    }}
+                    aria-label={
+                      'View ' + citations.refs.get(c.id)!.length + ' citations for ' + titleOfCard(c)
+                    }
+                    title="Review citations"
+                    aria-expanded={reading === c.id}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      p.select([c.id])
+                      read(reading === c.id ? '' : c.id)
+                    }}
+                  >
+                    <Link2 size={13} />
+                    {citations.refs.get(c.id)!.length}
+                  </button>
+                )}
               </article>
             )
           })}
@@ -919,6 +963,51 @@ export const Surface = forwardRef<Camera, Args>(function Surface(p, ref) {
             />
           )}
         </div>
+        {!!citations.hidden.size && !menu && (
+          <div
+            className="citationDock"
+            onPointerDown={(e) => e.stopPropagation()}
+            onDoubleClick={(e) => e.stopPropagation()}
+            onContextMenu={(e) => e.stopPropagation()}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') read('')
+              e.stopPropagation()
+            }}
+          >
+            {readingList && (
+              <section aria-label="Linked evidence">
+                <div>
+                  <strong>Linked evidence</strong>
+                  <button aria-label="Close citations" onClick={() => read('')}>
+                    ×
+                  </button>
+                </div>
+                {readingList.map((c) => (
+                  <button
+                    key={c.id}
+                    onClick={() => {
+                      read('')
+                      p.action('Reveal', c.id)
+                    }}
+                  >
+                    {c.title} ↗
+                  </button>
+                ))}
+              </section>
+            )}
+            <button
+              type="button"
+              aria-label={(showCitations ? 'Hide' : 'Show') + ' source wires · ' + citations.hidden.size}
+              aria-pressed={showCitations}
+              onClick={() => setShowCitations(!showCitations)}
+              title="Selected cards always reveal their sources"
+            >
+              <Link2 size={15} />
+              <span>{showCitations ? 'Hide' : 'Show'} source wires · </span>
+              {citations.hidden.size}
+            </button>
+          </div>
+        )}
         {menu && (
           <QuickMenu
             menu={menu}

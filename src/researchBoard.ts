@@ -773,6 +773,13 @@ export function researchPlan(
     pages,
     agent: turn.agent,
     allLinks: turn.links || [],
+    checks:turn.checks,
+    blockers:[...new Set([
+      ...(composed?.defects||[]).filter(i=>!/No direct schedule link|Check (breakfast|lunch|dinner) slot/.test(i)),
+      ...(turn.issues||[]).filter(s=>/Update check (incomplete|could not)|could not finish the interactive layout/.test(s)),
+      ...(turn.checks||[]).filter(c=>c.status!=='Supported').map(c=>c.status+' · '+c.text),
+      ...(!composed && turn.composition?['The interactive design could not be opened.']:[])
+    ])],
     composed: !!composed,
     hasComposition: !!turn.composition,
     designMs: turn.designMs, designModel: turn.model,

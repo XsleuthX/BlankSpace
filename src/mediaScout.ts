@@ -4,6 +4,7 @@ import { goals, formats, type Target } from './researchSearch'
 import type { WebLink, ResearchAnswer, ResearchInput } from './personal.mjs'
 import type { Exchange } from './conversation'
 export type MediaLead = WebLink & {
+  contextual?: boolean
   node?: string
   publisher?: string
   width?: number
@@ -78,7 +79,8 @@ export function commonsResults(data: any, topic: string, pdf = false): WebLink[]
       /^image\/(jpeg|png|webp)$/.test(i.mime)
     )
       result.push({
-        title,
+        title:
+          !related(topic, title) && bare(m?.ImageDescription?.value) ? bare(m.ImageDescription.value) : title,
         url: i.descriptionurl,
         credit,
         preview: i.thumburl,
@@ -87,6 +89,51 @@ export function commonsResults(data: any, topic: string, pdf = false): WebLink[]
       })
   }
   return result
+}
+// Article search gives a second path to files whose Commons names are camera IDs.
+// Only query Wikimedia. Resolve files through Commons again for attribution and a safe thumbnail.
+export async function articlePhotos(topic: string, signal: AbortSignal) {
+  if (!publicTerms(topic)) return []
+  const get = async (host: string, params: Record<string, string>) => {
+    const res = await fetch(
+      'https://' +
+        host +
+        '/w/api.php?' +
+        new URLSearchParams({ origin: '*', action: 'query', format: 'json', ...params }),
+      { signal, credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer' },
+    )
+    if (!res.ok) return []
+    return Object.values((await res.json())?.query?.pages || {}).slice(0, 4) as {
+      title?: string
+      pageimage?: string
+    }[]
+  }
+  const locale = /[一-鿿]/.test(topic) ? 'zh' : /[ăâđêôơưạ-ỹ]/i.test(topic) ? 'vi' : 'en'
+  const pages = await get(locale + '.wikipedia.org', {
+    generator: 'search',
+    gsrsearch: topic,
+    gsrlimit: '4',
+    gsrnamespace: '0',
+    prop: 'pageimages',
+    piprop: 'name',
+    pilicense: 'free',
+  })
+  const names = pages.flatMap((p) =>
+    p.pageimage &&
+    /^[^|#<>\/]{1,160}\.(?:jpe?g|png|webp)$/i.test(p.pageimage) &&
+    related(topic, p.title || '')
+      ? ['File:' + p.pageimage]
+      : [],
+  )
+  if (!names.length) return []
+  const files = await get('commons.wikimedia.org', {
+    titles: names.join('|'),
+    prop: 'imageinfo',
+    iiprop: 'url|mime|extmetadata',
+    iiurlwidth: '960',
+    iiextmetadatafilter: 'Artist|LicenseShortName|LicenseUrl|ImageDescription',
+  })
+  return commonsResults({ query: { pages: files } }, topic)
 }
 async function commons(topic: string, signal: AbortSignal, pdf = false) {
   const query = new URLSearchParams({
@@ -177,7 +224,7 @@ export async function scout(
   const cited = (turn.links || []).filter((_, i) => turn.answer.includes('[W' + (i + 1) + ']'))
   const results = await Promise.all(
     targets.map(async (format) => {
-      const cap = format === 'Image' ? (ranked ? 6 : 2) : 1
+      const cap = format === 'Image' ? (ranked ? 8 : 2) : ranked ? 3 : 1
       const hits: MediaLead[] = []
       const seen = new Set<string>()
       async function collect(links: WebLink[]) {
@@ -188,7 +235,7 @@ export async function scout(
             seen.add(k)
             return true
           })
-          .slice(0, 4)
+          .slice(0, ranked ? 8 : 4)
         const found = await Promise.all(
           candidates.map((l) =>
             check(l, AbortSignal.any([signal, AbortSignal.timeout(4600)])).catch(() => undefined),
@@ -205,9 +252,17 @@ export async function scout(
           findPhotos(topic, timed()).catch(() => []),
         ])
         signal.throwIfAborted()
-        await collect(lists.flat().filter((l) => related(topic, l.title)))
+        // Interleave providers so a long list from one cannot crowd out the other.
+        const mixed = Array.from({ length: 12 }, (_, i) => lists.flatMap((a) => a.slice(i, i + 1))).flat()
+        await collect(mixed.filter((l) => related(topic, l.title)))
+        if (ranked && !hits.length && words(topic).length <= 4) {
+          await collect(await articlePhotos(topic, timed()).catch(() => []))
+        }
       }
-      if (!hits.length && format !== 'Image') {
+      if (
+        (!hits.length || (ranked && format === 'PDF' && hits.every((h) => h.state === 'PDF link'))) &&
+        format !== 'Image'
+      ) {
         try {
           const result = await ask(
             {
@@ -236,7 +291,7 @@ export async function scout(
           signal.throwIfAborted()
           if (e instanceof Error && /connection changed|Remove the API key/i.test(e.message)) throw e
         }
-        if (!hits.length && format === 'PDF')
+        if (format === 'PDF' && !hits.some((h) => h.state === 'PDF header checked') && hits.length < cap)
           await collect(await commons(topic, timed(), true).catch(() => []))
       }
       signal.throwIfAborted()
