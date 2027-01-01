@@ -63,11 +63,45 @@ export async function gather(
   let answer = first.answer
   const wanted = new Set(extra)
   const cited = links.filter((_, i) => answer.includes('[W' + (i + 1) + ']'))
+  // An optional independent format search may overlap the verification pass.
+  // Commit all new citations in stable order only after verification returns.
+  const jobs = new Map<Target, Promise<{ data: ResearchAnswer } | { error: unknown }>>()
+  const query = (format: Target) =>
+    goals[format] +
+    ' Use the same subject, dates and geography as the user brief below. Return up to two relevant items, one per line, with an inline web citation and a short explanation of its relevance for each. Write in the language of the brief. Skip uncertain matches. Do not output raw links.\n' +
+    input.prompt
+  function prefetch(format: Target) {
+    if (jobs.has(format) || signal.aborted) return
+    const req = {
+      prompt: query(format),
+      context: '',
+      history: [],
+      research: { web: true, board: false, visuals: [] },
+    }
+    jobs.set(
+      format,
+      Promise.resolve()
+        .then(() => {
+          signal.throwIfAborted()
+          return ask(req, signal)
+        })
+        .then(
+          (data) => ({ data }),
+          (error) => ({ error }),
+        ),
+    )
+  }
   let halted = false
   if (verify && input.research.board && input.research.web) {
     progress('Checking newer reports and conflicting evidence…')
     try {
-      const updates = await checkUpdates(input, first.answer, signal, ask)
+      const checking = checkUpdates(input, first.answer, signal, ask)
+      const independent = extra.find((f) => !coverage(cited)[f] && query(f).length <= 4000)
+      if (independent && links.length < 64 && answer.length < 23800 && !signal.aborted) {
+        progress('Checking evidence and searching for ' + independent + ' in parallel…')
+        prefetch(independent)
+      }
+      const updates = await checking
       signal.throwIfAborted()
       const pending = [...links]
       let citedCheck = false
@@ -115,24 +149,15 @@ export async function gather(
         break
       }
       progress('Looking for ' + format + ' sources…')
-      const direction =
-        goals[format] +
-        ' Use the same subject, dates and geography as the user brief below. Return up to two relevant items, one per line, with an inline web citation and a short explanation of its relevance for each. Write in the language of the brief. Skip uncertain matches. Do not output raw links.\n'
       try {
-        // No private board text, chat history or snapshots go into a follow-up search.
-        if (direction.length + input.prompt.length > 4000) {
+        if (query(format).length > 4000) {
           issues.push('Shorten the brief for extra searches.')
           break
         }
-        const res = await ask(
-          {
-            prompt: direction + input.prompt,
-            context: '',
-            history: [],
-            research: { web: true, board: false, visuals: [] },
-          },
-          signal,
-        )
+        prefetch(format)
+        const result = await jobs.get(format)!
+        if ('error' in result) throw result.error
+        const res = result.data
         signal.throwIfAborted()
         const seen = new Set(cited.map((l) => resource(l)?.key))
         const items: string[] = []

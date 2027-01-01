@@ -1,10 +1,22 @@
-# BlankSpace 4.0.0 · Research and visual production
+# BlankSpace 4.1.0 · Research and visual production
 
 [Open BlankSpace on Render](https://blankspace-studio.onrender.com/)
 
 BlankSpace is a local-first research canvas for video teams. Arrange interviews, questions, sources and visual references on one board. Switch between Canvas, Mind map, Table, Mood board and Workflow to work with the same cards.
 
 **First visit?** Choose **+ → Newsroom demo** to open a separate board with all 20 card types. Try the [17-card field test](USABILITY.md) to follow a story from source material to an edit.
+
+## V4.1 · Complete this board
+
+Open **Research → Tools → Complete this board** or start the prompt with “Complete this board”. Use the page or selected cards. Choose individual searches, review public text and approve up to 12 at a time. Select **Plan with** to ask a connected model for search suggestions. This sends only the displayed row labels, search text and instruction. Review results, deselect unwanted additions and apply once. Undo restores the batch. A page edit while you are reviewing requires a fresh review.
+
+- For a new board, use **Build board → Director**. Enable desired media types, check the public topic and edit the individual queries. Clear a query to skip it. Additional format suggestions appear only for enabled types. A failed extra search leaves no filler card.
+- Openverse and Wikimedia image queries can use two optional alternatives, including a local-language term. For a linked publisher, the optional checkbox allows a direct credential-free browser request to that public HTML page and same-origin images. Cross-origin restrictions, redirects, page size and missing image descriptions can prevent extraction. Open the linked article manually if needed.
+- Matches use title, subject, time-of-day labels, preview size, aspect ratio, attribution and licence metadata. Treat these as leads. Check the actual subject, permission and credits. A thumbnail cannot establish video playback. PDF URLs may need a separate viewer. A reference still in a shot remains separate from attached production footage.
+- Eligible, unlocked V4 design pages can preview a full reflow. This replaces manual wire routes. Other repairs keep existing positions. Selecting specific cards limits changes to those cards and their new references.
+- The planner checks meal windows against day boundaries, allows multiple scene targets and flags factual gaps separately from creative drafts. Independent evidence, catalogue and media work can overlap. Each approved search may contact an external service. Paid provider calls can incur charges.
+
+For a repeatable test, use a new private project, no cards or chat memory, the same prompt and public topic, the same media types and the same diagram preference for each provider. Compare approved search terms, time excluding review, agreement with source pages, actual preview loads and scene links. Run `npm test`, `npm run build` and `npm run build:pages` before release.
 
 ## What's new in 4.0
 

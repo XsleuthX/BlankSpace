@@ -719,7 +719,14 @@ export function researchPlan(
     }
   }
   const long = d.pieces.length > 6 || d.timed.length > 1 || d.links.length > 7
-  if (composed) pages.push(composed.board)
+  if (composed) {
+    if(composed.board.cards.some(c=>c.meta?.boardLayout)){
+      d.issues=d.issues.filter(i=>!/^\d+ notes have no direct citation/.test(i))
+      d.gaps=d.gaps.filter(p=>![p.title,p.sub,p.body].some(s=>/^(draft|proposal|proposed|storyboard|shot|narration|voiceover|scout|if |estimate|plan|question|assumption|contingency|rain plan|拟议|计划|分镜|旁白|建议|预估)/i.test((s||'').trim())))
+      if(d.gaps.length)d.issues.push(d.gaps.length+' research excerpts to review for sourcing. See Evidence review.')
+    }
+    pages.push(composed.board)
+  }
   else if (single) pages.push(oneSheet(turn, d))
   else if (!long) pages.push(detail(turn, d, d.pieces, d.name, 0, true))
   else {

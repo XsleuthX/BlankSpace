@@ -5,6 +5,10 @@ import type { WebLink, ResearchAnswer, ResearchInput } from './personal.mjs'
 import type { Exchange } from './conversation'
 export type MediaLead = WebLink & {
   node?: string
+  publisher?: string
+  width?: number
+  height?: number
+  matchedBy?: string
   state: 'Photo loaded' | 'Thumbnail loaded' | 'PDF link' | 'PDF header checked'
 }
 export const publicTerms = (s: string) =>
@@ -18,9 +22,8 @@ export function suggestMedia(s: string) {
     })[t].test(s),
   )
   if (/https?:|@|sk-/i.test(s)) return { targets, keywords: '' }
-  const names = Array.from(
-    s.matchAll(/(?<![\p{L}\d@])\p{Lu}[\p{L}’-]+(?: +\p{Lu}[\p{L}’-]+){0,4}/gu),
-    (m) => m[0].replace(/^(?:Visit|Explore|Film|Discover|Research|Find|Plan|Create|Show) +/i, ''),
+  const names = Array.from(s.matchAll(/(?<![\p{L}\d@])\p{Lu}[\p{L}’-]+(?: +\p{Lu}[\p{L}’-]+){0,4}/gu), (m) =>
+    m[0].replace(/^(?:Visit|Explore|Film|Discover|Research|Find|Plan|Create|Show) +/i, ''),
   ).filter(
     (x) =>
       !/\b(One|Two|Page|Scene|Web|Timeline|Reference|Color|Palette|Group|Use|Chart|Quote|Data|Image|Video|PDF|Cite|No|Meet|Estimate|Timed|Story|Shot|Clip|Note|Audio|Task|Question|Claim|Mark|Build|Create|Plan|YouTube|Make|Find|What|How|Help|Research|Please|Travel|Itinerary)\b/i.test(
@@ -142,8 +145,12 @@ export async function probe(link: WebLink, signal: AbortSignal): Promise<MediaLe
     const finish = (ok = false) => {
       signal.removeEventListener('abort', cancel)
       img.onload = img.onerror = null
+      const width = img.naturalWidth,
+        height = img.naturalHeight
       img.removeAttribute('src')
-      resolve(ok ? { ...link, state: r.video ? 'Thumbnail loaded' : 'Photo loaded' } : undefined)
+      resolve(
+        ok ? { ...link, width, height, state: r.video ? 'Thumbnail loaded' : 'Photo loaded' } : undefined,
+      )
     }
     const cancel = () => finish()
     img.referrerPolicy = 'no-referrer'
@@ -161,6 +168,7 @@ export async function scout(
   ask: Search,
   signal: AbortSignal,
   check = probe,
+  ranked = false,
 ) {
   const assets: MediaLead[] = [],
     issues: string[] = []
@@ -169,7 +177,7 @@ export async function scout(
   const cited = (turn.links || []).filter((_, i) => turn.answer.includes('[W' + (i + 1) + ']'))
   const results = await Promise.all(
     targets.map(async (format) => {
-      const cap = format === 'Image' ? 2 : 1
+      const cap = format === 'Image' ? (ranked ? 6 : 2) : 1
       const hits: MediaLead[] = []
       const seen = new Set<string>()
       async function collect(links: WebLink[]) {

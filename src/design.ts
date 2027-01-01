@@ -77,9 +77,7 @@ export function styleOf(b: Board): Style {
     layout: groups.length ? choice(groups[0].meta?.boardLayout || infer(groups)) : infer(loose),
     colors: [
       ...new Set(
-        b.cards
-          .flatMap((c) => (c.kind === 'palette' ? colors(c) : [c.meta?.accent || c.color]))
-          .filter(hex),
+        b.cards.flatMap((c) => (c.kind === 'palette' ? colors(c) : [c.meta?.accent || c.color])).filter(hex),
       ),
     ].slice(0, 8),
     sections: [...groups, ...(loose.length ? [undefined] : [])].slice(0, 12).map((g) => {
@@ -132,13 +130,10 @@ export const overlap = (a: Card, b: Card, gap = 0) =>
   a.x < b.x + b.w + gap && b.x < a.x + a.w + gap && a.y < b.y + b.h + gap && b.y < a.y + a.h + gap
 const right = (a: Card[]) => Math.max(0, ...a.map((c) => c.x + c.w))
 const bottom = (a: Card[]) => Math.max(0, ...a.map((c) => c.y + c.h))
-function pack(a: Card[], layout: Layout, gap: number, outer = false) {
+function pack(a: Card[], layout: Layout, gap: number, outer = false, ratio = 2.1) {
   const width = Math.max(...a.map((c) => c.w), 1)
   const span = outer
-    ? Math.max(
-        width,
-        Math.min(4200, Math.sqrt(a.reduce((s, c) => s + (c.w + gap) * (c.h + gap), 0) * 2.1)),
-      )
+    ? Math.max(width, Math.min(4200, Math.sqrt(a.reduce((s, c) => s + (c.w + gap) * (c.h + gap), 0) * ratio)))
     : Math.max(width, layout === 'flow' ? 1800 : layout === 'gallery' ? 1250 : 940)
   const placed: Card[] = []
   for (const c of a) {
@@ -176,7 +171,53 @@ export function arrange(b: Board, layout: Layout) {
     g.w = Math.max(320, right(a) + 56)
     g.h = bottom(a) + 104
   }
-  pack(groups, layout, 44, true)
+  // Keep the opening group anchored. Try several row widths, trading
+  // occupied area against screen fit and the distances between linked cards.
+  const positions = new Map(b.cards.map((c) => [c.id, c]))
+  let best = Infinity,
+    selected = 2.1,
+    order = groups
+  const options = [groups]
+  if (layout === 'grid' && groups.length <= 16) {
+    for (let i = 1; i < groups.length; i++)
+      for (let j = i + 1; j < groups.length; j++) {
+        const next = [...groups]
+        next[i] = groups[j]
+        next[j] = groups[i]
+        options.push(next)
+      }
+  }
+  for (const candidate of options)
+    for (const ratio of layout === 'grid' || layout === 'gallery' || layout === 'flow'
+      ? [2.1, 1.2, 1.55, 1.85, 2.45, 2.9, 3.5]
+      : [2.1]) {
+      pack(candidate, layout, 44, true, ratio)
+      const w = right(groups),
+        h = bottom(groups)
+      let distance = 0
+      for (const e of b.edges) {
+        const a = positions.get(e.from),
+          z = positions.get(e.to)
+        const g = positions.get(a?.groupId || ''),
+          k = positions.get(z?.groupId || '')
+        if (a && z && g && k && g !== k)
+          distance += Math.hypot(
+            g.x + a.x + a.w / 2 - k.x - z.x - z.w / 2,
+            g.y + a.y + a.h / 2 - k.y - z.y - z.h / 2,
+          )
+      }
+      const score =
+        Math.max(w / 1.65, h) +
+        Math.sqrt(w * h) * 0.34 +
+        (distance / Math.max(6, b.edges.length)) * 2.1 +
+        (candidate === groups ? 0 : 32)
+      if (score < best) {
+        best = score
+        selected = ratio
+        order = candidate
+      }
+    }
+  pack(order, layout, 44, true, selected)
   for (const c of b.cards.filter((c) => c.groupId && !c.parentId)) {
     const g = groups.find((g) => g.id === c.groupId)!
     c.x += g.x + 28
@@ -189,9 +230,35 @@ export function arrange(b: Board, layout: Layout) {
   }
   route(b)
 }
-function route(b: Board) {
+type Segment = [number, number, number, number]
+function crosses([x, y, u, v]: Segment, [a, b, c, d]: Segment) {
+  if (
+    Math.max(x, u) < Math.min(a, c) ||
+    Math.max(a, c) < Math.min(x, u) ||
+    Math.max(y, v) < Math.min(b, d) ||
+    Math.max(b, d) < Math.min(y, v)
+  )
+    return false
+  return (
+    ((u - x) * (b - y) - (v - y) * (a - x)) * ((u - x) * (d - y) - (v - y) * (c - x)) < 0 &&
+    ((c - a) * (y - b) - (d - b) * (x - a)) * ((c - a) * (v - b) - (d - b) * (u - a)) < 0
+  )
+}
+export function route(b: Board) {
+  const prior: Segment[] = []
+  const left = Math.min(...b.cards.map((c) => c.x)),
+    top = Math.min(...b.cards.map((c) => c.y)),
+    maxX = right(b.cards),
+    maxY = bottom(b.cards)
+
   const visible = b.cards.filter((c) => !c.parentId && c.kind !== 'group')
-  for (const e of b.edges) {
+  const index = new Map(visible.map((c) => [c.id, c]))
+  const distance = (e: Board['edges'][number]) => {
+    const a = index.get(e.from),
+      d = index.get(e.to)
+    return a && d ? Math.hypot(a.x - d.x, a.y - d.y) : 0
+  }
+  for (const e of [...b.edges].sort((a, b) => distance(a) - distance(b))) {
     const a = visible.find((c) => c.id === e.from),
       d = visible.find((c) => c.id === e.to)
     if (!a || !d) continue
@@ -199,17 +266,28 @@ function route(b: Board) {
     const direct = wirePath(a, d, e, false)
     const horizontal = Math.abs(direct.ex - direct.sx) > Math.abs(direct.ey - direct.sy)
     const axis: Side[] = horizontal ? ['top', 'bottom'] : ['left', 'right']
-    let best = Infinity
-    for (const side of [undefined, ...axis]) {
-      for (const n of side ? [60, 180, 350, 600] : [0]) {
-        const bend = horizontal
-          ? { x: 0, y: side === 'top' ? -n : n }
-          : { x: side === 'left' ? -n : n, y: 0 }
-        const opt = { start: side, end: side, bend }
+    let best = Infinity,
+      chosen: Segment[] = []
+    const sx: Side = a.x + a.w / 2 < d.x + d.w / 2 ? 'right' : 'left',
+      sy: Side = a.y + a.h / 2 < d.y + d.h / 2 ? 'bottom' : 'top'
+    const ex: Side = sx === 'right' ? 'left' : 'right',
+      ey: Side = sy === 'top' ? 'bottom' : 'top'
+    const ends: [Side?, Side?][] = [[], [axis[0], axis[0]], [axis[1], axis[1]]]
+    if (b.edges.length < 90) ends.push([sx, ey], [sy, ex], [sx, ex], [sy, ey])
+    for (const [side, end] of ends) {
+      for (const n of !side ? [0] : side === end ? [30, 90, 180, 350, 600] : [0, 80, -80, 200, -200]) {
+        const bend = horizontal ? { x: 0, y: side === 'top' ? -n : n } : { x: side === 'left' ? -n : n, y: 0 }
+        const opt = { start: side, end, bend }
         const path = wirePath(a, d, e, false, opt)
         const coords = path.path.slice(2).replace('C', '').trim().split(/\s+/).map(Number)
-        let hits = 0
-        for (let i = 1; i < 24; i++) {
+        const segments: Segment[] = []
+        let hits = 0,
+          crossings = 0,
+          outside = 0,
+          length = 0,
+          px = path.sx,
+          py = path.sy
+        for (let i = 1; i <= 24; i++) {
           const t = i / 24,
             u = 1 - t
           const pt = (j: number) =>
@@ -219,20 +297,38 @@ function route(b: Board) {
             t ** 3 * coords[j + 6]
           const x = pt(0),
             y = pt(1)
+          length += Math.hypot(x - px, y - py)
+          if (i % 3 === 0) {
+            const prev = segments.at(-1)
+            const seg: Segment = [prev?.[2] ?? path.sx, prev?.[3] ?? path.sy, x, y]
+            if (b.edges.length < 90) for (const line of prior) if (crosses(seg, line)) crossings++
+            segments.push(seg)
+          }
+          px = x
+          py = y
           if (
+            i < 24 &&
+            [a, d].some((c) => x > c.x + 2 && x < c.x + c.w - 2 && y > c.y + 2 && y < c.y + c.h - 2)
+          )
+            hits += 4
+          outside = Math.max(outside, left - x, x - maxX, top - y, y - maxY)
+          if (
+            i < 24 &&
             obstacles.some((c) => x > c.x - 6 && x < c.x + c.w + 6 && y > c.y - 6 && y < c.y + c.h + 6)
           )
             hits++
         }
-        const score = hits * 1000 + n
+        const score = hits * 520 + Math.abs(n) + length * 0.18 + crossings * 380 + outside * 2
         if (score < best) {
           best = score
+          chosen = segments
           e.route = side ? opt : undefined
         }
-        if (!hits) break
+        if (!hits && !crossings) break
       }
-      if (!best) break
+      if (best <= Math.hypot(direct.ex - direct.sx, direct.ey - direct.sy) * 0.19) break
     }
+    prior.push(...chosen)
   }
 }
 export function overview(b: Board) {

@@ -1007,3 +1007,17 @@
 .designer label{font-size:13px;display:block;margin-block:6px}
 .designer .rs-extra button {font-size:13px}
 .designer .rs-extra button[aria-pressed=true]{background:#6749de;color:white}
+
+.completion img {width:100%;max-height:160px;object-fit:contain;border-radius:8px}
+.completion .rs-scout {margin:0;padding:8px 12px;min-width:0}
+.completion details input,.designer details input[type="text"] {margin-block:4px}
+.completion label,.rs-scout label {overflow-wrap:anywhere}
+.completion input[type="checkbox"] {accent-color:var(--accent);vertical-align:middle}
+.completion summary {cursor:pointer}
+.sb-still {position:relative}
+.sb-still .frameBadge {position:absolute;bottom:5px;left:5px;background:#16142dda;color:white;font-size:10px;padding:2px 5px;border-radius:5px}
+
+.sb-frame .sb-still img {display:block;width:100%;height:100%;object-fit:cover}
+.sb-frame .frameLink {padding:5px;color:var(--accent)}
+.completion .rs-scout b {font-weight:600}
+.completion .rs-scout input[type="checkbox"] {margin:0 5px 0 0}

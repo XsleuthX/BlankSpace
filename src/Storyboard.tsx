@@ -1,6 +1,6 @@
 import { useRef, useState, useEffect } from 'react'
 import { Film, Plus, ArrowLeft, ArrowRight, GripVertical, ImagePlus, Play } from 'lucide-react'
-import { type Card, titleOf } from './model'
+import { type Card, titleOf, web } from './model'
 import { positive, text } from './nodes'
 import { Photo } from './Cards'
 import './storyboard.css'
@@ -56,6 +56,11 @@ export function Storyboard({ scene, shots, action, reorder, open, locks, active 
         {shots.map((shot, i) => {
           const locked = scene.locked || shot.locked || locks.has(shot.id)
           const edit = () => action('Edit shot', shot.id)
+          const frame = web(shot.meta?.frameReference)
+          const reference =
+            /^https:\/\/(?:upload\.wikimedia\.org|commons\.wikimedia\.org|api\.openverse\.org)\//.test(frame)
+              ? frame
+              : ''
           const asset = !!shot.mediaType && !!(shot.assetId || shot.url)
           return (
             <div
@@ -132,7 +137,15 @@ export function Storyboard({ scene, shots, action, reorder, open, locks, active 
               </div>
               <button
                 className="sb-still"
-                title={asset ? 'Open shot media' : 'Attach shot media'}
+                title={
+                  asset
+                    ? 'Open shot media'
+                    : reference
+                      ? 'Reference only · ' +
+                        String(shot.meta?.referenceCredit || 'Check rights') +
+                        ' · Click to attach footage'
+                      : 'Attach shot media'
+                }
                 disabled={!asset && locked}
                 onClick={() => (asset ? open(shot.id) : action('Attach shot', shot.id))}
               >
@@ -140,6 +153,13 @@ export function Storyboard({ scene, shots, action, reorder, open, locks, active 
                   <Photo c={shot} />
                 ) : asset ? (
                   <Play size={23} />
+                ) : frame && !reference ? (
+                  <span className="frameLink">See linked reference</span>
+                ) : reference ? (
+                  <>
+                    <img src={reference} loading="lazy" alt="Shot reference" referrerPolicy="no-referrer" />
+                    <span className="frameBadge">Reference</span>
+                  </>
                 ) : (
                   <>
                     <ImagePlus size={19} />

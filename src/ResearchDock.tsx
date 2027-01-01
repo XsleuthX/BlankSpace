@@ -1,3 +1,4 @@
+import {CompleteBoard} from './CompleteBoard'
 import { type Job, designBoard } from './designer'
 import { DesignControls, PublicJobs } from './DesignControls'
 import { defaultDesign, type Direction } from './design'
@@ -54,6 +55,7 @@ import type { Project } from './workspace'
 type ResearchChoice = ResearchModel | ''
 type Mode = 'chat' | 'workflow'
 type Props = {
+  complete:(before:Board,after:Board)=>void
   sample: () => void
   attachPhotos: AttachPhotos
   assembly: (s: string) => void
@@ -113,6 +115,7 @@ const starters = [
   ],
 ]
 export function ResearchDock({
+  complete,
   sample,
   attachPhotos,
   assembly,
@@ -154,6 +157,9 @@ export function ResearchDock({
   const [draft, setDraft] = useState(''),
     [scope, changeScope] = useState<Scope>(),
     [memory, remember] = useState(true)
+  const [completion,finishBoard]=useState<Board>()
+  useEffect(()=>finishBoard(undefined),[board.id,ai,mode])
+  useEffect(()=>{if(!expanded)finishBoard(undefined)},[expanded])
   const [publicJobs,setJobs]=useState<{jobs:Job[];finish:(j:Job[])=>void}>()
   const [review, preview] = useState<Preview>(),
     [clearing, confirmClear] = useState(false)
@@ -353,6 +359,10 @@ export function ResearchDock({
     }
     expand(true)
     if (pending || !loaded || task.current) return
+    if(!review&&!base&&board.cards.length&&/^(?:complete|enrich) (?:this|my|the) board\b|^(?:完善|补充)(?:这张|这个)?画布/i.test(draft.trim())){
+      finishBoard(board)
+      return
+    }
     if (!ai) {
       settings()
       return
@@ -624,6 +634,7 @@ export function ResearchDock({
     }
   }
 
+  if(completion&&expanded&&chat)return <CompleteBoard board={completion} chosen={chosen} initial={draft.slice(0,550)} provider={modelLabel} ask={available?(input,signal)=>requestResearch(input,signal,choice||undefined):undefined} close={()=>finishBoard(undefined)} apply={next=>{complete(completion,next);finishBoard(undefined);setDraft('')}}/>
   if(publicJobs)return <PublicJobs {...publicJobs}/>
   if (proposal && expanded && chat && proposal.pageId === board.id) {
     return (
@@ -859,6 +870,7 @@ export function ResearchDock({
                             Build board
                           </button>
                         )}
+                        {!!board.cards.length&&<button type="button" disabled={pending} onClick={()=>finishBoard(board)}>Complete this board</button>}
                         {!base && (
                           <button disabled={pending} onClick={() => browse(true)}>
                             Find images
@@ -1124,7 +1136,7 @@ export function ResearchDock({
                                     </label>
                                     <p>
                                       {scouting
-                                        ? 'You can edit or skip the proposed searches for each card before they run. Up to five image searches plus one video and one PDF search. Previews can contact third-party hosts.'
+                                        ? 'You can edit or skip the proposed searches for each card before they run. Up to five image briefs with two optional retries each, plus one video and one PDF search. Previews can contact third-party hosts.'
                                         : 'Media search off. Use 2–100 public characters without URLs, email or long numbers.'}
                                     </p>
                                   </>

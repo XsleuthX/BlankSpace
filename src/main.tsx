@@ -2081,6 +2081,15 @@ function App() {
           ) : null}
         </aside>
         <ResearchDock
+          complete={(before,after)=>{
+            if(bref.current!==before||live.current.activeProject!==project.id)throw Error('This page changed. Close and review again to protect your edits.')
+            if(room.current&&(room.current.info.state==='Starting'||!room.current.info.url))throw Error('Wait for the shared page to connect.')
+            commit(after)
+            expand(false)
+            switchView('canvas')
+            focusCards([])
+            toast('Applied selected changes. Undo restores the previous version.')
+          }}
           sample={() => {
             importStep.current = false
             expand(false)
@@ -2746,7 +2755,7 @@ function App() {
                     <ChevronRight />
                   </button>
                   <small>
-                    BlankSpace 4.0.0 · {status}. Download a project backup before changing browsers or
+                    BlankSpace 4.1.0 · {status}. Download a project backup before changing browsers or
                     clearing site data.
                   </small>
                 </>

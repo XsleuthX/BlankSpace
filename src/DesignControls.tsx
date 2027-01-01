@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { designs, libraryKey, modes, overview, type Direction } from './design'
 import { paint, type Job } from './designer'
 import { publicTerms } from './mediaScout'
-import { type Board } from './model'
+import { web, type Board } from './model'
 import { saveDesign } from './design'
 
 export function DesignControls({
@@ -117,12 +117,54 @@ export function DesignControls({
           </button>
         ) : (
           <p>
-            Right-click blank space on any board to save its design. Text, media and project names stay
-            out of the style reference.
+            Right-click blank space on any board to save its design. Text, media and project names stay out of
+            the style reference.
           </p>
         )}
       </details>
     </div>
+  )
+}
+
+export function SearchDetails({
+  row,
+  change,
+}: {
+  row: { format: string; alternate?: string[]; page?: { url: string }; inspect?: boolean }
+  change: (patch: Partial<Job>) => void
+}) {
+  if (row.format !== 'Image') return null
+  return (
+    <>
+      <details open={!!row.alternate?.length}>
+        <summary>Fallback terms · optional</summary>
+        {[0, 1].map((i) => (
+          <input
+            key={i}
+            type="text"
+            placeholder={i ? 'Short keywords' : 'Local language keywords'}
+            aria-label={'Fallback ' + (i + 1)}
+            maxLength={65}
+            value={row.alternate?.[i] || ''}
+            onChange={(e) => {
+              const a = [row.alternate?.[0] || '', row.alternate?.[1] || '']
+              a[i] = e.target.value
+              change({ alternate: a })
+            }}
+          />
+        ))}
+      </details>
+      {row.page && (
+        <label>
+          <input
+            type="checkbox"
+            checked={!!row.inspect}
+            onChange={(e) => change({ inspect: e.target.checked })}
+          />{' '}
+          Check images at {row.page.url} · direct public request if allowed
+        </label>
+      )}
+    </>
   )
 }
 
@@ -140,23 +182,35 @@ export function PublicJobs({ jobs, finish }: { jobs: Job[]; finish: (jobs: Job[]
         </header>
         <div className="planBody">
           <p>
-            These phrases came from the draft. Remove private details before searching. Clear any line to
-            skip it. Images use Wikimedia and Openverse. Video and PDF searches may use your provider.
+            These phrases came from the draft. Remove private details before searching. Clear any line to skip
+            it. Images use Wikimedia and Openverse with up to two fallback phrases. Video and PDF searches may
+            use your provider. Publisher checks are optional.
           </p>
           <div className="rs-scout designer">
             {rows.map((r, i) => (
-              <label key={r.id}>
-                {r.format}
-                <input
-                  type="text"
-                  maxLength={100}
-                  value={r.query}
-                  onChange={(e) =>
-                    update(rows.map((v) => (v === r ? { ...r, query: e.target.value } : v)))
-                  }
+              <div key={r.id}>
+                <label>
+                  {r.format}
+                  {r.extra ? ' · optional reference' : ''}
+                  <input
+                    type="text"
+                    maxLength={100}
+                    value={r.query}
+                    onChange={(e) =>
+                      update(
+                        rows.map((v) =>
+                          v === r ? { ...r, query: e.target.value, alternate: [], inspect: false } : v,
+                        ),
+                      )
+                    }
+                  />
+                  {r.query && !publicTerms(r.query) && <small>Skipped · use a short public topic.</small>}
+                </label>
+                <SearchDetails
+                  row={r}
+                  change={(patch) => update(rows.map((v) => (v === r ? { ...r, ...patch } : v)))}
                 />
-                {r.query && !publicTerms(r.query) && <small>Skipped · use a short public topic.</small>}
-              </label>
+              </div>
             ))}
           </div>
           <div className="rs-extra">
@@ -259,6 +313,27 @@ export function DesignPreview({
           Save design reference
         </button>
       </div>
+      {now.media > 0 && (
+        <details>
+          <summary>Visual references · {now.media}</summary>
+          {board.cards
+            .filter((c) => c.meta?.assetState)
+            .map((c) => (
+              <div key={c.id} className="planAssets completion">
+                {c.kind === 'image' && web(c.url) && (
+                  <img loading="lazy" referrerPolicy="no-referrer" src={web(c.url)} alt={c.title} />
+                )}
+                <a href={web(c.meta?.sourcePage || c.url)} rel="noreferrer" target="_blank">
+                  {c.title} ↗
+                </a>
+                <small>
+                  {String(c.meta?.assetState)} · {String(c.meta?.credit || 'Check creator')} ·{' '}
+                  {String(c.meta?.licence || 'Check usage rights')}
+                </small>
+              </div>
+            ))}
+        </details>
+      )}
       {!!ms && (
         <details>
           <summary>

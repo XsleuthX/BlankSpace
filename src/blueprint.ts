@@ -5,8 +5,7 @@ import { arrange, choice, clean, coord, list, obj, tint } from './design'
 import { formats, hex, toCSV } from './creative'
 import { position } from './timeline'
 
-export const isBlueprint = (p: Record<string, unknown>) =>
-  Array.isArray(p.sections) && Array.isArray(p.nodes)
+export const isBlueprint = (p: Record<string, unknown>) => Array.isArray(p.sections) && Array.isArray(p.nodes)
 const cleanId = (x: unknown) => (typeof x === 'string' && /^[\w-]{1,48}$/.test(x) ? x : '')
 const time = (t: number) => [Math.floor(t / 60), t % 60].map((x) => String(x).padStart(2, '0')).join(':')
 export function compile(turn: Exchange, p: Record<string, unknown>) {
@@ -159,17 +158,34 @@ export function compile(turn: Exchange, p: Record<string, unknown>) {
             ({ image: 'Image', pdf: 'PDF', video: 'YouTube' } as Record<string, string>)[kind] &&
           !seenAssets.has(recordKey(l)),
       )
-      if (hit) {
+      if (hit && !sources.has(recordKey(hit))) {
         c = sourceCard(hit, '', turn.date)
         c.meta = { ...c.meta, assetState: hit.state, brief: body, designTitle: title }
         seenAssets.add(recordKey(hit))
         sources.set(recordKey(hit), c)
+      } else if (hit) {
+        const existing = sources.get(recordKey(hit))!
+        existing.meta = { ...existing.meta, assetState: hit.state }
+        ids.set(id, existing)
+        continue
       } else {
         c.meta = { plannedAsset: true, searchBrief: clean(n.query, 100) }
         c.title = 'To source · ' + title
       }
     }
     const m = c.meta!
+    if (['image', 'video', 'pdf'].includes(kind) && n.target)
+      pending.push(() => {
+        const a = target()
+        if (
+          a &&
+          !b.edges.some((e) => (e.from === a.id && e.to === c.id) || (e.from === c.id && e.to === a.id)) &&
+          !list(p.connections)
+            .map(obj)
+            .some((e) => (e.from === id && e.to === n.target) || (e.to === id && e.from === n.target))
+        )
+          wire(c, a, 'Visual reference')
+      })
     if (kind === 'source') {
       c.kind = 'reference'
       m.rights = 'Unverified'
@@ -178,6 +194,15 @@ export function compile(turn: Exchange, p: Record<string, unknown>) {
       flag(title + ' · Claim needs evidence')
       m.claimStatus = 'Unverified'
     }
+    if (
+      kind === 'note' &&
+      !refs.some(lookup) &&
+      /\b(?:reported|confirmed|according to|published|surveyed|recorded|percent|statistics)\b|\d+%/i.test(
+        body,
+      ) &&
+      !/^(?:propos|estimate|plan|if |draft|assume|scout)/i.test(title + ' ' + body)
+    )
+      flag(title + ' · Check factual note against a source')
     if (kind === 'quote') {
       c.speaker = 'Proposed line · verify'
       if (!refs.length) m.draft = true
@@ -273,9 +298,9 @@ export function compile(turn: Exchange, p: Record<string, unknown>) {
             flag(title + ' · ' + clean(e.title, 65) + ' is outside supplied opening hours')
         }
         const cardIds: string[] = []
-        if (e.target)
+        for (const targetId of new Set([e.target, ...list(e.targets)].filter(Boolean).slice(0, 10)))
           pending.push(() => {
-            const a = ids.get(cleanId(e.target))
+            const a = ids.get(cleanId(targetId))
             if (a && a !== c) cardIds.push(a.id)
             else flag(title + ' · Unknown event target')
           })
@@ -291,19 +316,26 @@ export function compile(turn: Exchange, p: Record<string, unknown>) {
           cardIds,
         }
       })
-      if (/meals?|breakfast|lunch|dinner/i.test(assignment) && mode === 'media' && events.length >= 4) {
+      if (/meals?|breakfast|lunch|dinner/i.test(assignment) && mode === 'media' && events.length >= 2) {
         const stops = events.map((e) => clean(e.title) + ' ' + clean(e.detail)).join(' ')
-        for (const meal of ['breakfast', 'lunch', 'dinner'])
-          if (!stops.toLowerCase().includes(meal)) flag(title + ' · Check ' + meal + ' slot')
+        const times = (m.events as { when: string }[])
+          .map((e) => position(e.when, 'media'))
+          .filter((x): x is number => x !== null)
+        const meals: [string, number, RegExp][] = [
+          ['breakfast', 8, /breakfast|brunch|早餐|早饭/i],
+          ['lunch', 12.5, /lunch|brunch|午餐|午饭/i],
+          ['dinner', 19, /dinner|supper|晚餐|晚饭/i],
+        ]
+        for (const [meal, hour, pattern] of meals) {
+          if (Math.min(...times) <= hour * 3600 && Math.max(...times) >= hour * 3600 && !pattern.test(stops))
+            flag(title + ' · Check ' + meal + ' slot')
+        }
       }
       if (!events.length) flag(title + ' · Empty timeline')
     }
     if (kind === 'scene') {
       const sec =
-        typeof n.seconds === 'number' &&
-        Number.isInteger(n.seconds) &&
-        n.seconds > 0 &&
-        n.seconds <= 86400
+        typeof n.seconds === 'number' && Number.isInteger(n.seconds) && n.seconds > 0 && n.seconds <= 86400
           ? n.seconds
           : 0
       if (!sec) flag(title + ' · Set duration')
@@ -337,8 +369,7 @@ export function compile(turn: Exchange, p: Record<string, unknown>) {
             h: 165,
             meta: {
               shotIndex: i + 1,
-              duration:
-                Math.round((sec * (i + 1)) / shots.length) - Math.round((sec * i) / shots.length),
+              duration: Math.round((sec * (i + 1)) / shots.length) - Math.round((sec * i) / shots.length),
             },
           }),
         ),
@@ -369,7 +400,7 @@ export function compile(turn: Exchange, p: Record<string, unknown>) {
       /(?:gave us permission|agreed to be filmed|told us|we asked permission|they said|we interviewed)/i.test(
         body,
       ) &&
-      !refs.some(lookup)
+      !/^(?:if |proposed|hypothetical|example|fictional)/i.test(body.trim())
     )
       flag(title + ' · Unverified encounter or consent. Remove before use.')
     add(g, c, n)
@@ -383,6 +414,26 @@ export function compile(turn: Exchange, p: Record<string, unknown>) {
   for (const fn of pending) fn()
   for (const e of list(p.connections).map(obj))
     wire(ids.get(cleanId(e.from)), ids.get(cleanId(e.to)), clean(e.relationship, 44))
+  for (const n of nodeSpecs.filter((n) => n.type === 'image')) {
+    const image = ids.get(cleanId(n.id))
+    if (!image?.url || image.meta?.assetState !== 'Photo loaded') continue
+    for (const edge of b.edges) {
+      if (edge.from !== image.id && edge.to !== image.id) continue
+      const scene = b.cards.find(
+        (c) => c.kind === 'scene' && c.id === (edge.from === image.id ? edge.to : edge.from),
+      )
+      if (!scene) continue
+      const shots = b.cards.filter((c) => c.parentId === scene.id && c.kind === 'shot')
+      const shot = shots[Number(n.shot) - 1] || shots.find((s) => !s.meta?.frameReference)
+      if (shot && !shot.meta?.frameReference)
+        shot.meta = {
+          ...shot.meta,
+          frameReference: image.url,
+          referenceCredit: image.meta?.credit,
+          referencePage: image.meta?.sourcePage,
+        }
+    }
+  }
   b.cards = b.cards.filter((c) => c.kind !== 'group' || b.cards.some((a) => a.groupId === c.id))
   if (!ids.size || b.cards.length > 320) throw Error('Invalid board size')
   const duration = assignment.match(/(\d+)[ -]?(seconds?|minutes?|mins?|secs?|分钟|秒)/i)
@@ -398,15 +449,10 @@ export function compile(turn: Exchange, p: Record<string, unknown>) {
     !b.cards.some((c) => c.kind === 'data')
   )
     flag('Budget details cannot be checked. Supply a numeric breakdown.')
-  if (
-    /timed walking route|timed itinerary/i.test(assignment) &&
-    !b.cards.some((c) => c.kind === 'timeline')
-  )
+  if (/timed walking route|timed itinerary/i.test(assignment) && !b.cards.some((c) => c.kind === 'timeline'))
     flag('Check the requested schedule and day breaks.')
   if (scenes && b.cards.some((c) => c.kind === 'timeline')) {
-    const linked = new Set(
-      b.cards.flatMap((c) => list(c.meta?.events).flatMap((e) => list(obj(e).cardIds))),
-    )
+    const linked = new Set(b.cards.flatMap((c) => list(c.meta?.events).flatMap((e) => list(obj(e).cardIds))))
     for (const s of b.cards.filter((c) => c.kind === 'scene'))
       if (!linked.has(s.id)) flag(s.title + ' · No direct schedule link')
   }

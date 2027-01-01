@@ -83,8 +83,7 @@ export function resource(link: WebLink): Resource | undefined {
       return {
         ...value,
         format: 'Image',
-        key:
-          'https://commons.wikimedia.org/wiki/File:' + encodeURIComponent(commons[1].replaceAll(' ', '_')),
+        key: 'https://commons.wikimedia.org/wiki/File:' + encodeURIComponent(commons[1].replaceAll(' ', '_')),
         preview:
           'https://commons.wikimedia.org/wiki/Special:FilePath/' +
           encodeURIComponent(commons[1].replaceAll(' ', '_')) +
@@ -144,6 +143,15 @@ export function sourceCard(link: WebLink, ref: string, date?: string): Card {
     sourcePage: url,
     reference: ref,
   }
+  const lead = link as import('./mediaScout').MediaLead
+  if (lead.publisher && web(lead.publisher)) meta.sourcePage = web(lead.publisher)
+  if (lead.state)
+    Object.assign(meta, {
+      assetState: lead.state,
+      matchedBy: lead.matchedBy,
+      previewWidth: lead.width,
+      previewHeight: lead.height,
+    })
   const common = { title: (ref + ' ' + title).trim(), body: '', url, meta, w: 322, tags: [format] }
   if (format === 'PDF')
     return card({
